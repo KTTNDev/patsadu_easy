@@ -129,12 +129,11 @@ export function ItemFormSheet({
             ) : (
               <Camera size={28} />
             )}
-            <span>{uploading ? 'กำลังย่อรูปและอัปโหลด…' : photoUrl ? 'แตะเพื่อเปลี่ยนรูปอุปกรณ์' : 'ถ่ายรูปอุปกรณ์ / เลือกรูปจากเครื่อง'}</span>
+            <span>{uploading ? 'กำลังย่อรูปและอัปโหลด…' : photoUrl ? 'แตะเพื่อเปลี่ยนรูปอุปกรณ์ (คลังภาพ / กล้อง)' : 'เลือกรูปจากคลังภาพ หรือถ่ายรูปอุปกรณ์'}</span>
             <input
               type="file"
               accept="image/*"
-              capture="environment"
-              aria-label="ถ่ายรูปอุปกรณ์"
+              aria-label="เลือกรูปจากคลังภาพหรือถ่ายรูปอุปกรณ์"
               style={{display: 'none'}}
               disabled={uploading || busy}
               onChange={e => {

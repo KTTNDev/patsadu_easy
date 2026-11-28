@@ -633,12 +633,12 @@ export function MaterialDetailDrawer({
                     />
                     <div style={{fontSize: 12.5, color: '#334155', fontWeight: 700}}>
                       <Camera size={14} style={{display: 'inline', marginRight: 5}} />
-                      {uploading ? 'กำลังย่อรูปและอัปโหลด…' : 'ถ่ายรูปใหม่ / เปลี่ยนรูปอุปกรณ์'}
+                      {uploading ? 'กำลังย่อรูปและอัปโหลด…' : 'เลือกรูปจากคลังภาพ / ถ่ายรูปใหม่'}
                     </div>
                     <input
                       type="file"
                       accept="image/*"
-                      capture="environment"
+                      aria-label="เลือกรูปจากคลังภาพหรือถ่ายรูปใหม่"
                       style={{display: 'none'}}
                       disabled={uploading || busy}
                       onChange={e => {

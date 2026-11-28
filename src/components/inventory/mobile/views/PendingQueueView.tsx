@@ -108,12 +108,12 @@ export function PendingQueueView({
               <label className="mi-icon-btn" style={{minHeight: 40, padding: '0 10px'}}>
                 <Camera size={16} />
                 <span>
-                  {uploadingId === req.id ? 'กำลังอัปโหลด…' : photoUrl ? 'แนบภาพแล้ว ✓' : 'ถ่ายใบเซ็น'}
+                  {uploadingId === req.id ? 'กำลังอัปโหลด…' : photoUrl ? 'แนบภาพแล้ว ✓' : 'แนบใบเซ็น'}
                 </span>
                 <input
                   type="file"
                   accept="image/*"
-                  capture="environment"
+                  aria-label="แนบภาพใบเบิกเซ็นรับจากคลังภาพหรือกล้อง"
                   style={{display: 'none'}}
                   disabled={busy || uploadingId === req.id}
                   onChange={async e => {
