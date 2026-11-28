@@ -427,10 +427,56 @@ function buildInv03Children(form: Inv03AssetLoanForm, width: number): FileChild[
 
 function buildInv04Children(form: Inv04CutOffSummaryForm, width: number): FileChild[] {
   const half = Math.floor(width / 2);
+  const h = form.optWsHeader;
+  const fillDots = (val: string, emptyDots = '..............................') => (val ? val : emptyDots);
+  const optHeaderParagraphs: FileChild[] = h
+    ? [
+        para(
+          `ชื่อหน่วยงาน ${fillDots(h.divisionName)} (${h.localOrgName || 'ชื่อองค์กรปกครองส่วนท้องถิ่น'})`,
+          {sizePt: 15, keepNext: true, spacing: {after: 20}},
+        ),
+        para(
+          `อำเภอ ${fillDots(h.district, '....................')} จังหวัด ${fillDots(h.province, '....................')} รหัสไปรษณีย์ ${fillDots(h.postalCode, '...............')}`,
+          {sizePt: 15, keepNext: true, spacing: {after: 20}},
+        ),
+        para(
+          `ชื่อเจ้าหน้าที่ประสานงาน ${fillDots(h.coordinatorName)} ตำแหน่ง ${fillDots(h.coordinatorPosition)}`,
+          {sizePt: 15, keepNext: true, spacing: {after: 20}},
+        ),
+        para(
+          `โทรศัพท์ ${fillDots(h.phone)} โทรสาร ${fillDots(h.fax)}`,
+          {sizePt: 15, keepNext: true, spacing: {after: 100}},
+        ),
+      ]
+    : [];
+
+  const sigGrid: FileChild = form.optWsSignatures
+    ? borderlessGrid(
+        [
+          [
+            optWsSigParagraphs(form.optWsSignatures.preparer),
+            optWsSigParagraphs(form.optWsSignatures.financeDirector),
+          ],
+          [
+            optWsSigParagraphs(form.optWsSignatures.clerk),
+            optWsSigParagraphs(form.optWsSignatures.executive),
+          ],
+        ],
+        [half, width - half],
+      )
+    : borderlessGrid(
+        [[sigParagraphs(form.signatures[0]), sigParagraphs(form.signatures[1])]],
+        [half, width - half],
+      );
+
   return [
     ...(form.coverPage ? buildCoverPageChildren(form.coverPage, width) : []),
+    ...(form.topRightLabel
+      ? [para(form.topRightLabel, {bold: true, sizePt: 16, alignment: AlignmentType.RIGHT, keepNext: true, spacing: {after: 20}})]
+      : []),
     para(form.headingLine1, {bold: true, sizePt: 18, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 20}}),
-    para(form.headingLine2, {bold: true, sizePt: 16, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 120}}),
+    para(form.headingLine2, {bold: true, sizePt: 16, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: h ? 80 : 120}}),
+    ...optHeaderParagraphs,
     buildNativeTable(form.table, width),
     ...(form.closingGrandTotalText
       ? [
@@ -444,10 +490,7 @@ function buildInv04Children(form: Inv04CutOffSummaryForm, width: number): FileCh
         ]
       : []),
     para('', {spacing: {after: 80}, keepNext: true}),
-    borderlessGrid(
-      [[sigParagraphs(form.signatures[0]), sigParagraphs(form.signatures[1])]],
-      [half, width - half],
-    ),
+    sigGrid,
   ];
 }
 

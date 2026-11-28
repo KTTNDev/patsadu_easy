@@ -261,16 +261,51 @@ function renderInv03(form: Inv03AssetLoanForm): string {
 
 function renderInv04(form: Inv04CutOffSummaryForm): string {
   const coverHtml = form.coverPage ? renderCoverPage(form.coverPage) : '';
+  const dot = (val: string, minWidth = '36mm') =>
+    `<span class="optws-dot" style="min-width:${minWidth}">${val ? esc(val) : '&nbsp;'}</span>`;
+  const h = form.optWsHeader;
+  const headerBlockHtml = h
+    ? `<div class="optws-header-lines">
+      <div class="optws-line">
+        <span>ชื่อหน่วยงาน</span> ${dot(h.divisionName, '52mm')}
+        <span>(${h.localOrgName ? esc(h.localOrgName) : 'ชื่อองค์กรปกครองส่วนท้องถิ่น'})</span> ${dot('', '24mm')}
+      </div>
+      <div class="optws-line">
+        <span>อำเภอ</span> ${dot(h.district, '34mm')}
+        <span>จังหวัด</span> ${dot(h.province, '34mm')}
+        <span>รหัสไปรษณีย์</span> ${dot(h.postalCode, '24mm')}
+      </div>
+      <div class="optws-line">
+        <span>ชื่อเจ้าหน้าที่ประสานงาน</span> ${dot(h.coordinatorName, '54mm')}
+        <span>ตำแหน่ง</span> ${dot(h.coordinatorPosition, '42mm')}
+      </div>
+      <div class="optws-line">
+        <span>โทรศัพท์</span> ${dot(h.phone, '58mm')}
+        <span>โทรสาร</span> ${dot(h.fax, '52mm')}
+      </div>
+    </div>`
+    : '';
+  const sigsHtml = form.optWsSignatures
+    ? `<div class="inv-sig-grid-2x2 inv-keep-together">
+      ${renderOptWsSig(form.optWsSignatures.preparer)}
+      ${renderOptWsSig(form.optWsSignatures.financeDirector)}
+      ${renderOptWsSig(form.optWsSignatures.clerk)}
+      ${renderOptWsSig(form.optWsSignatures.executive)}
+    </div>`
+    : `<div class="inv-sig-grid-2 inv-keep-together">
+      ${form.signatures.map(sig => renderSigCell(sig, '..................................')).join('')}
+    </div>`;
+
   return `${coverHtml}<section class="inv-doc inv-04">
-    <div class="inv-04-head">
+    ${form.topRightLabel ? `<div class="optws-top-right">${esc(form.topRightLabel)}</div>` : ''}
+    <div class="optws-title-block">
       <h1>${esc(form.headingLine1)}</h1>
-      <div class="inv-04-sub">${esc(form.headingLine2)}</div>
+      <div class="optws-asof">${esc(form.headingLine2)}</div>
     </div>
+    ${headerBlockHtml}
     ${renderTable(form.table, 'inv-04-table')}
     ${form.closingGrandTotalText ? `<div style="margin-top:6px;text-align:right;font-weight:700;font-size:14pt;">รวมเป็นเงินทั้งสิ้น ${esc(form.closingGrandTotalText)}</div>` : ''}
-    <div class="inv-sig-grid-2 inv-keep-together">
-      ${form.signatures.map(sig => renderSigCell(sig, '..................................')).join('')}
-    </div>
+    ${sigsHtml}
   </section>`;
 }
 

@@ -125,12 +125,30 @@ export interface Inv03AssetLoanForm {
 export interface Inv04CutOffSummaryForm {
   formCode: 'INV-04';
   title: string;
+  topRightLabel?: string;
   headingLine1: string;
   headingLine2: string;
+  optWsHeader?: {
+    divisionName: string;
+    localOrgName: string;
+    district: string;
+    province: string;
+    postalCode: string;
+    coordinatorName: string;
+    coordinatorPosition: string;
+    phone: string;
+    fax: string;
+  };
   coverPage?: InvReportCoverPage;
   table: InvTableModel;
   closingGrandTotalText: string;
   signatures: [InvSignaturePerson, InvSignaturePerson];
+  optWsSignatures?: {
+    preparer: OptWsSignatoryBlock;
+    financeDirector: OptWsSignatoryBlock;
+    clerk: OptWsSignatoryBlock;
+    executive: OptWsSignatoryBlock;
+  };
 }
 
 export interface Inv05AnnualAudit213Form {

@@ -734,11 +734,25 @@ export function buildInv04CutOffSummaryForm(
       })
     : undefined;
 
+  const optMeta = resolveOptWsAgencyMeta(state, ctx);
+
   return {
     formCode: 'INV-04',
     title: 'รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ',
+    topRightLabel: 'แบบ อปท. - วส.',
     headingLine1: thaiText(`รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ ประจำปีงบประมาณ พ.ศ. ${fiscalYearBE}`),
-    headingLine2: thaiText(`ณ วันที่ ${formatThaiDate(options.asOfDate)} — ${agency.divisionName} ${agency.municipalityName}`),
+    headingLine2: thaiText(`ณ วันที่ ${formatThaiDate(options.asOfDate)}`),
+    optWsHeader: {
+      divisionName: thaiText(optMeta.divisionName),
+      localOrgName: thaiText(optMeta.localOrgName),
+      district: thaiText(optMeta.district),
+      province: thaiText(optMeta.province),
+      postalCode: thaiText(optMeta.postalCode),
+      coordinatorName: thaiText(optMeta.coordinatorName),
+      coordinatorPosition: thaiText(optMeta.coordinatorPosition),
+      phone: thaiText(optMeta.phone),
+      fax: thaiText(optMeta.fax),
+    },
     coverPage,
     closingGrandTotalText,
     table: {
@@ -772,6 +786,28 @@ export function buildInv04CutOffSummaryForm(
       toSig('ผู้จัดทำรายงาน', sigs.procurementOfficer),
       toSig('ผู้รับรองความถูกต้อง', sigs.divisionDirector),
     ],
+    optWsSignatures: {
+      preparer: {
+        roleSuffix: 'ผู้จัดทำ',
+        fullName: thaiText(optMeta.preparerName),
+        positionLine: thaiText(optMeta.preparerPosition || 'เจ้าพนักงานธุรการ'),
+      },
+      financeDirector: {
+        roleSuffix: '',
+        fullName: thaiText(optMeta.financeDirectorName),
+        positionLine: 'ผู้อำนวยการกองคลัง',
+      },
+      clerk: {
+        roleSuffix: '',
+        fullName: thaiText(optMeta.clerkName),
+        positionLine: 'ปลัดองค์กรปกครองส่วนท้องถิ่น',
+      },
+      executive: {
+        roleSuffix: '',
+        fullName: thaiText(optMeta.executiveName),
+        positionLine: 'ผู้บริหารองค์กรปกครองส่วนท้องถิ่น',
+      },
+    },
   };
 }
 
