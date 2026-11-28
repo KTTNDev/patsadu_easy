@@ -15,6 +15,7 @@ import { documentAssets } from './assets';
 import { appendixSources, validateAppendixImages } from './appendix';
 import { readAttachment, validateAttachments } from './attachments';
 import { extractWordPages, type WordPage, type WordParagraph, type WordImage, type WordRun } from './word-layout';
+import { resolveDraftTokensWithLiveCase } from './cases/server-context';
 
 const font = { ascii:'TH SarabunIT๙',hAnsi:'TH SarabunIT๙',cs:'TH SarabunIT๙',eastAsia:'TH SarabunIT๙' };
 const twip = (px: number) => Math.round(px * 15);
@@ -167,7 +168,8 @@ async function attachedPages(page: Page, draft: Draft): Promise<WordPage[]> {
   return result;
 }
 
-async function renderWordWithBrowser(browser: Browser, draft: Draft, options: {highlightBlanks?: boolean} = {}): Promise<Buffer> {
+async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options: {highlightBlanks?: boolean} = {}): Promise<Buffer> {
+  const draft = rawDraft.caseFolderSource ? resolveDraftTokensWithLiveCase(rawDraft, options) : rawDraft;
   validateAppendixImages(draft);validateAttachments(draft);
   const assets=documentAssets();
   const page=await browser.newPage();

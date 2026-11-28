@@ -72,10 +72,28 @@ export interface Inv02StockCardPage {
   table: InvTableModel;
 }
 
+export interface InvReportCoverSummaryRow {
+  label: string;
+  detail?: string;
+  amountDisplay: string;
+  isTotal?: boolean;
+}
+
+export interface InvReportCoverPage {
+  reportTitle: string;
+  fiscalYearHeadline: string;
+  periodHeadline: string;
+  exactDateRangeLine: string;
+  agencyLine: string;
+  summaryRows: InvReportCoverSummaryRow[];
+  signatures: [InvSignaturePerson, InvSignaturePerson];
+}
+
 export interface Inv02StockCardForm {
   formCode: 'INV-02';
   title: string;
   landscape?: boolean;
+  coverPage?: InvReportCoverPage;
   cards: Inv02StockCardPage[];
 }
 
@@ -101,7 +119,9 @@ export interface Inv04CutOffSummaryForm {
   title: string;
   headingLine1: string;
   headingLine2: string;
+  coverPage?: InvReportCoverPage;
   table: InvTableModel;
+  closingGrandTotalText: string;
   signatures: [InvSignaturePerson, InvSignaturePerson];
 }
 

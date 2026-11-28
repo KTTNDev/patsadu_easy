@@ -1,9 +1,7 @@
 import 'server-only';
 import JSZip from 'jszip';
+import type {Draft, SavedDraft} from '../../document';
 import {withWordRenderer} from '../../word';
-import {resolveCaseItemCoreDraft} from '../core/bindings';
-import {buildCaseRoadmap, buildRoadmapChecklistText, renderRoadmapChecklistDocx} from '../roadmap';
-import {resolveCaseText} from '../resolver';
 import {computeProcurementCase} from '../../procurement/calculations';
 import {packageDocxZip} from '../../procurement/exporters/docx/zip-packager';
 import {defaultAgency} from '../../procurement/presets/default-agency';
@@ -11,23 +9,26 @@ import type {AgencyConfig, ProcurementCaseInput} from '../../procurement/types';
 import {buildInv01RequisitionForm, buildInv03AssetLoanForm} from '../../inventory/templates/build-forms';
 import {renderInventoryDocx} from '../../inventory/templates/docx/render-inv-docx';
 import type {InventoryDomainState} from '../../inventory/types';
+import {resolveCaseTokensForDraft} from '../resolver';
+import {buildCaseRoadmap, buildRoadmapChecklistText, renderRoadmapChecklistDocx} from '../roadmap';
 import type {CaseFolder, LinkedModuleSummary} from '../types';
 import {sanitizeCaseFileName} from './portable-archive';
 
 export interface LocalHandoffZipOptions {
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>;
   highlightBlanks?: boolean;
   includeRoadmapFiles?: boolean;
   includeAttachmentsAndLinked?: boolean;
-  preferBoundCore?: boolean;
   stageId?: string;
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>;
   procurementCases?: readonly ProcurementCaseInput[];
   procurementAgencies?: ReadonlyMap<string, AgencyConfig>;
   inventoryState?: InventoryDomainState;
-  resolveStoredFile?: (ref: string | undefined) => {
+  resolveAttachment?: (attachmentId: string | undefined) => {
     originalName: string;
-    bytes: Buffer;
-    fileType: 'PDF' | 'DOCX' | 'IMAGE';
+    pdfBytes: Buffer;
+    originalBytes: Buffer;
+    isDocx: boolean;
   } | null;
 }
 
@@ -43,12 +44,12 @@ function pad2(n: number): string {
 
 export async function buildLocalHandoffZip(
   folder: CaseFolder,
-  options: LocalHandoffZipOptions = {},
+  options: LocalHandoffZipOptions,
 ): Promise<LocalHandoffZipResult> {
+  const {draftsById} = options;
   const highlightBlanks = options.highlightBlanks ?? true;
   const includeRoadmapFiles = options.includeRoadmapFiles ?? true;
   const includeAttachmentsAndLinked = options.includeAttachmentsAndLinked ?? true;
-  const preferBoundCore = options.preferBoundCore ?? true;
   const linkedSummaries = options.linkedSummaries;
 
   const zip = new JSZip();
@@ -62,11 +63,11 @@ export async function buildLocalHandoffZip(
       }
     : folder;
 
-  const roadmapRows = buildCaseRoadmap(filteredFolder, linkedSummaries);
+  const roadmapRows = buildCaseRoadmap(filteredFolder, draftsById, linkedSummaries);
 
   if (includeRoadmapFiles) {
-    const roadmapDocx = await renderRoadmapChecklistDocx(filteredFolder, linkedSummaries);
-    const roadmapTxt = buildRoadmapChecklistText(filteredFolder, linkedSummaries);
+    const roadmapDocx = await renderRoadmapChecklistDocx(filteredFolder, draftsById, linkedSummaries);
+    const roadmapTxt = buildRoadmapChecklistText(filteredFolder, draftsById, linkedSummaries);
     zip.file('00_ลายแทงและเช็กลิสต์แฟ้มงาน.docx', roadmapDocx);
     zip.file('00_ลายแทงและเช็กลิสต์แฟ้มงาน.txt', Buffer.from(roadmapTxt, 'utf8'));
     fileList.push('00_ลายแทงและเช็กลิสต์แฟ้มงาน.docx', '00_ลายแทงและเช็กลิสต์แฟ้มงาน.txt');
@@ -86,36 +87,28 @@ export async function buildLocalHandoffZip(
       if (!item) continue;
 
       const stageIdx = stageOrderIndex.get(row.stageId) ?? 1;
-      const stageFolder = `${pad2(stageIdx)}_${sanitizeCaseFileName(row.stageName, `stage-${stageIdx}`).slice(0, 48)}`;
+      const stageFolder = `${pad2(stageIdx)}_${sanitizeCaseFileName(row.stageTitle, `stage-${stageIdx}`).slice(0, 48)}`;
       const seqPrefix = pad2(row.sequence);
 
-      if (item.kind === 'GENERATED_DOC') {
-        const {draft} = resolveCaseItemCoreDraft(folder, item, {
-          linkedSummaries,
-          highlightBlanks,
-          preferBound: preferBoundCore,
-        });
-        const resolvedTitle =
-          draft.subject ||
-          resolveCaseText(folder, item.title, {
-            highlightBlanks: false,
+      if (item.kind === 'CORE_DOCUMENT') {
+        const draft = draftsById.get(item.documentId);
+        if (draft) {
+          const resolved = resolveCaseTokensForDraft(draft, folder, draftsById, {
+            highlightBlanks,
             linkedSummaries,
-          }).text;
-        const baseName = `${seqPrefix}_${sanitizeCaseFileName(resolvedTitle, item.docType).slice(0, 64)}`;
-        const docxBuffer = await renderCoreWord(draft, {highlightBlanks});
-        const entryPath = `${stageFolder}/${baseName}.docx`;
-        zip.file(entryPath, docxBuffer);
-        fileList.push(entryPath);
+          });
+          const baseName = `${seqPrefix}_${sanitizeCaseFileName(resolved.subject || row.title, draft.type).slice(0, 64)}`;
+          const docxBuffer = await renderCoreWord(resolved, {highlightBlanks});
+          const entryPath = `${stageFolder}/${baseName}.docx`;
+          zip.file(entryPath, docxBuffer);
+          fileList.push(entryPath);
+        }
 
-        if (includeAttachmentsAndLinked && item.externalOverride) {
-          const stored = options.resolveStoredFile?.(item.externalOverride.storedPath);
-          if (stored) {
-            const overrideName = `${seqPrefix}_${sanitizeCaseFileName(
-              item.externalOverride.fileName || stored.originalName,
-              'override',
-            )}`;
-            const overridePath = `90_ฉบับแก้ไขภายนอก/${overrideName}`;
-            zip.file(overridePath, stored.bytes);
+        if (includeAttachmentsAndLinked && item.externalOverrideAttachmentId) {
+          const att = options.resolveAttachment?.(item.externalOverrideAttachmentId);
+          if (att) {
+            const overridePath = `90_ฉบับแก้ไขภายนอก/${seqPrefix}_${sanitizeCaseFileName(att.originalName, 'override')}`;
+            zip.file(overridePath, att.originalBytes);
             fileList.push(overridePath);
           }
         }
@@ -123,15 +116,11 @@ export async function buildLocalHandoffZip(
       }
 
       if (item.kind === 'EXTERNAL_FILE_SLOT') {
-        if (includeAttachmentsAndLinked && item.uploadedFilePath) {
-          const stored = options.resolveStoredFile?.(item.uploadedFilePath);
-          if (stored) {
-            const fileName = `${seqPrefix}_${sanitizeCaseFileName(
-              item.uploadedFileName || stored.originalName,
-              'attachment',
-            )}`;
-            const attachPath = `91_ไฟล์แนบภายนอก/${fileName}`;
-            zip.file(attachPath, stored.bytes);
+        if (includeAttachmentsAndLinked && item.attachmentId) {
+          const att = options.resolveAttachment?.(item.attachmentId);
+          if (att) {
+            const attachPath = `91_ไฟล์แนบภายนอก/${seqPrefix}_${sanitizeCaseFileName(att.originalName, 'attachment')}`;
+            zip.file(attachPath, att.originalBytes);
             fileList.push(attachPath);
           }
         }
@@ -144,8 +133,7 @@ export async function buildLocalHandoffZip(
           if (proc) {
             try {
               const computed = computeProcurementCase(proc);
-              const agency =
-                options.procurementAgencies?.get(proc.id) ?? folder.agency ?? defaultAgency;
+              const agency = options.procurementAgencies?.get(proc.id) ?? defaultAgency;
               const procZip = await packageDocxZip(computed, agency);
               const linkedPath = `92_เอกสารจากระบบที่ผูกไว้/${seqPrefix}_จัดซื้อจัดจ้าง_${sanitizeCaseFileName(
                 proc.projectTitleShort || proc.id,
@@ -154,7 +142,7 @@ export async function buildLocalHandoffZip(
               zip.file(linkedPath, procZip);
               fileList.push(linkedPath);
             } catch {
-              // Skip incomplete procurement package gracefully
+              // skip gracefully
             }
           }
         } else if (item.targetModule === 'INVENTORY_REQUISITION' && options.inventoryState) {
@@ -162,8 +150,7 @@ export async function buildLocalHandoffZip(
           if (req) {
             try {
               const form = buildInv01RequisitionForm(options.inventoryState, req, {
-                agency: folder.agency,
-                signatories: folder.signatories,
+                agency: defaultAgency,
               });
               const buf = await renderInventoryDocx(form);
               const linkedPath = `92_เอกสารจากระบบที่ผูกไว้/${seqPrefix}_ใบเบิกพัสดุ_${sanitizeCaseFileName(
@@ -173,7 +160,7 @@ export async function buildLocalHandoffZip(
               zip.file(linkedPath, buf);
               fileList.push(linkedPath);
             } catch {
-              // Skip gracefully
+              // skip gracefully
             }
           }
         } else if (item.targetModule === 'INVENTORY_ASSET_LOAN' && options.inventoryState) {
@@ -181,8 +168,7 @@ export async function buildLocalHandoffZip(
           if (loan) {
             try {
               const form = buildInv03AssetLoanForm(options.inventoryState, loan, {
-                agency: folder.agency,
-                signatories: folder.signatories,
+                agency: defaultAgency,
               });
               const buf = await renderInventoryDocx(form);
               const linkedPath = `92_เอกสารจากระบบที่ผูกไว้/${seqPrefix}_ใบยืมครุภัณฑ์_${sanitizeCaseFileName(
@@ -192,7 +178,7 @@ export async function buildLocalHandoffZip(
               zip.file(linkedPath, buf);
               fileList.push(linkedPath);
             } catch {
-              // Skip gracefully
+              // skip gracefully
             }
           }
         }
@@ -201,6 +187,6 @@ export async function buildLocalHandoffZip(
   });
 
   const zipBytes = await zip.generateAsync({type: 'nodebuffer', compression: 'DEFLATE'});
-  const fileName = `${sanitizeCaseFileName(folder.name, 'case-handoff')}_ชุดส่งต่อWord.zip`;
+  const fileName = `${sanitizeCaseFileName(folder.title, 'case-handoff')}_ชุดส่งต่อWord.zip`;
   return {zipBytes, fileName, fileList};
 }

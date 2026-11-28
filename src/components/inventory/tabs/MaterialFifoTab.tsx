@@ -1,10 +1,28 @@
 'use client';
 import {useMemo, useState} from 'react';
 import {MATERIAL_CATEGORIES} from '@/lib/inventory/catalog/standard-units';
-import {availableQty, effectiveReceiverName, getMaterialStockTotals, round2, sortLotsFifo} from '@/lib/inventory/fifo-engine';
-import {buildStockCard} from '@/lib/inventory/reports';
+import {toThaiDigits} from '@/lib/procurement/formatting';
+import {
+  effectiveReceiverName,
+  getMaterialStockTotals,
+  round2,
+} from '@/lib/inventory/fifo-engine';
+import {
+  buildMovementTimeline,
+  formatThaiDateTime,
+  getLatestMovementByMaterial,
+  matchesTimeframe,
+  type InventoryViewTab,
+  type TimeframeFilter,
+} from '@/lib/inventory/movement-timeline';
+import {buildMaterialStockCard, buildStockCard} from '@/lib/inventory/reports';
 import type {InventoryDomainState, Requisition} from '@/lib/inventory/types';
 import {currentThaiFiscalYear, formatBaht} from '../client-api';
+import {ItemPhotoThumb} from '../mobile/components/ItemPhotoThumb';
+import {
+  MaterialDetailDrawer,
+  type MaterialUpdatePatch,
+} from '../MaterialDetailDrawer';
 
 interface Props {
   state: InventoryDomainState;
@@ -13,8 +31,25 @@ interface Props {
   onOpenRequisition: () => void;
   onOpenCommit: (req: Requisition) => void;
   onCancelRequisition: (req: Requisition) => Promise<void>;
+  onUpdateMaterial: (materialId: string, patch: MaterialUpdatePatch) => Promise<void>;
+  onDeleteMaterial: (materialId: string, confirmationText: string, reason?: string) => Promise<void>;
   onExport: (format: 'pdf' | 'docx', payload: Record<string, unknown>, filename: string) => Promise<void>;
 }
+
+const VIEW_TABS: Array<{key: InventoryViewTab; label: string}> = [
+  {key: 'available', label: 'คงเหลือพร้อมเบิก'},
+  {key: 'low', label: 'ใกล้หมด / หมด'},
+  {key: 'history', label: 'ประวัติเบิก-รับเข้า'},
+  {key: 'all', label: 'รายการทั้งหมด'},
+];
+
+const TIMEFRAME_CHIPS: Array<{key: TimeframeFilter; label: string}> = [
+  {key: 'ALL', label: 'ทั้งหมด'},
+  {key: 'TODAY', label: 'วันนี้'},
+  {key: '7D', label: '๗ วันล่าสุด'},
+  {key: 'MONTH', label: 'เดือนนี้'},
+  {key: 'FY', label: 'ปีงบปัจจุบัน'},
+];
 
 export function MaterialFifoTab({
   state,
@@ -23,14 +58,33 @@ export function MaterialFifoTab({
   onOpenRequisition,
   onOpenCommit,
   onCancelRequisition,
+  onUpdateMaterial,
+  onDeleteMaterial,
   onExport,
 }: Props) {
+  const [viewTab, setViewTab] = useState<InventoryViewTab>('available');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [timeframe, setTimeframe] = useState<TimeframeFilter>('ALL');
+  const [showArchived, setShowArchived] = useState(false);
   const [search, setSearch] = useState('');
+  const [drawerMaterialId, setDrawerMaterialId] = useState<string | null>(null);
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [stockCardFy, setStockCardFy] = useState<number>(currentThaiFiscalYear());
 
   const materialById = useMemo(() => new Map(state.materials.map(m => [m.id, m])), [state.materials]);
+
+  const timeline = useMemo(
+    () =>
+      buildMovementTimeline({
+        materials: state.materials,
+        lots: state.lots,
+        requisitions: state.requisitions,
+        ledger: state.ledger,
+      }),
+    [state.materials, state.lots, state.requisitions, state.ledger],
+  );
+
+  const latestByMaterial = useMemo(() => getLatestMovementByMaterial(timeline), [timeline]);
 
   const pendingRequisitions = useMemo(
     () =>
@@ -40,65 +94,101 @@ export function MaterialFifoTab({
     [state.requisitions],
   );
 
-  const historyRequisitions = useMemo(
-    () =>
-      state.requisitions
-        .filter(r => r.status === 'COMMITTED' || r.status === 'CANCELLED')
-        .sort((a, b) => (b.committedDate ?? b.requestDate).localeCompare(a.committedDate ?? a.requestDate)),
-    [state.requisitions],
-  );
+  const usedCategories = useMemo(() => {
+    const codes = new Set(state.materials.map(m => m.categoryCode));
+    return MATERIAL_CATEGORIES.filter(c => codes.has(c.code));
+  }, [state.materials]);
 
   const enrichedMaterials = useMemo(() => {
     const q = search.trim().toLocaleLowerCase();
-    return [...state.materials]
-      .sort((a, b) => a.ledgerSeqNo - b.ledgerSeqNo)
+    return state.materials
       .map(material => {
         const totals = getMaterialStockTotals(state.lots, material.id);
-        const activeLots = sortLotsFifo(
-          state.lots.filter(l => l.materialId === material.id && l.remainingQty > 0),
-        );
-        const currentLot = activeLots.find(l => availableQty(l) > 0) ?? activeLots[0] ?? null;
+        const latest = latestByMaterial.get(material.id) ?? null;
         const status: 'OUT' | 'LOW' | 'OK' =
-          totals.availableQty <= 0 ? 'OUT' : totals.remainingQty <= material.minStockQty ? 'LOW' : 'OK';
-        return {material, totals, activeLots, currentLot, status};
+          totals.availableQty <= 0 ? 'OUT' : totals.availableQty <= material.minStockQty ? 'LOW' : 'OK';
+        const lastTimestamp = latest?.timestamp ?? material.updatedAt ?? '';
+        const lastDateIso = latest?.dateIso ?? material.updatedAt?.slice(0, 10) ?? '';
+        return {material, totals, latest, status, lastTimestamp, lastDateIso};
       })
       .filter(row => {
+        if (viewTab === 'available') {
+          if (row.material.isArchived || row.totals.availableQty <= 0) return false;
+        } else if (viewTab === 'low') {
+          if (row.material.isArchived || row.totals.availableQty > row.material.minStockQty) return false;
+        } else if (viewTab === 'all') {
+          if (!showArchived && row.material.isArchived) return false;
+        }
         if (categoryFilter !== 'ALL' && row.material.categoryCode !== categoryFilter) return false;
+        if (timeframe !== 'ALL' && row.lastDateIso && !matchesTimeframe(row.lastDateIso, timeframe)) {
+          return false;
+        }
         if (!q) return true;
         return [
-          String(row.material.ledgerSeqNo),
           row.material.code,
           row.material.name,
           row.material.specification,
           row.material.categoryCode,
           row.material.categoryType,
-          row.material.storageLocation,
+          row.material.unit,
         ]
           .join(' ')
           .toLocaleLowerCase()
           .includes(q);
+      })
+      .sort((a, b) => {
+        if (viewTab === 'low') {
+          return a.totals.availableQty - b.totals.availableQty || a.material.name.localeCompare(b.material.name, 'th');
+        }
+        if (b.lastTimestamp !== a.lastTimestamp) {
+          return b.lastTimestamp.localeCompare(a.lastTimestamp);
+        }
+        return a.material.ledgerSeqNo - b.material.ledgerSeqNo;
       });
-  }, [state.materials, state.lots, categoryFilter, search]);
+  }, [state.materials, state.lots, latestByMaterial, viewTab, showArchived, categoryFilter, timeframe, search]);
+
+  const filteredTimeline = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase();
+    return timeline.filter(ev => {
+      if (categoryFilter !== 'ALL' && ev.categoryCode !== categoryFilter) return false;
+      if (timeframe !== 'ALL' && !matchesTimeframe(ev.dateIso, timeframe)) return false;
+      if (!q) return true;
+      return [ev.materialName, ev.docNo, ev.actorOrSource, ev.statusLabel]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(q);
+    });
+  }, [timeline, categoryFilter, timeframe, search]);
 
   const kpis = useMemo(() => {
     let totalValue = 0;
     let lowCount = 0;
+    let activeCount = 0;
     for (const m of state.materials) {
+      if (m.isArchived) continue;
+      activeCount += 1;
       const t = getMaterialStockTotals(state.lots, m.id);
       totalValue = round2(totalValue + t.totalValue);
-      if (t.remainingQty <= m.minStockQty) lowCount += 1;
+      if (t.availableQty <= m.minStockQty) lowCount += 1;
     }
     return {
-      totalMaterials: state.materials.length,
+      totalMaterials: activeCount,
       totalValue,
       pendingCount: pendingRequisitions.length,
       lowCount,
     };
   }, [state.materials, state.lots, pendingRequisitions.length]);
 
+  const drawerMaterial = drawerMaterialId ? materialById.get(drawerMaterialId) ?? null : null;
+
   const selectedCard = useMemo(() => {
     if (!selectedMaterialId || !materialById.has(selectedMaterialId)) return null;
     return buildStockCard(state, selectedMaterialId, stockCardFy);
+  }, [state, selectedMaterialId, stockCardFy, materialById]);
+
+  const selectedCardValuation = useMemo(() => {
+    if (!selectedMaterialId || !materialById.has(selectedMaterialId)) return null;
+    return buildMaterialStockCard(state, selectedMaterialId, {fiscalYearBE: stockCardFy});
   }, [state, selectedMaterialId, stockCardFy, materialById]);
 
   const availableFiscalYears = useMemo(() => {
@@ -114,7 +204,7 @@ export function MaterialFifoTab({
       <div className="inv-grid-4">
         <div className="inv-stat-card">
           <span>รายการวัสดุในคลัง</span>
-          <strong>{kpis.totalMaterials} รายการ</strong>
+          <strong>{toThaiDigits(String(kpis.totalMaterials))} รายการ</strong>
         </div>
         <div className="inv-stat-card">
           <span>มูลค่าคงเหลือจริง (FIFO)</span>
@@ -122,53 +212,196 @@ export function MaterialFifoTab({
         </div>
         <div className="inv-stat-card">
           <span>รอเซ็นรับของจริง (INV-01)</span>
-          <strong style={{color: kpis.pendingCount > 0 ? '#925406' : '#11463a'}}>{kpis.pendingCount} ใบ</strong>
+          <strong style={{color: kpis.pendingCount > 0 ? '#925406' : '#11463a'}}>
+            {toThaiDigits(String(kpis.pendingCount))} ใบ
+          </strong>
         </div>
         <div className="inv-stat-card">
-          <span>ต่ำกว่าอย่างต่ำ / หมด</span>
-          <strong style={{color: kpis.lowCount > 0 ? '#a02026' : '#11463a'}}>{kpis.lowCount} รายการ</strong>
+          <span>ใกล้หมด / หมด</span>
+          <strong style={{color: kpis.lowCount > 0 ? '#a02026' : '#11463a'}}>
+            {toThaiDigits(String(kpis.lowCount))} รายการ
+          </strong>
         </div>
       </div>
 
-      {/* Action Bar */}
-      <div className="inv-card inv-between">
-        <div className="inv-row">
-          <button type="button" className="inv-btn inv-btn-primary" disabled={busy} onClick={onOpenIntake}>
-            + รับวัสดุเข้าคลัง
-          </button>
-          <button
-            type="button"
-            className="inv-btn inv-btn-primary"
-            disabled={busy || state.materials.length === 0}
-            title={state.materials.length === 0 ? 'กรุณารับวัสดุเข้าคลังก่อนสร้างใบเบิก' : ''}
-            onClick={onOpenRequisition}
+      {/* Primary Action Bar + 4-Tab Segmented Switcher */}
+      <div className="inv-card" style={{display: 'grid', gap: 12}}>
+        <div className="inv-between" style={{flexWrap: 'wrap', gap: 10}}>
+          <div className="inv-row" style={{flexWrap: 'wrap', gap: 8}}>
+            <button type="button" className="inv-btn inv-btn-primary" disabled={busy} onClick={onOpenIntake}>
+              + รับวัสดุเข้าคลัง
+            </button>
+            <button
+              type="button"
+              className="inv-btn inv-btn-primary"
+              disabled={busy || state.materials.length === 0}
+              title={state.materials.length === 0 ? 'กรุณารับวัสดุเข้าคลังก่อนสร้างใบเบิก' : ''}
+              onClick={onOpenRequisition}
+            >
+              + สร้างใบเบิกวัสดุ (FIFO)
+            </button>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="มุมมองคลังพัสดุ 4 แท็บ"
+            data-testid="pc-inventory-view-tabs"
+            style={{
+              display: 'inline-flex',
+              flexWrap: 'wrap',
+              gap: 4,
+              padding: 4,
+              borderRadius: 10,
+              background: '#eef3f1',
+              border: '1px solid #d5e2de',
+            }}
           >
-            + สร้างใบเบิกวัสดุ (FIFO)
-          </button>
+            {VIEW_TABS.map(t => {
+              const active = viewTab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setViewTab(t.key)}
+                  style={{
+                    border: 'none',
+                    borderRadius: 7,
+                    padding: '6px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: active ? '#ffffff' : 'transparent',
+                    color: active ? '#0b4f3d' : '#4a655e',
+                    boxShadow: active ? '0 1px 3px rgba(15,23,42,0.12)' : 'none',
+                  }}
+                >
+                  {t.label}
+                  {t.key === 'low' && kpis.lowCount > 0 && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        background: '#fee2e2',
+                        color: '#991b1b',
+                      }}
+                    >
+                      {toThaiDigits(String(kpis.lowCount))}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="inv-row">
-          <select
-            aria-label="กรองตามหมวดวัสดุ 18 หมวด"
-            value={categoryFilter}
-            onChange={e => setCategoryFilter(e.target.value)}
-            style={{border: '1px solid #d3dfdb', borderRadius: 6, padding: '6px 9px', fontSize: 12.5, minHeight: 34}}
-          >
-            <option value="ALL">ทุกหมวดวัสดุ (18 หมวด)</option>
-            {MATERIAL_CATEGORIES.map(c => (
-              <option key={c.code} value={c.code}>
-                {c.code} · {c.categoryName}
-              </option>
-            ))}
-          </select>
+
+        {/* Compact Filter Bar: Search + Timeframe Chips + Category Pills + Archived Toggle */}
+        <div style={{display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between'}}>
           <input
             type="search"
             aria-label="ค้นหาวัสดุในคลัง FIFO"
-            placeholder="ค้นชื่อวัสดุ รหัส ขนาด หรือลำดับทะเบียน"
+            placeholder="ค้นชื่อวัสดุ รหัส ขนาด หรือเลขที่เอกสาร…"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            style={{border: '1px solid #d3dfdb', borderRadius: 6, padding: '6px 10px', fontSize: 12.5, minHeight: 34, width: 'min(240px, 100%)'}}
+            style={{
+              border: '1px solid #d3dfdb',
+              borderRadius: 8,
+              padding: '6px 11px',
+              fontSize: 12.5,
+              minHeight: 34,
+              width: 'min(290px, 100%)',
+            }}
           />
+
+          <div style={{display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center'}}>
+            {TIMEFRAME_CHIPS.map(chip => (
+              <button
+                key={chip.key}
+                type="button"
+                aria-pressed={timeframe === chip.key}
+                onClick={() => setTimeframe(chip.key)}
+                style={{
+                  border: `1px solid ${timeframe === chip.key ? '#0b664b' : '#d3dfdb'}`,
+                  background: timeframe === chip.key ? '#e6f5ef' : '#ffffff',
+                  color: timeframe === chip.key ? '#0b4f3d' : '#4a655e',
+                  borderRadius: 999,
+                  padding: '4px 10px',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
+
+            {viewTab === 'all' && (
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#334155',
+                  marginLeft: 6,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={e => setShowArchived(e.target.checked)}
+                />
+                แสดงรายการที่ปิดใช้งาน (Archived)
+              </label>
+            )}
+          </div>
         </div>
+
+        {/* 18-Category Pills */}
+        {usedCategories.length > 0 && (
+          <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}} aria-label="หมวดวัสดุ">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('ALL')}
+              style={{
+                border: `1px solid ${categoryFilter === 'ALL' ? '#1d4ed8' : '#dbe4e1'}`,
+                background: categoryFilter === 'ALL' ? '#eff6ff' : '#f8faf9',
+                color: categoryFilter === 'ALL' ? '#1d4ed8' : '#4b655e',
+                borderRadius: 999,
+                padding: '3px 10px',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              ทุกหมวด
+            </button>
+            {usedCategories.map(c => (
+              <button
+                key={c.code}
+                type="button"
+                onClick={() => setCategoryFilter(c.code)}
+                style={{
+                  border: `1px solid ${categoryFilter === c.code ? '#1d4ed8' : '#dbe4e1'}`,
+                  background: categoryFilter === c.code ? '#eff6ff' : '#f8faf9',
+                  color: categoryFilter === c.code ? '#1d4ed8' : '#4b655e',
+                  borderRadius: 999,
+                  padding: '3px 10px',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {toThaiDigits(c.code)} {c.categoryName.replace(/^วัสดุ/, '')}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Pending Physical Signatures Queue */}
@@ -199,7 +432,7 @@ export function MaterialFifoTab({
                       ใบเบิกเลขที่ {req.requisitionRunningNo}/{req.fiscalYearBE}
                     </strong>
                     <span className="inv-pill inv-pill-warn">รอเซ็นรับของจริง</span>
-                    <span style={{color: '#556e67'}}>วันที่เบิก {req.requestDate}</span>
+                    <span style={{color: '#556e67'}}>วันที่เบิก {formatThaiDateTime(req.createdAt || req.requestDate)}</span>
                     <span style={{color: '#134e41'}}>มูลค่า <b>{formatBaht(totalValue)}</b> บ.</span>
                   </div>
                   <div style={{color: '#34524b'}}>
@@ -215,8 +448,7 @@ export function MaterialFifoTab({
                       const mat = materialById.get(line.materialId);
                       return (
                         <div key={line.id}>
-                          • {mat?.name ?? line.materialId}: <b>{line.approvedQty} {mat?.unit ?? ''}</b>{' '}
-                          ({line.allocations.map(a => `${a.allocatedQty}@${formatBaht(a.unitPrice)}`).join(' + ')})
+                          • {mat?.name ?? line.materialId}: <b>{line.approvedQty} {mat?.unit ?? ''}</b>
                         </div>
                       );
                     })}
@@ -274,131 +506,264 @@ export function MaterialFifoTab({
         </section>
       )}
 
-      {/* Live Material Inventory Table */}
-      <section className="inv-card" aria-label="ตารางคงเหลือวัสดุ FIFO">
-        <div className="inv-between" style={{marginBottom: 8}}>
-          <h3 style={{margin: 0}}>ทะเบียนคงเหลือวัสดุแบบแยก Lot ราคา (FIFO)</h3>
-          <small style={{color: '#5a726c'}}>
-            แสดง {enrichedMaterials.length} จาก {state.materials.length} รายการ (เรียงตามลำดับทะเบียนบัญชีวัสดุ)
-          </small>
-        </div>
-
-        {enrichedMaterials.length === 0 ? (
-          <div style={{padding: '24px 12px', textAlign: 'center', color: '#58716b'}}>
-            {state.materials.length === 0 ? (
-              <>
-                <p style={{margin: '0 0 10px'}}>ยังไม่มีรายการวัสดุในคลัง FIFO เริ่มต้นโดยดึงจากงานจัดซื้อที่ตรวจรับแล้ว หรือตั้งยอดยกมา</p>
-                <button type="button" className="inv-btn inv-btn-primary" disabled={busy} onClick={onOpenIntake}>
-                  + รับวัสดุเข้าคลังรายการแรก
-                </button>
-              </>
-            ) : (
-              <p style={{margin: 0}}>ไม่พบรายการวัสดุที่ตรงกับคำค้นหาหรือหมวดหมู่ที่เลือก</p>
-            )}
+      {/* Main Content: Either Movement Timeline Tab OR Clean 5-Column Material Table */}
+      {viewTab === 'history' ? (
+        <section className="inv-card" aria-label="ประวัติเบิก-รับเข้า" data-testid="pc-movement-timeline">
+          <div className="inv-between" style={{marginBottom: 10}}>
+            <h3 style={{margin: 0}}>ประวัติเบิก-รับเข้า (เรียงตามเวลาล่าสุด)</h3>
+            <small style={{color: '#5a726c'}}>
+              แสดง {toThaiDigits(String(filteredTimeline.length))} รายการ
+            </small>
           </div>
-        ) : (
-          <div className="inv-table-wrap">
-            <table className="inv-table-ui">
-              <thead>
-                <tr>
-                  <th className="inv-center">ลำดับทะเบียน</th>
-                  <th>ชื่อวัสดุ &amp; ขนาด</th>
-                  <th>หมวด</th>
-                  <th className="inv-num">คงเหลือจริง</th>
-                  <th className="inv-num">จองรอเซ็น</th>
-                  <th className="inv-num">พร้อมเบิก</th>
-                  <th>Lot ปัจจุบัน (ราคา)</th>
-                  <th className="inv-center">สถานะ</th>
-                  <th className="inv-center">บัญชีวัสดุ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {enrichedMaterials.map(({material, totals, activeLots, currentLot, status}) => (
-                  <tr key={material.id} data-testid={`material-row-${material.id}`}>
-                    <td className="inv-center">
-                      <b>#{material.ledgerSeqNo}</b>
-                    </td>
-                    <td>
-                      <div>
-                        <strong>{material.name}</strong>
-                        {material.code && <span style={{color: '#5c746d', marginLeft: 6}}>({material.code})</span>}
-                      </div>
-                      {(material.specification || material.storageLocation) && (
-                        <div style={{fontSize: 11.5, color: '#5b726c'}}>
-                          {material.specification ? `${material.specification} · ` : ''}
-                          ที่เก็บ: {material.storageLocation}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <span className="inv-pill inv-pill-muted">
-                        {material.categoryCode} · {material.categoryType}
-                      </span>
-                    </td>
-                    <td className="inv-num" data-testid={`mat-remaining-${material.id}`}>
-                      <b>{totals.remainingQty}</b> {material.unit}
-                    </td>
-                    <td
-                      className="inv-num"
-                      data-testid={`mat-reserved-${material.id}`}
-                      style={{color: totals.reservedQty > 0 ? '#925406' : '#6b807a', fontWeight: totals.reservedQty > 0 ? 700 : 400}}
-                    >
-                      {totals.reservedQty} {material.unit}
-                    </td>
-                    <td className="inv-num" data-testid={`mat-available-${material.id}`}>
-                      <b style={{color: totals.availableQty > 0 ? '#0b664b' : '#a02026'}}>{totals.availableQty}</b> {material.unit}
-                    </td>
-                    <td>
-                      {currentLot ? (
-                        <div style={{fontSize: 12}}>
-                          <b>{formatBaht(currentLot.unitPrice)} บ.</b>{' '}
-                          <span style={{color: '#576f68'}}>
-                            (เหลือ {currentLot.remainingQty} {material.unit})
-                          </span>
-                          {activeLots.length > 1 && (
-                            <div style={{fontSize: 11, color: '#1d4f82'}}>
-                              +{activeLots.length - 1} ล็อตถัดไป ({activeLots.map(l => `${l.remainingQty}@${formatBaht(l.unitPrice)}`).join(', ')})
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span style={{color: '#7a8c87'}}>—</span>
-                      )}
-                    </td>
-                    <td className="inv-center">
-                      {status === 'OUT' ? (
-                        <span className="inv-pill inv-pill-danger">หมด</span>
-                      ) : status === 'LOW' ? (
-                        <span className="inv-pill inv-pill-warn">ต่ำกว่าอย่างต่ำ</span>
-                      ) : (
-                        <span className="inv-pill inv-pill-ok">ปกติ</span>
-                      )}
-                    </td>
-                    <td className="inv-center">
-                      <button
-                        type="button"
-                        className="inv-btn inv-btn-sm"
-                        aria-pressed={selectedMaterialId === material.id}
-                        onClick={() => {
-                          setSelectedMaterialId(prev => (prev === material.id ? null : material.id));
-                          const latestFy = state.ledger
-                            .filter(e => e.materialId === material.id)
-                            .reduce((max, e) => Math.max(max, e.fiscalYearBE), currentThaiFiscalYear());
-                          setStockCardFy(latestFy);
+
+          {filteredTimeline.length === 0 ? (
+            <div style={{padding: '24px 12px', textAlign: 'center', color: '#58716b'}}>
+              ยังไม่มีรายการเบิก-รับเข้าในช่วงเวลาที่เลือก
+            </div>
+          ) : (
+            <div style={{display: 'grid', gap: 8}}>
+              {filteredTimeline.map(ev => (
+                <div
+                  key={ev.id}
+                  data-testid={`timeline-event-${ev.id}`}
+                  onClick={() => {
+                    if (materialById.has(ev.materialId)) setDrawerMaterialId(ev.materialId);
+                  }}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'auto 1fr auto auto',
+                    gap: 12,
+                    alignItems: 'center',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: '1px solid #e2eae7',
+                    background: '#ffffff',
+                    cursor: materialById.has(ev.materialId) ? 'pointer' : 'default',
+                  }}
+                >
+                  <ItemPhotoThumb
+                    src={ev.photoUrl}
+                    alt={ev.materialName}
+                    categoryCode={ev.categoryCode}
+                    size={40}
+                  />
+                  <div style={{minWidth: 0}}>
+                    <div style={{display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap'}}>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: ev.kind === 'IN' ? '#dcfce7' : '#fef3c7',
+                          color: ev.kind === 'IN' ? '#166534' : '#92400e',
                         }}
                       >
-                        ดูบัญชีวัสดุ (INV-02)
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        {ev.kind === 'IN' ? 'รับเข้า' : 'เบิกออก'}
+                      </span>
+                      <strong style={{fontSize: 13.5, color: '#0f172a'}}>{ev.materialName}</strong>
+                      <span style={{fontSize: 11.5, color: '#475569'}}>· {ev.docNo}</span>
+                    </div>
+                    <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
+                      {ev.formattedTime} · {ev.actorOrSource}
+                    </div>
+                  </div>
+                  <div style={{textAlign: 'right'}}>
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        fontSize: 13.5,
+                        color: ev.kind === 'IN' ? '#047857' : '#b45309',
+                      }}
+                    >
+                      {ev.kind === 'IN' ? '+' : '-'} {toThaiDigits(String(ev.deltaQty))} {ev.materialUnit}
+                      {ev.amountBaht > 0 && (
+                        <span style={{marginLeft: 6, fontSize: 12, fontWeight: 700}}>
+                          ({ev.kind === 'IN' ? '+' : '-'} {toThaiDigits(formatBaht(ev.amountBaht))} บ.)
+                        </span>
+                      )}
+                    </div>
+                    {ev.balanceAfter !== undefined && (
+                      <div style={{fontSize: 11.5, color: '#475569'}}>
+                        คงเหลือ {toThaiDigits(String(ev.balanceAfter))} {ev.materialUnit}
+                        {ev.balanceAmountAfter !== undefined && (
+                          <> · {toThaiDigits(formatBaht(ev.balanceAmountAfter))} บ.</>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        background: ev.status === 'PENDING_SIGNATURE' ? '#fef3c7' : '#dcfce7',
+                        color: ev.status === 'PENDING_SIGNATURE' ? '#92400e' : '#166534',
+                      }}
+                    >
+                      {ev.statusLabel}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="inv-card" aria-label="ตารางคงเหลือวัสดุ FIFO">
+          <div className="inv-between" style={{marginBottom: 8}}>
+            <h3 style={{margin: 0}}>
+              {viewTab === 'available'
+                ? 'พัสดุคงเหลือพร้อมเบิก'
+                : viewTab === 'low'
+                  ? 'พัสดุใกล้หมด / หมดสต๊อก'
+                  : 'รายการพัสดุทั้งหมดของกอง'}
+            </h3>
+            <small style={{color: '#5a726c'}}>
+              แสดง {toThaiDigits(String(enrichedMaterials.length))} รายการ · คลิกรายการเพื่อดู Lot ราคา, ประวัติ หรือแก้ไข/ลบ
+            </small>
           </div>
-        )}
-      </section>
 
-      {/* Inline Stock Card Viewer (INV-02) */}
+          {enrichedMaterials.length === 0 ? (
+            <div style={{padding: '24px 12px', textAlign: 'center', color: '#58716b'}}>
+              {state.materials.length === 0 ? (
+                <>
+                  <p style={{margin: '0 0 10px'}}>
+                    ยังไม่มีรายการวัสดุในคลัง FIFO เริ่มต้นโดยดึงจากงานจัดซื้อที่ตรวจรับแล้ว หรือตั้งยอดยกมา
+                  </p>
+                  <button type="button" className="inv-btn inv-btn-primary" disabled={busy} onClick={onOpenIntake}>
+                    + รับวัสดุเข้าคลังรายการแรก
+                  </button>
+                </>
+              ) : (
+                <p style={{margin: 0}}>ไม่พบรายการวัสดุในแท็บหรือเงื่อนไขที่เลือก</p>
+              )}
+            </div>
+          ) : (
+            <div className="inv-table-wrap">
+              <table className="inv-table-ui" data-testid="pc-clean-5col-table">
+                <thead>
+                  <tr>
+                    <th>พัสดุ &amp; รูปภาพ</th>
+                    <th>หมวดหมู่</th>
+                    <th className="inv-num">ยอดพร้อมเบิก</th>
+                    <th>อัปเดตล่าสุด</th>
+                    <th className="inv-center">ทำงานด่วน</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enrichedMaterials.map(({material, totals, latest, status}) => {
+                    const dot = status === 'OUT' ? '🔴' : status === 'LOW' ? '🟡' : '🟢';
+                    const lastActionLabel = latest
+                      ? `${latest.formattedTime} · ${latest.kind === 'IN' ? 'รับเข้า' : 'เบิกออก'}`
+                      : material.updatedAt
+                        ? formatThaiDateTime(material.updatedAt)
+                        : '—';
+                    return (
+                      <tr
+                        key={material.id}
+                        data-testid={`material-row-${material.id}`}
+                        onClick={() => setDrawerMaterialId(material.id)}
+                        style={{cursor: 'pointer', opacity: material.isArchived ? 0.65 : 1}}
+                      >
+                        <td>
+                          <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
+                            <ItemPhotoThumb
+                              src={material.photoUrl}
+                              alt={material.name}
+                              categoryCode={material.categoryCode}
+                              size={44}
+                            />
+                            <div style={{minWidth: 0}}>
+                              <div style={{fontWeight: 700, color: '#0f172a'}}>
+                                {material.name}
+                                {material.isArchived && (
+                                  <span
+                                    style={{
+                                      marginLeft: 6,
+                                      fontSize: 10.5,
+                                      padding: '1px 6px',
+                                      borderRadius: 999,
+                                      background: '#e2e8f0',
+                                      color: '#475569',
+                                    }}
+                                  >
+                                    ปิดใช้งาน
+                                  </span>
+                                )}
+                              </div>
+                              {material.specification && (
+                                <div
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: '#5b726c',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    maxWidth: 280,
+                                  }}
+                                >
+                                  {material.specification}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="inv-pill inv-pill-muted">
+                            {toThaiDigits(material.categoryCode)} {material.categoryType.replace(/^วัสดุ/, '')}
+                          </span>
+                        </td>
+                        <td className="inv-num" data-testid={`mat-available-${material.id}`}>
+                          <div style={{fontWeight: 800, color: status === 'OUT' ? '#a02026' : '#0b664b'}}>
+                            {dot}{' '}
+                            {status === 'OUT'
+                              ? 'หมด'
+                              : `${toThaiDigits(String(totals.availableQty))} ${material.unit}`}
+                          </div>
+                          {totals.reservedQty > 0 && (
+                            <div style={{fontSize: 11, color: '#925406'}}>
+                              จองรอเซ็น {toThaiDigits(String(totals.reservedQty))}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{fontSize: 12, color: '#4b655e'}} data-testid={`mat-updated-${material.id}`}>
+                          {lastActionLabel}
+                        </td>
+                        <td className="inv-center" onClick={e => e.stopPropagation()}>
+                          <div className="inv-row" style={{justifyContent: 'center', gap: 6}}>
+                            <button
+                              type="button"
+                              className="inv-btn inv-btn-primary inv-btn-sm"
+                              disabled={busy || material.isArchived || totals.availableQty <= 0}
+                              onClick={onOpenRequisition}
+                            >
+                              + เบิก
+                            </button>
+                            <button
+                              type="button"
+                              className="inv-btn inv-btn-sm"
+                              disabled={busy || material.isArchived}
+                              onClick={onOpenIntake}
+                            >
+                              + รับเข้า
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Inline Stock Card Viewer (INV-02) opened from Detail Drawer */}
       {selectedCard && (
         <section className="inv-card" aria-label="บัญชีวัสดุ (INV-02)">
           <div className="inv-between" style={{marginBottom: 10}}>
@@ -468,42 +833,76 @@ export function MaterialFifoTab({
                   <th>รับจาก/จ่ายให้</th>
                   <th>เลขที่เอกสาร</th>
                   <th className="inv-num">ราคาต่อหน่วย</th>
-                  <th className="inv-num">รับ</th>
-                  <th className="inv-num">จ่าย</th>
-                  <th className="inv-num">คงเหลือ</th>
+                  <th className="inv-num">รับ (จำนวน / บ.)</th>
+                  <th className="inv-num">จ่าย (จำนวน / บ.)</th>
+                  <th className="inv-num">คงเหลือ (จำนวน / บ.)</th>
                   <th>หมายเหตุ</th>
                 </tr>
               </thead>
               <tbody>
-                {selectedCard.entries.length === 0 ? (
+                {!selectedCardValuation || selectedCardValuation.rows.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="inv-center" style={{color: '#6b807a', padding: 16}}>
                       ยังไม่มีรายการเคลื่อนไหวในปีงบประมาณ {stockCardFy}
                     </td>
                   </tr>
                 ) : (
-                  selectedCard.entries.map(entry => (
-                    <tr key={entry.id}>
-                      <td>{entry.entryDate}</td>
-                      <td>{entry.partyDescription}</td>
-                      <td>{entry.docNo || '-'}</td>
-                      <td className="inv-num">{formatBaht(entry.unitPrice)}</td>
-                      <td className="inv-num" style={{color: entry.inQty > 0 ? '#0b664b' : '#8aa09a'}}>
-                        {entry.inQty > 0 ? entry.inQty : ''}
-                      </td>
-                      <td className="inv-num" style={{color: entry.outQty > 0 ? '#9b2328' : '#8aa09a'}}>
-                        {entry.outQty > 0 ? entry.outQty : ''}
+                  <>
+                    {selectedCardValuation.rows.map(entry => (
+                      <tr key={entry.id}>
+                        <td>{entry.entryDateTh}</td>
+                        <td>
+                          {entry.partyDescription}
+                          {entry.lotSplitLabel && (
+                            <span
+                              style={{
+                                marginLeft: 6,
+                                padding: '1px 6px',
+                                borderRadius: 999,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                background: entry.splitIndex === 0 ? '#fef3c7' : '#e0e7ff',
+                                color: entry.splitIndex === 0 ? '#92400e' : '#3730a3',
+                              }}
+                            >
+                              {entry.lotSplitLabel}
+                            </span>
+                          )}
+                        </td>
+                        <td>{entry.docNo || '-'}</td>
+                        <td className="inv-num">{formatBaht(entry.unitPrice)}</td>
+                        <td className="inv-num" style={{color: entry.inQty > 0 ? '#0b664b' : '#8aa09a'}}>
+                          {entry.inQty > 0 ? `${entry.inQty} / ${formatBaht(entry.inAmount)}` : '—'}
+                        </td>
+                        <td className="inv-num" style={{color: entry.outQty > 0 ? '#9b2328' : '#8aa09a'}}>
+                          {entry.outQty > 0 ? `${entry.outQty} / ${formatBaht(entry.outAmount)}` : '—'}
+                        </td>
+                        <td className="inv-num">
+                          <b>
+                            {entry.balanceQty} / {formatBaht(entry.balanceAmount)}
+                          </b>
+                        </td>
+                        <td>
+                          <span className={`inv-pill ${entry.inQty > 0 ? 'inv-pill-info' : 'inv-pill-muted'}`}>
+                            {entry.accountingNote}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    <tr style={{background: '#edf6f2', fontWeight: 800}}>
+                      <td colSpan={4}>รวมทั้งสิ้น</td>
+                      <td className="inv-num">
+                        {selectedCardValuation.totals.totalInQty} / {formatBaht(selectedCardValuation.totals.totalInAmount)}
                       </td>
                       <td className="inv-num">
-                        <b>{entry.balanceQty}</b>
+                        {selectedCardValuation.totals.totalOutQty} / {formatBaht(selectedCardValuation.totals.totalOutAmount)}
                       </td>
-                      <td>
-                        <span className={`inv-pill ${entry.inQty > 0 ? 'inv-pill-info' : 'inv-pill-muted'}`}>
-                          {entry.accountingNote}
-                        </span>
+                      <td className="inv-num">
+                        {selectedCardValuation.totals.closingQty} / {formatBaht(selectedCardValuation.totals.closingAmount)}
                       </td>
+                      <td>{selectedCardValuation.totals.reconciled ? 'ตรงกัน ✓' : ''}</td>
                     </tr>
-                  ))
+                  </>
                 )}
               </tbody>
             </table>
@@ -522,92 +921,25 @@ export function MaterialFifoTab({
         </section>
       )}
 
-      {/* Historical Requisitions */}
-      {historyRequisitions.length > 0 && (
-        <details className="inv-card">
-          <summary style={{cursor: 'pointer', fontWeight: 700, fontSize: 13.5, color: '#1a423a'}}>
-            ประวัติใบเบิกวัสดุที่ดำเนินการแล้ว ({historyRequisitions.length} ใบ)
-          </summary>
-          <div className="inv-table-wrap" style={{marginTop: 10}}>
-            <table className="inv-table-ui">
-              <thead>
-                <tr>
-                  <th>เลขที่ใบเบิก</th>
-                  <th>วันที่เบิก / ตัดสต๊อก</th>
-                  <th>ผู้เบิก / ผู้รับของ</th>
-                  <th>สถานะ</th>
-                  <th>เอกสารแนบ</th>
-                  <th className="inv-center">พิมพ์ซ้ำ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {historyRequisitions.map(req => (
-                  <tr key={req.id}>
-                    <td>
-                      <b>
-                        {req.requisitionRunningNo}/{req.fiscalYearBE}
-                      </b>
-                    </td>
-                    <td>
-                      {req.requestDate}
-                      {req.committedDate ? ` → ${req.committedDate}` : ''}
-                    </td>
-                    <td>
-                      {req.requesterName}
-                      {effectiveReceiverName(req) !== req.requesterName && ` (รับแทน: ${effectiveReceiverName(req)})`}
-                    </td>
-                    <td>
-                      <span className={`inv-pill ${req.status === 'COMMITTED' ? 'inv-pill-ok' : 'inv-pill-muted'}`}>
-                        {req.status === 'COMMITTED' ? 'ตัดสต๊อกแล้ว ✓' : 'ยกเลิก'}
-                      </span>
-                    </td>
-                    <td>
-                      {req.signedScanAttachmentPath ? (
-                        <a href={req.signedScanAttachmentPath} target="_blank" rel="noreferrer">
-                          เปิดใบลงนาม
-                        </a>
-                      ) : (
-                        <span style={{color: '#7a8e88'}}>—</span>
-                      )}
-                    </td>
-                    <td className="inv-center">
-                      <div className="inv-row" style={{justifyContent: 'center'}}>
-                        <button
-                          type="button"
-                          className="inv-btn inv-btn-sm"
-                          disabled={busy}
-                          onClick={() =>
-                            void onExport(
-                              'pdf',
-                              {kind: 'INV-01', requisitionId: req.id},
-                              `ใบเบิกวัสดุ-${req.requisitionRunningNo}-${req.fiscalYearBE}.pdf`,
-                            )
-                          }
-                        >
-                          PDF
-                        </button>
-                        <button
-                          type="button"
-                          className="inv-btn inv-btn-sm"
-                          disabled={busy}
-                          onClick={() =>
-                            void onExport(
-                              'docx',
-                              {kind: 'INV-01', requisitionId: req.id},
-                              `ใบเบิกวัสดุ-${req.requisitionRunningNo}-${req.fiscalYearBE}.docx`,
-                            )
-                          }
-                        >
-                          Word
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+      {/* Slide-Over Detail Drawer */}
+      {drawerMaterial && (
+        <MaterialDetailDrawer
+          material={drawerMaterial}
+          state={state}
+          variant="drawer"
+          busy={busy}
+          onClose={() => setDrawerMaterialId(null)}
+          onUpdate={onUpdateMaterial}
+          onDelete={onDeleteMaterial}
+          onOpenIntake={() => onOpenIntake()}
+          onOpenStockCard={matId => {
+            setSelectedMaterialId(matId);
+            const latestFy = state.ledger
+              .filter(e => e.materialId === matId)
+              .reduce((max, e) => Math.max(max, e.fiscalYearBE), currentThaiFiscalYear());
+            setStockCardFy(latestFy);
+          }}
+        />
       )}
     </div>
   );

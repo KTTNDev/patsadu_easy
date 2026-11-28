@@ -9,7 +9,9 @@ import { appendAttachments } from "./attachments";
 import { appendixSources, validateAppendixImages } from "./appendix";
 import {PDFDocument} from 'pdf-lib';
 import {normalizeThaiCMaps} from './procurement/exporters/pdf/thai-cmap';
-async function renderDraftWithBrowser(browser: Browser, draft: Draft) {
+import {resolveDraftTokensWithLiveCase} from './cases/server-context';
+async function renderDraftWithBrowser(browser: Browser, rawDraft: Draft) {
+  const draft = rawDraft.caseFolderSource ? resolveDraftTokensWithLiveCase(rawDraft) : rawDraft;
   validateAppendixImages(draft);
   const sources=appendixSources(draft);
   const page=await browser.newPage();

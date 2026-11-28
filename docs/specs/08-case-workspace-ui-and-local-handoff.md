@@ -1,115 +1,103 @@
-# Phase 8: Case Folder Workspace UI, Local Word Handoff Kit & Portable Archive
+# Phase 8 (Core-Native Refactor): Save-to-Folder in Core DocumentForm, Folder Roadmap UI & Local Word Handoff
 
-> **Target Repository:** `sarabun-workspace` (Next.js 16.4 App Router, React 19, TypeScript 5.9, Playwright 1.63, pdf-lib 1.17, docx 9.10, jszip 3.10)
-> **Prerequisite:** Phase 7 (`src/lib/cases/`) and Phases 1–6 are completed and passing tests.
-> **Core-First Architecture Rule (Mandatory):** Every generated document in a Case Folder MUST map to and bind with a real **Core `SavedDraft`** (`documents` table + `case_core_drafts`) using `documentHtml`, `renderPdf`, and `renderWord` as the single source of truth. Officers must be able to click **"เปิดแก้ไขในระบบร่างหนังสือ (Core)"** on any Case Folder document, edit freely (text, signatures, floating text boxes, appendix images, attachments), return to the Case Folder, and export PDF Binders / Local Word Handoff Kits directly from their saved Core drafts.
-> **Objective:** Build the interactive **"แฟ้มงานสารบรรณ" (Case Folder)** UI and export pipelines so officers can manage multi-document jobs with a live roadmap ("ลายแทง"), link Procurement & Inventory records seamlessly, generate standalone Local Word files for colleagues outside the system, and print complete merged binders.
+> **Target Repository:** `sarabun-workspace` (Next.js 16.4 App Router, React 19, TypeScript 5.9, Zod v4, Playwright 1.63, `pdf-lib`, `docx`, `jszip`)
+> **Prerequisite:** Phase 7 (`src/lib/cases/` Core-pointer model, `migrate-to-core.ts`, `resolver.ts`, `roadmap.ts`) is completed and passing tests.
+> **Objective:** Embed Case Folder grouping directly into Core's native document creation/saving flow (`DocumentForm` & `DocumentDashboard`), upgrade the `cases` menu into a focused **Roadmap & Binder Management Workspace** (zero duplicate form editor!), and wire all PDF/Word/Local-Handoff exports directly through Core's `renderPdf()` and `renderWord()` engines.
 
 ---
 
-## 1. File Architecture for Phase 8
+## 1. File Architecture (`Phase 8`)
 
 ```text
 src/lib/cases/exporters/
-├── case-pdf-binder.ts              # Merges generated docs (1x/2x/3x copies), uploaded PDFs/dividers, AND linked Procurement/Inventory PDFs via pdf-lib
-├── local-handoff-zip.ts            # Builds the offline "Local Word Handoff Kit" .zip (ordered folders + 00_ลายแทง.docx + .docx files with optional highlightBlanks + linked files)
-└── portable-archive.ts             # Exports/Imports .sarabun-case.json (or .zip) for cross-PC transfer & Google Drive backup
+├── case-pdf-binder.ts              # Calls Core `renderPdf()` for each CORE_DOCUMENT (with 1x/2x/3x copies), embeds Core `document_attachments` or divider sheets, and merges linked Procurement/Inventory PDFs via `pdf-lib`
+├── local-handoff-zip.ts            # Builds offline "Local Word Handoff Kit" .zip using Core `renderWord()` (with optional `highlightBlanks: true`) + `00_ลายแทงและเช็กลิสต์แฟ้มงาน.docx` + linked files
+└── portable-archive.ts             # Exports/Imports `.sarabun-case.json` bundling CaseFolder + its Core SavedDrafts for cross-PC transfer & Google Drive backup (`drive.ts`)
 
 src/app/api/cases/
-├── preview-html/route.ts           # POST: Instant HTML preview of any of the 7 doc types
-├── export/
-│   ├── pdf-binder/route.ts         # POST: Full or By-Stage merged PDF binder
-│   ├── local-handoff/route.ts      # POST: Offline Local Word Handoff Kit (.zip)
-│   ├── blank-word/route.ts         # POST: Quick Blank Local Word Form (.docx) for any of the 7 types
-│   └── portable/route.ts           # POST/PUT: Export & Import portable case package
-└── backup-drive/route.ts           # POST (Optional graceful integration if Google Drive OAuth is configured in workspace)
+├── route.ts                        # GET list / POST create CaseFolder (and optional instant assign of existing Core documentId)
+├── [id]/
+│   ├── route.ts                    # GET folder + resolved live roadmap / PATCH reorder stages & items / DELETE
+│   ├── attach-core-doc/route.ts    # POST: Link an existing Core `documentId` (or create new Core SavedDraft in folder)
+│   └── clone/route.ts              # POST: Execute `cloneCaseFolderSafely()`
+└── export/
+    ├── pdf-binder/route.ts         # POST: Merged PDF binder via Core `renderPdf()`
+    ├── local-handoff/route.ts      # POST: Offline Local Word Handoff Kit (.zip) via Core `renderWord()`
+    ├── blank-word/route.ts         # POST: Quick Blank Local Word Form (.docx) for ANY of Core's 13 templates via `newDraft(templateId)` + `renderWord()`
+    └── portable/route.ts           # POST/PUT: Portable archive export/import
 
 src/components/cases/
-├── CaseFolderListPage.tsx          # Grid/Table of project folders + filter by fiscal year/status + "+ สร้างแฟ้มงานใหม่" + "สร้าง Word เปล่าแจกเพื่อน"
-├── CaseFolderWorkspace.tsx         # Inside a folder: Left Roadmap ("ลายแทง") & Variables | Center Editor | Right Live A4 Preview & Validator
+├── CaseFolderListPage.tsx          # Folder cards/table (filter by fiscal year/status) + "+ สร้างแฟ้มงานใหม่" + "สร้าง Word เปล่าแจกเพื่อน (ทั้ง 13 แบบ)"
+├── CaseFolderWorkspace.tsx         # Focused 2-pane Folder Workspace: Left/Center Live Roadmap ("ลายแทง") & Variables | Right Live Core A4 Preview (`documentHtml`) & Validator
 ├── roadmap/
-│   ├── RoadmapSidebar.tsx          # Stage-grouped roadmap with up/down reorder, status pills, copy badges, "+ เพิ่มเอกสาร / แนบไฟล์ / ผูกงานจัดซื้อ-พัสดุ"
-│   └── CaseVariablesBar.tsx        # Quick-edit shared variables ({{var.xxx}}) with 1-click insert into active document
-├── editor/
-│   ├── DocumentFormEditor.tsx      # Adaptive editor for all 7 doc types + "@อ้างอิงเอกสารในแฟ้ม" picker + External Word Override uploader
-│   └── LinkModuleModal.tsx         # Picker to link existing Procurement cases or Inventory requisitions into this folder
+│   ├── RoadmapStageList.tsx        # Stage-grouped roadmap reading live Core `documents` + Procurement + Inventory, with up/down reorder, copy count selector, and 1-click "แก้ไขใน Core (DocumentForm)"
+│   └── CaseVariablesPanel.tsx      # Manage folder-level shared variables (`{{var.*}}`)
 └── modals/
-    ├── NewCaseFromBlueprintModal.tsx # Create blank folder OR start from saved Blueprint / Safe Clone
-    ├── QuickBlankWordModal.tsx       # 3-second local Word generator (pick 1 of 7 types + toggle highlightBlanks -> instant .docx download)
-    └── ExportCaseModal.tsx           # Unified export dialog: (1) Print PDF Binder, (2) Local Word Handoff Kit, (3) Portable Backup
+    ├── AttachExistingDocModal.tsx  # Search & attach existing Core `documents` (`SavedDraft`s) into the folder
+    ├── LinkModuleModal.tsx         # Link existing Procurement cases or Inventory requisitions into the folder
+    ├── QuickBlankWordModal.tsx     # Pick ANY of Core's 13 official templates (`templates.ts`) + toggle `highlightBlanks` -> calls Core `renderWord()`
+    └── ExportCaseModal.tsx         # Unified export dialog: (1) Print PDF Binder, (2) Local Word Handoff Kit (.zip), (3) Portable Backup / Google Drive
 
 e2e/
-└── case-folder-workflow.spec.ts    # End-to-end Playwright test verifying folder creation, @ref sync, cross-module link & Local Handoff ZIP
+└── case-core-integration.spec.ts   # Playwright E2E test verifying Save-to-Folder in Core DocumentForm, live @ref sync, and Local Handoff ZIP
 ```
 
 ---
 
-## 2. Key User Workflows & UX Details
+## 2. Core UI Integration (`DocumentForm` & `DocumentDashboard`)
 
-### 2.1 Top Navigation Coexistence (Separate Menus, Seamless Linking)
-Keep the sidebar navigation crystal clear with 3 complementary workspaces (integrating cleanly into existing `sarabun-workspace` navigation):
-1. **แฟ้มงานสารบรรณ (Case Folders)** — General projects & multi-doc workflows (`Phase 7–8`).
-2. **จัดซื้อจัดจ้าง (Procurement)** — Dedicated 15-doc / e-GP workflow (`Phase 1–4`).
-3. **พัสดุและครุภัณฑ์ (Inventory & FIFO)** — Stock Card, FIFO Requisitions & Assets (`Phase 5–6`).
+### 2.1 Inside Core's `DocumentForm` (`src/components/document-form.tsx`)
+1. **Save-to-Folder Selector ("จัดเก็บเข้าแฟ้มงาน"):**
+   - Add a clean selector bar/dropdown in `DocumentForm`'s save panel:
+     - Default: `"ไม่จัดเข้าแฟ้ม (เอกสารเดี่ยว)"`
+     - Existing active `CaseFolder`s (e.g. `โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ ปี ๒๕๗๐`)
+     - Action option: **`"+ สร้างแฟ้มงานใหม่..."`** (inline compact input for Folder Title + Stage Name).
+   - When the user clicks **บันทึก (Save)** in Core:
+     - Saves the `SavedDraft` to Core's `documents` table as usual.
+     - Automatically links/updates its `CORE_DOCUMENT` pointer inside the selected `CaseFolder` (and clears it if set back to `"ไม่จัดเข้าแฟ้ม"`).
+2. **Case Folder Context Toolbar (Shown automatically when `draft.caseFolderSource` is active):**
+   - Displays a subtle top banner inside `DocumentForm`:
+     - Folder badge + **`"← กลับไปดูลายแทงแฟ้ม"`** button + Prev/Next document switcher within the same folder.
+     - **`"+ แทรกตัวแปรแฟ้ม"`** dropdown: inserts `{{var.<key>}}` into the active text field.
+     - **`"@ อ้างอิงเอกสารในแฟ้ม"`** dropdown: lists sibling Core documents in the same folder and inserts live `{{ref:<siblingDocId>:full}}` so `อ้างถึง` / `เรื่องเดิม` stays 100% synchronized.
+   - All native Core capabilities (**ทั้ง 13 แบบหนังสือ, ภาคผนวกภาพ, วางลายเซ็น/กล่องข้อความอิสระ, คลังกฎหมาย, ตัวช่วยเขียน AI, ตรวจคำไทย**) remain 100% intact because the user is editing inside Core's own `DocumentForm`!
 
-### 2.2 Inside a Case Folder (`CaseFolderWorkspace.tsx`)
-- **Left Column — ลายแทงประจำแฟ้ม (Dynamic Roadmap):**
-  - Displays items grouped by submission stages (`รอบที่ 1`, `รอบที่ 2`, ...), showing exact filing order (`1, 2, 3...`), doc type icon, running number, Thai date, copy badge (`3 ชุด`), and status (`ร่าง` / `เสนอเซ็น` / `เซ็นแล้ว`).
-  - Bottom action buttons:
-    - **`+ สร้างเอกสารในระบบ`** (pick any of the 7 official types)
-    - **`+ แทรกไฟล์แนบ / แผ่นคั่น`** (upload PDF/image or create divider card)
-    - **`+ ผูกงานจัดซื้อจัดจ้าง / พัสดุ`** (opens `LinkModuleModal` searching existing Procurement cases and Inventory requisitions)
-  - Includes a compact **"พิมพ์/โหลดลายแทง"** button.
-- **Top Strip — ตัวแปรกลางของแฟ้ม (`CaseVariablesBar.tsx`):**
-  - Shows editable chips for `ชื่อโครงการ`, `วันจัดงาน`, `สถานที่`, `งบประมาณ`, etc. Editing once immediately refreshes every document preview in the folder.
-- **Center Column — ตัวแก้ไขเอกสาร (`DocumentFormEditor.tsx`):**
-  - Clean structured fields tailored to the selected doc type (no raw HTML editing needed).
-  - Toolbar above text areas provides two 1-click insertion helpers:
-    - **`+ แทรกตัวแปรแฟ้ม`** (inserts `{{var.projectName}}`, etc.)
-    - **`@ อ้างอิงเอกสารก่อนหน้า`** (inserts live `{{ref:docId:full}}` chip so numbers/dates never go stale)
-  - **"ส่งไฟล์นี้ให้เพื่อนแก้ข้างนอก / อัปโหลดฉบับที่แก้แล้ว":**
-    - Button 1: `โหลดเป็น Word (.docx)` (single doc for colleague)
-    - Button 2: `แนบฉบับแก้ไขภายนอก (Override)` (replaces printed output for this slot while preserving roadmap metadata).
-- **Right Column — ตรวจความถูกต้อง & พรีวิว A4 สด:**
-  - Live `ValidationPanel` catching reference chronology errors, holidays, and duplicate running numbers.
-  - Scaled A4 HTML preview (debounced `250ms`) reusing Phase 4's `LiveA4Preview` component.
-
-### 2.3 Quick Blank Local Word Generator (`QuickBlankWordModal.tsx`)
-Accessible right from the Case Folder dashboard header via **`สร้างฟอร์ม Word เปล่า (สำหรับคนนอกระบบ)`**:
-- Choose 1 of the 7 official types (บันทึกข้อความ / หนังสือภายนอก / คำสั่ง / ประกาศ / หนังสือรับรอง-เชิญ / ร่างโครงการ / หน้ารูปภาพ).
-- Optional inputs: `ชื่อเรื่องเบื้องต้น`, `รูปแบบกล่องอนุมัติ`, checkbox `[x] ไฮไลต์สีเหลืองตรงจุดที่ต้องกรอกเพิ่ม`.
-- Click **`ดาวน์โหลด .docx ทันที`** -> generates a pristine, Sarabun-compliant Word file with current Garuda, margins, `TH Sarabun IT๙`, and latest signatories ready to share over LINE/Email.
-
-### 2.4 Unified Export Dialog (`ExportCaseModal.tsx`)
-Offers 3 clear tabs matching real municipal workflows:
-1. **PDF พร้อมพิมพ์เข้าแฟ้ม (Print-Ready PDF Binder):**
-   - Choose `รวมทั้งแฟ้ม` or `เฉพาะรอบเสนอเซ็น (Stage)`.
-   - Toggles: `[x] เบิ้ลจำนวนชุดอัตโนมัติ`, `[x] รวมไฟล์ PDF จากงานจัดซื้อจัดจ้าง/พัสดุที่ผูกไว้เข้าเล่มด้วย`, `[x] แทรกแผ่นคั่นสำหรับไฟล์ที่ยังไม่ได้อัปโหลด`, `[x] แนบใบปะหน้าลายแทง`.
-2. **ชุดส่งต่อ Word ออฟไลน์ (Local Word Handoff Kit `.zip`):**
-   - Toggles:
-     - `[x] ไฮไลต์สีเหลืองตรงช่องที่ยังว่าง (ช่วยให้คนนอกระบบเห็นจุดต้องเติม)`
-     - `[x] แนบไฟล์ลายแทง_00.docx และ .txt`
-     - `[x] รวมโฟลเดอร์ไฟล์แนบและเอกสารจากงานจัดซื้อ/พัสดุที่ผูกไว้`
-   - Downloads a structured Windows-friendly `.zip` folder ready for USB, shared LAN drive, or LINE/Email handoff.
-3. **สำรองข้อมูล / ย้ายเครื่อง (Portable Archive):**
-   - Export/Import `.sarabun-case.json` to move folders across computers, plus optional 1-click upload to Google Drive if Drive integration is active in `sarabun-workspace`.
+### 2.2 Inside Core's `DocumentDashboard` (`src/components/document-dashboard.tsx`)
+- Add a **"แฟ้มงาน (Case Folder)"** filter dropdown alongside existing status/template filters, and display a small folder badge on document cards/rows that belong to a `CaseFolder`.
 
 ---
 
-## 3. End-to-End Verification (`e2e/case-folder-workflow.spec.ts`)
+## 3. Focused `cases` Menu Workspace (`CaseFolderWorkspace.tsx`)
 
-Implement automated Playwright E2E tests covering:
-1. **Full Multi-Doc Folder + Live `@ref` + Cross-Module Link:**
-   - Create folder `"โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ ประจำปี ๒๕๗๐"`, set shared variable `eventDate`.
-   - Add Doc 1 (`INTERNAL_MEMO`, running no `1510`) and Doc 2 (`MUNICIPAL_ORDER` referencing Doc 1 via `@ref`).
-   - Change Doc 1's running number to `1515` -> assert Doc 2's live preview updates immediately to `๑๕๑๕`.
-   - Link an existing Procurement case into Stage 2 -> assert roadmap displays its PO number and amount live.
-2. **Local Word Handoff Kit & Quick Blank Word:**
-   - Trigger `Local Word Handoff Kit (.zip)` with `highlightBlanks: true` -> assert HTTP `200`, valid ZIP containing `00_ลายแทงและเช็กลิสต์แฟ้มงาน.docx`, all `.docx` files, and yellow highlight XML (`<w:highlight w:val="yellow"/>`) on empty placeholders.
-   - Open `QuickBlankWordModal` -> generate blank `EXTERNAL_LETTER` -> assert HTTP `200` valid `.docx` with `ภก ๕๒๘๐๖` header and zero floating text boxes.
-3. **Safe Clone & Release Gate:**
-   - Run `Safe Clone` on the folder -> assert doc structure and Blueprint remain while running numbers, dates, and external overrides are cleared.
-   - Pass all release gates with zero errors:
+Because `DocumentForm` handles all document editing, the `cases` workspace stays clean, fast, and focused on **organizing and exporting the dossier**:
+
+1. **Live Roadmap ("ลายแทงประจำแฟ้ม"):**
+   - Grouped by `Stage` (`รอบที่ 1`, `รอบที่ 2`, ...), displaying exact filing order (`1, 2, 3...`), Core template label (e.g. `บันทึกข้อความ`, `คำสั่ง`, `หนังสือภายนอก`), live `docNumber`, live `docDate`, copy count (`1 / 2 / 3 ชุด`), and Core status (`ร่าง` / `เสนอเซ็น` / `เซ็นแล้ว`).
+   - Action buttons on each row:
+     - **`แก้ไขใน Core`**: Navigates directly to Core's `DocumentForm` for that `documentId` (with return-to-folder context preserved).
+     - **`โหลด Word / PDF ฉบับนี้`**: Exports that single doc via Core `renderWord()` / `renderPdf()`.
+     - **`แนบฉบับแก้ไขภายนอก (Override)`**: Attaches an externally edited `.docx`/`.pdf` in Core `document_attachments`.
+   - Top/Bottom Folder Action Bar:
+     - **`+ สร้างเอกสารใหม่เข้าแฟ้ม`** -> Opens Core `DocumentForm` (allowing selection from all **13** Core templates in `templates.ts`) pre-bound to this folder.
+     - **`+ ดึงเอกสารที่มีอยู่แล้วใน Core เข้าแฟ้ม`** -> Opens `AttachExistingDocModal` to link existing `SavedDraft`s without duplicating them.
+     - **`+ แทรกไฟล์แนบ / แผ่นคั่น`** -> Uses Core `document_attachments`.
+     - **`+ ผูกงานจัดซื้อจัดจ้าง / พัสดุ`** -> Links `procurement_domain_cases` or `inventory_domain_state`.
+2. **Right-Pane Live Preview:**
+   - Clicking any row in the roadmap previews that document on the right using Core's native `documentHtml` (`render-document.ts`) with `resolveCaseTokensForDraft` applied — zero duplicate preview renderer!
+3. **Quick Blank Local Word (`QuickBlankWordModal.tsx`):**
+   - Exposes all **13** Core templates from `templates.ts` (`external`, `internal`, `stamped`, `order`, `regulation`, `rule`, `announcement`, `statement`, `news`, `certificate`, `minutes`, `memorandum`, `other`), creates an in-memory `newDraft(templateId)` pre-filled with Core's agency & signatory settings, and downloads a clean `.docx` via Core's `renderWord()`.
+
+---
+
+## 4. Verification Gate (Phase 8)
+
+1. Confirm zero imports remain to deleted `DocumentFormEditor.tsx`, `all-doc-builders.ts`, `render-case-html.ts`, or `render-case-docx.ts`.
+2. **`e2e/case-core-integration.spec.ts` (Playwright E2E):**
+   - Open Core `DocumentForm` (`internal` memo) -> fill subject & select **"+ สร้างแฟ้มงานใหม่"** (`"โครงการทดสอบ Core-Native"`) -> click Save.
+   - Verify the document appears automatically in the `cases` Roadmap (`ลายแทง`) with live subject and number.
+   - Add a second Core document (`order`) into the same folder using **`@ อ้างอิงเอกสารในแฟ้ม`** -> change Doc 1's running number in Core -> verify Doc 2's live preview updates automatically.
+   - Trigger `Local Word Handoff Kit (.zip)` and `Print PDF Binder` -> assert HTTP `200` valid ZIP and PDF outputs generated via Core's `renderWord()` and `renderPdf()`.
+3. Run all release gates cleanly:
 
 ```bash
 npm run typecheck

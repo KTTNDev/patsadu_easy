@@ -1,11 +1,5 @@
-import {suggestNextNumber, type NumberTrack} from '../procurement/numbering';
-import {CaseDomainStateSchema, CaseFolderSchema, CaseBlueprintSchema} from './schema';
-import type {
-  CaseBlueprint,
-  CaseDomainState,
-  CaseFolder,
-  SharedRegistryEntry,
-} from './types';
+import {CaseBlueprintSchema, CaseDomainStateSchema, CaseFolderSchema} from './schema';
+import type {CaseBlueprint, CaseDomainState, CaseFolder, CoreDocumentItem} from './types';
 
 export interface CaseDomainRecord {
   data: CaseDomainState;
@@ -28,7 +22,13 @@ export interface CaseRepository {
   deleteFolder(folderId: string): CaseDomainRecord;
   upsertBlueprint(blueprint: CaseBlueprint): CaseDomainRecord;
   deleteBlueprint(blueprintId: string): CaseDomainRecord;
-  reserveNextNumber(track: NumberTrack, yearBE: number, sourceId?: string): {runningNo: string; record: CaseDomainRecord};
+  attachCoreDocument(
+    folderId: string,
+    stageId: string,
+    documentId: string,
+    options?: {itemId?: string; copies?: number},
+  ): {item: CoreDocumentItem; record: CaseDomainRecord};
+  detachCoreDocument(documentId: string): CaseDomainRecord;
 }
 
 export const CASE_DOMAIN_SQL =
@@ -38,7 +38,6 @@ export function createEmptyCaseDomainState(): CaseDomainState {
   return {
     folders: [],
     blueprints: [],
-    sharedRegistry: [],
   };
 }
 
@@ -77,150 +76,172 @@ function buildHelpers(base: Pick<CaseRepository, 'load' | 'save' | 'update'>): C
         blueprints: state.blueprints.filter(b => b.id !== blueprintId),
       }));
     },
-    reserveNextNumber(track, yearBE, sourceId) {
-      let runningNo = '1';
+    attachCoreDocument(folderId, stageId, documentId, options = {}) {
+      let createdItem: CoreDocumentItem | null = null;
       const record = base.update(state => {
-        const existing = state.sharedRegistry.map(e => ({
-          track: e.track,
-          yearBE: e.yearBE,
-          runningNo: e.runningNo,
-        }));
-        runningNo = suggestNextNumber(existing, track, yearBE);
-        const entry: SharedRegistryEntry = {
-          track,
-          yearBE,
-          runningNo,
-          sourceModule: 'CASE_FOLDER',
-          ...(sourceId ? {sourceId} : {}),
-        };
-        return {
-          ...state,
-          sharedRegistry: [...state.sharedRegistry, entry],
-        };
+        const folders = state.folders.map(f => {
+          // Ensure documentId belongs to at most one folder at a time
+          const cleaned = f.items.filter(
+            i => !(i.kind === 'CORE_DOCUMENT' && i.documentId === documentId),
+          );
+          if (f.id !== folderId) {
+            return cleaned.length === f.items.length ? f : {...f, items: cleaned};
+          }
+          const existing = f.items.find(
+            (i): i is CoreDocumentItem => i.kind === 'CORE_DOCUMENT' && i.documentId === documentId,
+          );
+          const targetStage = f.stages.some(s => s.id === stageId)
+            ? stageId
+            : existing?.stageId ?? f.stages[0]?.id ?? 'stage-1';
+          if (existing && existing.stageId === targetStage) {
+            createdItem = {
+              ...existing,
+              copies: options.copies !== undefined ? Math.max(1, options.copies) : existing.copies,
+            };
+            return {
+              ...f,
+              items: f.items.map(i => (i.id === existing.id ? createdItem! : i)),
+              updatedAt: new Date().toISOString(),
+            };
+          }
+          const stageItems = cleaned.filter(i => i.stageId === targetStage);
+          const nextOrder = stageItems.reduce((m, i) => Math.max(m, i.order), -1) + 1;
+          createdItem = {
+            kind: 'CORE_DOCUMENT',
+            id: existing?.id || options.itemId || `item-${globalThis.crypto.randomUUID().slice(0, 8)}`,
+            stageId: targetStage,
+            order: nextOrder,
+            documentId,
+            copies: Math.max(1, options.copies ?? existing?.copies ?? 1),
+            ...(existing?.externalOverrideAttachmentId
+              ? {externalOverrideAttachmentId: existing.externalOverrideAttachmentId}
+              : {}),
+            ...(existing?.externalOverrideNote
+              ? {externalOverrideNote: existing.externalOverrideNote}
+              : {}),
+          };
+          return {
+            ...f,
+            items: [...cleaned, createdItem],
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        return {...state, folders};
       });
-      return {runningNo, record};
+      if (!createdItem) throw new Error(`ไม่พบแฟ้มงานรหัส ${folderId}`);
+      return {item: createdItem, record};
+    },
+    detachCoreDocument(documentId) {
+      return base.update(state => ({
+        ...state,
+        folders: state.folders.map(f => ({
+          ...f,
+          items: f.items.filter(i => !(i.kind === 'CORE_DOCUMENT' && i.documentId === documentId)),
+        })),
+      }));
     },
   };
 }
 
-export function createMemoryCaseRepository(
-  initialState: CaseDomainState = createEmptyCaseDomainState(),
-): CaseRepository {
-  let stored: CaseDomainRecord = {
-    data: CaseDomainStateSchema.parse(structuredClone(initialState)),
+export function createMemoryCaseRepository(initial?: CaseDomainState): CaseRepository {
+  let state: CaseDomainRecord = {
+    data: CaseDomainStateSchema.parse(initial ?? createEmptyCaseDomainState()),
     version: 0,
-    updatedAt: '',
+    updatedAt: new Date().toISOString(),
   };
 
-  return buildHelpers({
+  const base: Pick<CaseRepository, 'load' | 'save' | 'update'> = {
     load() {
-      return {
-        data: CaseDomainStateSchema.parse(structuredClone(stored.data)),
-        version: stored.version,
-        updatedAt: stored.updatedAt,
-      };
+      return structuredClone(state);
     },
     save(record) {
-      if (record.version !== stored.version) throw new CaseConflictError();
-      const validated = CaseDomainStateSchema.parse(record.data);
-      const next: CaseDomainRecord = {
-        data: structuredClone(validated),
-        version: stored.version + 1,
+      if (record.version !== state.version) throw new CaseConflictError();
+      state = {
+        data: CaseDomainStateSchema.parse(record.data),
+        version: state.version + 1,
         updatedAt: new Date().toISOString(),
       };
-      stored = next;
-      return {
-        data: structuredClone(next.data),
-        version: next.version,
-        updatedAt: next.updatedAt,
-      };
+      return structuredClone(state);
     },
     update(mutator) {
       const current = this.load();
-      const nextData = mutator(current.data);
-      return this.save({...current, data: nextData});
+      return this.save({...current, data: mutator(current.data)});
     },
-  });
+  };
+
+  return buildHelpers(base);
 }
 
 export interface CaseSqliteLike {
   exec(sql: string): unknown;
   prepare(sql: string): {
-    get(...params: unknown[]): Record<string, unknown> | undefined;
-    run(...params: unknown[]): {changes: number | bigint};
+    get(...params: unknown[]): unknown;
+    all(...params: unknown[]): unknown[];
+    run(...params: unknown[]): {changes?: number} | unknown;
   };
-  transaction<T>(operation: () => T): () => T;
 }
 
-/**
- * Optimistic-version SQLite persistence adapter for CaseFolders, Blueprints, and Shared 5-Track Registry.
- * Uses an isolated `case_folder_domain_state` table so existing tables remain untouched.
- */
 export function createSqliteCaseRepository(
   getDb: () => CaseSqliteLike,
   scopeId = 'default',
 ): CaseRepository {
   const ensureTable = () => {
-    const conn = getDb();
-    conn.exec(`CREATE TABLE IF NOT EXISTS case_folder_domain_state (${CASE_DOMAIN_SQL})`);
-    return conn;
+    getDb().exec(`CREATE TABLE IF NOT EXISTS case_folder_domain_state (${CASE_DOMAIN_SQL})`);
   };
 
-  return buildHelpers({
+  const base: Pick<CaseRepository, 'load' | 'save' | 'update'> = {
     load() {
-      const conn = ensureTable();
-      const row = conn
-        .prepare('SELECT data, version, updated_at FROM case_folder_domain_state WHERE id=?')
-        .get(scopeId);
+      ensureTable();
+      const row = getDb()
+        .prepare('SELECT data, version, updated_at FROM case_folder_domain_state WHERE id = ?')
+        .get(scopeId) as {data: string; version: number; updated_at: string} | undefined;
       if (!row) {
         return {
           data: createEmptyCaseDomainState(),
           version: 0,
-          updatedAt: '',
+          updatedAt: new Date().toISOString(),
         };
       }
       return {
-        data: CaseDomainStateSchema.parse(JSON.parse(String(row.data))),
+        data: CaseDomainStateSchema.parse(JSON.parse(row.data)),
         version: Number(row.version),
         updatedAt: String(row.updated_at),
       };
     },
     save(record) {
-      const validated = CaseDomainStateSchema.parse(record.data);
-      const conn = ensureTable();
-      return conn.transaction(() => {
-        const now = new Date().toISOString();
-        const nextVersion = record.version + 1;
-        const serialized = JSON.stringify(validated);
-        if (record.version === 0) {
-          const exists = conn
-            .prepare('SELECT id FROM case_folder_domain_state WHERE id=?')
-            .get(scopeId);
-          if (exists) throw new CaseConflictError();
-          conn
-            .prepare(
-              'INSERT INTO case_folder_domain_state (id, data, version, updated_at) VALUES (?, ?, ?, ?)',
-            )
-            .run(scopeId, serialized, nextVersion, now);
-        } else {
-          const res = conn
-            .prepare(
-              'UPDATE case_folder_domain_state SET data=?, version=?, updated_at=? WHERE id=? AND version=?',
-            )
-            .run(serialized, nextVersion, now, scopeId, record.version);
-          if (Number(res.changes) === 0) throw new CaseConflictError();
-        }
-        return {
-          data: structuredClone(validated),
-          version: nextVersion,
-          updatedAt: now,
-        };
-      })();
+      ensureTable();
+      const parsed = CaseDomainStateSchema.parse(record.data);
+      const now = new Date().toISOString();
+      const json = JSON.stringify(parsed);
+
+      if (record.version === 0) {
+        const existing = getDb()
+          .prepare('SELECT version FROM case_folder_domain_state WHERE id = ?')
+          .get(scopeId) as {version: number} | undefined;
+        if (existing) throw new CaseConflictError();
+        getDb()
+          .prepare(
+            'INSERT INTO case_folder_domain_state(id, data, version, updated_at) VALUES(?, ?, 1, ?)',
+          )
+          .run(scopeId, json, now);
+        return {data: parsed, version: 1, updatedAt: now};
+      }
+
+      const res = getDb()
+        .prepare(
+          'UPDATE case_folder_domain_state SET data = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
+        )
+        .run(json, now, scopeId, record.version) as {changes?: number};
+      if (!res || Number(res.changes ?? 0) === 0) {
+        throw new CaseConflictError();
+      }
+      return {data: parsed, version: record.version + 1, updatedAt: now};
     },
     update(mutator) {
       const current = this.load();
-      const nextData = mutator(current.data);
-      return this.save({...current, data: nextData});
+      return this.save({...current, data: mutator(current.data)});
     },
-  });
+  };
+
+  return buildHelpers(base);
 }

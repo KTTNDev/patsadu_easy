@@ -1,5 +1,6 @@
 import 'server-only';
 import {PDFDocument} from 'pdf-lib';
+import type {Draft, SavedDraft} from '../../document';
 import {withPdfRenderer} from '../../pdf';
 import {withProcurementPage} from '../../procurement/exporters/pdf/browser-pool';
 import {normalizeThaiCMaps} from '../../procurement/exporters/pdf/thai-cmap';
@@ -12,11 +13,12 @@ import {loadInventoryPrintAssets} from '../../inventory/templates/html/render-in
 import {renderInventoryPdf} from '../../inventory/templates/html/render-inv-pdf';
 import {buildInv01RequisitionForm, buildInv03AssetLoanForm} from '../../inventory/templates/build-forms';
 import type {InventoryDomainState} from '../../inventory/types';
-import {resolveCaseItemCoreDraft} from '../core/bindings';
+import {resolveCaseTokensForDraft} from '../resolver';
 import {buildCaseRoadmap} from '../roadmap';
 import type {CaseFolder, LinkedModuleSummary, RoadmapRow} from '../types';
 
 export interface CasePdfBinderOptions {
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>;
   mode?: 'FULL_BINDER' | 'BY_STAGE';
   stageId?: string;
   duplicateCopies?: boolean;
@@ -24,24 +26,22 @@ export interface CasePdfBinderOptions {
   includeDividers?: boolean;
   includeCoverChecklist?: boolean;
   highlightBlanks?: boolean;
-  density?: 'normal' | 'compact' | 'tight';
-  preferBoundCore?: boolean;
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>;
   procurementCases?: readonly ProcurementCaseInput[];
   procurementAgencies?: ReadonlyMap<string, AgencyConfig>;
   inventoryState?: InventoryDomainState;
-  resolveStoredFile?: (ref: string | undefined) => {
+  resolveAttachment?: (attachmentId: string | undefined) => {
     originalName: string;
-    bytes: Buffer;
-    pdfBytes: Buffer | null;
-    fileType: 'PDF' | 'DOCX' | 'IMAGE';
+    pdfBytes: Buffer;
+    originalBytes: Buffer;
+    isDocx: boolean;
   } | null;
 }
 
 export interface CaseBinderEntry {
   itemId: string;
   label: string;
-  source: 'COVER' | 'GENERATED' | 'OVERRIDE_PDF' | 'EXTERNAL_FILE' | 'LINKED_MODULE' | 'DIVIDER';
+  source: 'COVER' | 'CORE_DOCUMENT' | 'OVERRIDE_PDF' | 'EXTERNAL_FILE' | 'LINKED_MODULE' | 'DIVIDER';
   copy: number;
   startPage: number;
   pageCount: number;
@@ -104,7 +104,7 @@ function renderCoverChecklistHtml(
     .map(
       r => `<tr>
         <td style="text-align:center">${esc(toThaiDigits(String(r.sequence)))}</td>
-        <td>${esc(toThaiOfficialText(r.stageName))}</td>
+        <td>${esc(toThaiOfficialText(r.stageTitle))}</td>
         <td><strong>${esc(toThaiOfficialText(r.title))}</strong><br><small>${esc(r.docTypeLabel)}${r.overrideNote ? ` · ${esc(r.overrideNote)}` : ''}</small></td>
         <td>${esc(r.referenceNo)}</td>
         <td>${esc(r.dateThai)}</td>
@@ -132,8 +132,8 @@ small { color: #333; }
 </head>
 <body>
   <h1>ใบปะหน้าลายแทงประจำแฟ้มงานสารบรรณ</h1>
-  <p class="sub">${esc(toThaiOfficialText(folder.name))} · ปีงบประมาณ พ.ศ. ${esc(toThaiDigits(String(folder.fiscalYearBE)))}</p>
-  <p style="margin:0 0 8pt">หน่วยงาน: ${esc(folder.agency.divisionName)} ${esc(folder.agency.municipalityName)} · เอกสารทั้งหมด ${esc(toThaiDigits(String(rows.length)))} รายการ</p>
+  <p class="sub">${esc(toThaiOfficialText(folder.title))} · ปีงบประมาณ พ.ศ. ${esc(toThaiDigits(String(folder.fiscalYearBE)))}</p>
+  <p style="margin:0 0 8pt">เอกสารทั้งหมด ${esc(toThaiDigits(String(rows.length)))} รายการ</p>
   <table>
     <thead>
       <tr>
@@ -176,8 +176,8 @@ p { margin: 4pt 0; }
   <div class="box">
     <div class="badge">แผ่นคั่นเอกสาร · ลำดับที่ ${esc(toThaiDigits(String(row.sequence)))}</div>
     <h2>${esc(toThaiOfficialText(row.title))}</h2>
-    <p>แฟ้มงาน: ${esc(toThaiOfficialText(folder.name))}</p>
-    <p>รอบเสนอเซ็น: ${esc(toThaiOfficialText(row.stageName))} · ประเภท: ${esc(row.docTypeLabel)}</p>
+    <p>แฟ้มงาน: ${esc(toThaiOfficialText(folder.title))}</p>
+    <p>รอบเสนอเซ็น: ${esc(toThaiOfficialText(row.stageTitle))} · ประเภท: ${esc(row.docTypeLabel)}</p>
     <p>เลขที่อ้างอิง: ${esc(row.referenceNo)} · วันที่: ${esc(row.dateThai)} · จำนวน ${esc(toThaiDigits(String(row.copies)))} ชุด</p>
     <p style="margin-top:14pt;font-weight:700">${esc(note)}</p>
   </div>
@@ -200,15 +200,15 @@ async function appendPdfBytes(
 
 export async function assembleCasePdfBinder(
   folder: CaseFolder,
-  options: CasePdfBinderOptions = {},
+  options: CasePdfBinderOptions,
 ): Promise<CasePdfBinderResult> {
+  const {draftsById} = options;
   const mode = options.mode ?? 'FULL_BINDER';
   const duplicateCopies = options.duplicateCopies ?? true;
   const includeLinkedPdfs = options.includeLinkedPdfs ?? true;
   const includeDividers = options.includeDividers ?? true;
   const includeCoverChecklist = options.includeCoverChecklist ?? true;
   const highlightBlanks = options.highlightBlanks ?? false;
-  const preferBoundCore = options.preferBoundCore ?? true;
   const linkedSummaries = options.linkedSummaries;
 
   const filteredFolder: CaseFolder =
@@ -220,7 +220,7 @@ export async function assembleCasePdfBinder(
         }
       : folder;
 
-  const rows = buildCaseRoadmap(filteredFolder, linkedSummaries);
+  const rows = buildCaseRoadmap(filteredFolder, draftsById, linkedSummaries);
   const assets = loadInventoryPrintAssets();
   const binder = await PDFDocument.create();
   const entries: CaseBinderEntry[] = [];
@@ -243,14 +243,14 @@ export async function assembleCasePdfBinder(
     for (const row of rows) {
       const item = itemById.get(row.itemId);
       if (!item) continue;
-      const totalCopies = duplicateCopies ? Math.max(1, item.copies) : 1;
+      const totalCopies = duplicateCopies ? Math.max(1, item.kind === 'LINKED_MODULE_REF' ? 1 : item.copies) : 1;
 
-      if (item.kind === 'GENERATED_DOC') {
-        if (item.externalOverride) {
-          const stored = options.resolveStoredFile?.(item.externalOverride.storedPath);
-          if (stored?.pdfBytes) {
+      if (item.kind === 'CORE_DOCUMENT') {
+        if (item.externalOverrideAttachmentId) {
+          const att = options.resolveAttachment?.(item.externalOverrideAttachmentId);
+          if (att && !att.isDocx) {
             for (let copy = 1; copy <= totalCopies; copy++) {
-              await appendPdfBytes(binder, stored.pdfBytes, entries, {
+              await appendPdfBytes(binder, att.pdfBytes, entries, {
                 itemId: item.id,
                 label: `${row.title} (ฉบับแก้ไขภายนอก)`,
                 source: 'OVERRIDE_PDF',
@@ -263,7 +263,7 @@ export async function assembleCasePdfBinder(
             const dividerHtml = renderDividerCardHtml(
               folder,
               row,
-              `กรุณาแทรกเอกสารฉบับแก้ไขภายนอก (${item.externalOverride.fileName}) ในช่องนี้`,
+              `กรุณาแทรกเอกสารฉบับแก้ไขภายนอก (${att?.originalName || 'Word Override'}) ในช่องนี้`,
               assets,
             );
             const rendered = await renderHtmlToPdfBytes(dividerHtml);
@@ -277,17 +277,36 @@ export async function assembleCasePdfBinder(
           continue;
         }
 
-        const {draft} = resolveCaseItemCoreDraft(folder, item, {
-          linkedSummaries,
+        const draft = draftsById.get(item.documentId);
+        if (!draft) {
+          if (includeDividers) {
+            const dividerHtml = renderDividerCardHtml(
+              folder,
+              row,
+              'เอกสารนี้อยู่ในถังขยะของระบบหลัก กรุณากู้คืนก่อนรวมเล่ม',
+              assets,
+            );
+            const rendered = await renderHtmlToPdfBytes(dividerHtml);
+            await appendPdfBytes(binder, rendered.pdfBytes, entries, {
+              itemId: item.id,
+              label: `${row.title} (ไม่พบร่าง)`,
+              source: 'DIVIDER',
+              copy: 1,
+            });
+          }
+          continue;
+        }
+
+        const resolved = resolveCaseTokensForDraft(draft, folder, draftsById, {
           highlightBlanks,
-          preferBound: preferBoundCore,
+          linkedSummaries,
         });
-        const pdfBuf = await renderCorePdf(draft);
+        const pdfBuf = await renderCorePdf(resolved);
         for (let copy = 1; copy <= totalCopies; copy++) {
           await appendPdfBytes(binder, pdfBuf, entries, {
             itemId: item.id,
-            label: draft.subject || row.title,
-            source: 'GENERATED',
+            label: resolved.subject || row.title,
+            source: 'CORE_DOCUMENT',
             copy,
           });
         }
@@ -295,10 +314,10 @@ export async function assembleCasePdfBinder(
       }
 
       if (item.kind === 'EXTERNAL_FILE_SLOT') {
-        const stored = options.resolveStoredFile?.(item.uploadedFilePath);
-        if (item.exportBehavior === 'EMBED_UPLOADED_FILE' && stored?.pdfBytes) {
+        const att = options.resolveAttachment?.(item.attachmentId);
+        if (item.binderBehavior === 'EMBED_UPLOADED_FILE' && att && !att.isDocx) {
           for (let copy = 1; copy <= totalCopies; copy++) {
-            await appendPdfBytes(binder, stored.pdfBytes, entries, {
+            await appendPdfBytes(binder, att.pdfBytes, entries, {
               itemId: item.id,
               label: row.title,
               source: 'EXTERNAL_FILE',
@@ -306,8 +325,8 @@ export async function assembleCasePdfBinder(
             });
           }
         } else if (includeDividers) {
-          const note = item.uploadedFilePath
-            ? `แนบไฟล์ "${item.uploadedFileName || 'เอกสารแนบ'}" แล้ว — กำหนดให้พิมพ์แผ่นคั่นเพื่อแทรกต้นฉบับ`
+          const note = att
+            ? `แนบไฟล์ "${att.originalName}" แล้ว — กำหนดให้พิมพ์แผ่นคั่นเพื่อแทรกต้นฉบับ`
             : 'ยังไม่ได้อัปโหลดไฟล์ — กรุณาแทรกเอกสารต้นฉบับในตำแหน่งนี้';
           const dividerHtml = renderDividerCardHtml(folder, row, note, assets);
           const rendered = await renderHtmlToPdfBytes(dividerHtml);
@@ -329,8 +348,7 @@ export async function assembleCasePdfBinder(
             if (proc) {
               try {
                 const computed = computeProcurementCase(proc);
-                const agency =
-                  options.procurementAgencies?.get(proc.id) ?? folder.agency ?? defaultAgency;
+                const agency = options.procurementAgencies?.get(proc.id) ?? defaultAgency;
                 const procBinder = await assemblePdfBinder(computed, agency, {
                   profile: {mode: 'FULL_BINDER'},
                   duplicateCopies: false,
@@ -354,8 +372,7 @@ export async function assembleCasePdfBinder(
             if (req) {
               try {
                 const form = buildInv01RequisitionForm(options.inventoryState, req, {
-                  agency: folder.agency,
-                  signatories: folder.signatories,
+                  agency: defaultAgency,
                 });
                 const invPdf = await renderInventoryPdf(form);
                 await appendPdfBytes(binder, invPdf.pdfBytes, entries, {
@@ -374,8 +391,7 @@ export async function assembleCasePdfBinder(
             if (loan) {
               try {
                 const form = buildInv03AssetLoanForm(options.inventoryState, loan, {
-                  agency: folder.agency,
-                  signatories: folder.signatories,
+                  agency: defaultAgency,
                 });
                 const invPdf = await renderInventoryPdf(form);
                 await appendPdfBytes(binder, invPdf.pdfBytes, entries, {

@@ -1,8 +1,15 @@
-import {formatThaiDate, toThaiDigits} from '../../procurement/formatting';
+import {formatThaiDate, toThaiBahtText, toThaiDigits} from '../../procurement/formatting';
 import {defaultAgency} from '../../procurement/presets/default-agency';
 import type {AgencyConfig, Person, SignatoryChain} from '../../procurement/types';
 import {effectiveReceiverName, round2, roundQty} from '../fifo-engine';
-import {buildAnnualAudit213Report, buildFiscalYearSummary, buildStockCard} from '../reports';
+import {resolveThaiFiscalPeriod, type ReportPeriodMode} from '../fiscal-period';
+import {
+  buildAnnualAudit213Report,
+  buildFiscalYearSummary,
+  buildMaterialStockCard,
+  type StockCardRowViewModel,
+  type StockCardTotals,
+} from '../reports';
 import {THAI_MONTHS_SHORT} from '../../procurement/workspace/tracker';
 import type {
   AssetCondition,
@@ -19,6 +26,7 @@ import type {
   Inv03AssetLoanForm,
   Inv04CutOffSummaryForm,
   Inv05AnnualAudit213Form,
+  InvReportCoverPage,
   InvSignaturePerson,
   InvTableRow,
 } from './ir';
@@ -253,16 +261,30 @@ export function buildInv01RequisitionForm(
   };
 }
 
-function buildStockCardRows(entries: readonly StockLedgerEntry[], padToRows = 0): InvTableRow[] {
-  const rows: InvTableRow[] = entries.map(entry => ({
+function buildStockCardRows(
+  rowsModel: readonly StockCardRowViewModel[],
+  totals?: StockCardTotals,
+  padToRows = 0,
+): InvTableRow[] {
+  const rows: InvTableRow[] = rowsModel.map(entry => ({
     cells: [
-      {text: formatThaiCompactStockDate(entry.entryDate), align: 'center'},
-      {text: thaiText(entry.partyDescription), align: 'left'},
+      {text: entry.entryDateTh, align: 'center'},
+      {
+        text: thaiText(
+          entry.lotSplitLabel
+            ? `${entry.partyDescription} ${entry.lotSplitLabel}`
+            : entry.partyDescription,
+        ),
+        align: 'left',
+      },
       {text: thaiText(entry.docNo || '-'), align: 'center'},
       {text: thaiMoney(entry.unitPrice), align: 'right'},
-      {text: entry.inQty > 0 ? thaiQty(entry.inQty) : '-', align: 'center'},
-      {text: entry.outQty > 0 ? thaiQty(entry.outQty) : '-', align: 'center'},
-      {text: thaiQty(entry.balanceQty), align: 'center', bold: true},
+      {text: entry.inQty > 0 ? thaiQty(entry.inQty) : '-', align: 'right'},
+      {text: entry.inQty > 0 ? thaiMoney(entry.inAmount) : '-', align: 'right'},
+      {text: entry.outQty > 0 ? thaiQty(entry.outQty) : '-', align: 'right'},
+      {text: entry.outQty > 0 ? thaiMoney(entry.outAmount) : '-', align: 'right'},
+      {text: thaiQty(entry.balanceQty), align: 'right', bold: true},
+      {text: thaiMoney(entry.balanceAmount), align: 'right', bold: true},
       {text: thaiText(entry.accountingNote), align: 'left'},
     ],
   }));
@@ -270,15 +292,33 @@ function buildStockCardRows(entries: readonly StockLedgerEntry[], padToRows = 0)
   while (rows.length < padToRows) {
     rows.push({
       isFiller: true,
-      cells: Array.from({length: 8}, () => ({text: ''})),
+      cells: Array.from({length: 11}, () => ({text: ''})),
     });
   }
+
+  if (totals) {
+    rows.push({
+      isGrandTotal: true,
+      cells: [
+        {text: 'รวมทั้งสิ้น', align: 'right', bold: true, colSpan: 4},
+        {text: thaiQty(totals.totalInQty), align: 'right', bold: true},
+        {text: thaiMoney(totals.totalInAmount), align: 'right', bold: true},
+        {text: thaiQty(totals.totalOutQty), align: 'right', bold: true},
+        {text: thaiMoney(totals.totalOutAmount), align: 'right', bold: true},
+        {text: thaiQty(totals.closingQty), align: 'right', bold: true},
+        {text: thaiMoney(totals.closingAmount), align: 'right', bold: true},
+        {text: '', align: 'left', bold: true},
+      ],
+    });
+  }
+
   return rows;
 }
 
 function buildStockCardPage(
   material: MaterialItem,
-  entries: readonly StockLedgerEntry[],
+  rowsModel: readonly StockCardRowViewModel[],
+  totals: StockCardTotals | undefined,
   pageNo: number,
   sheetNo: number,
   agency: AgencyConfig,
@@ -300,40 +340,120 @@ function buildStockCardPage(
       minStock: thaiQty(material.minStockQty),
     },
     table: {
-      columnWidthsPct: [12, 23, 13, 11, 7, 7, 8, 19],
+      columnWidthsPct: [10.5, 16.5, 10, 8, 6, 8.5, 6, 8.5, 6, 9, 11],
       headerRows: [
         [
           {text: 'วัน เดือน ปี', align: 'center', bold: true, rowSpan: 2},
           {text: 'รับจาก/จ่ายให้', align: 'center', bold: true, rowSpan: 2},
           {text: 'เลขที่เอกสาร', align: 'center', bold: true, rowSpan: 2},
           {text: 'ราคาต่อหน่วย', align: 'center', bold: true, rowSpan: 2},
-          {text: 'จำนวน', align: 'center', bold: true, colSpan: 3},
+          {text: 'รับ', align: 'center', bold: true, colSpan: 2},
+          {text: 'จ่าย (เบิก)', align: 'center', bold: true, colSpan: 2},
+          {text: 'คงเหลือ', align: 'center', bold: true, colSpan: 2},
           {text: 'หมายเหตุ', align: 'center', bold: true, rowSpan: 2},
         ],
         [
-          {text: 'รับ', align: 'center', bold: true},
-          {text: 'จ่าย', align: 'center', bold: true},
-          {text: 'คงเหลือ', align: 'center', bold: true},
+          {text: 'จำนวน', align: 'center', bold: true},
+          {text: 'จำนวนเงิน', align: 'center', bold: true},
+          {text: 'จำนวน', align: 'center', bold: true},
+          {text: 'จำนวนเงิน', align: 'center', bold: true},
+          {text: 'จำนวน', align: 'center', bold: true},
+          {text: 'จำนวนเงิน', align: 'center', bold: true},
         ],
       ],
-      bodyRows: buildStockCardRows(entries, padSingleSheet ? 10 : 0),
-      fontPt: 14,
+      bodyRows: buildStockCardRows(rowsModel, totals, padSingleSheet ? 8 : 0),
+      fontPt: 13.5,
       compact: true,
     },
   };
 }
 
+function buildInventoryReportCoverPage(params: {
+  reportTitle: string;
+  state: InventoryDomainState;
+  fiscalYearBE: number;
+  periodMode?: ReportPeriodMode;
+  periodStart?: string;
+  periodEnd?: string;
+  agency: AgencyConfig;
+  sigs: SignatoryChain;
+}): InvReportCoverPage {
+  const mode: ReportPeriodMode =
+    params.periodMode ??
+    (params.periodStart || params.periodEnd ? 'CUSTOM' : 'FULL_YEAR');
+  const resolved = resolveThaiFiscalPeriod({
+    mode,
+    fiscalYearBE: params.fiscalYearBE,
+    startDate: params.periodStart,
+    endDate: params.periodEnd,
+  });
+
+  const summary = buildFiscalYearSummary(params.state, resolved.fiscalYearBE, {
+    periodLabel: resolved.periodHeadline,
+    periodStart: mode === 'FULL_YEAR' ? undefined : resolved.startDateISO,
+    periodEnd: mode === 'FULL_YEAR' ? undefined : resolved.endDateISO,
+  });
+
+  const activeItemCount = summary.items.filter(
+    i => i.openingQty > 0 || i.totalInQty > 0 || i.totalOutQty > 0 || i.closingQty > 0,
+  ).length;
+
+  return {
+    reportTitle: thaiText(params.reportTitle),
+    fiscalYearHeadline: resolved.fiscalYearHeadline,
+    periodHeadline: resolved.periodHeadline,
+    exactDateRangeLine: resolved.exactDateRangeLine,
+    agencyLine: thaiText(`${params.agency.divisionName} ${params.agency.municipalityName}`),
+    summaryRows: [
+      {
+        label: 'ยอดยกมาต้นงวด',
+        detail: `${thaiQty(activeItemCount)} รายการ (${thaiQty(summary.totals.openingQty)} หน่วย)`,
+        amountDisplay: `${thaiMoney(summary.totals.openingAmount)} บาท`,
+      },
+      {
+        label: 'รับเข้าคลังระหว่างงวด',
+        detail: `${thaiQty(summary.totals.totalInQty)} หน่วย`,
+        amountDisplay: `${thaiMoney(summary.totals.totalInAmount)} บาท`,
+      },
+      {
+        label: 'เบิกจ่ายใช้ไประหว่างงวด',
+        detail: `${thaiQty(summary.totals.totalOutQty)} หน่วย`,
+        amountDisplay: `${thaiMoney(summary.totals.totalOutAmount)} บาท`,
+      },
+      {
+        label: 'คงเหลือยกไป ณ วันสิ้นงวด',
+        detail: `${thaiQty(summary.totals.closingQty)} หน่วย`,
+        amountDisplay: `${thaiMoney(summary.totals.closingAmount)} บาท`,
+        isTotal: true,
+      },
+    ],
+    signatures: [
+      toSig('ผู้จัดทำรายงาน', params.sigs.procurementOfficer),
+      toSig('ผู้ตรวจสอบ / หัวหน้าส่วนราชการ', params.sigs.divisionDirector),
+    ],
+  };
+}
+
 /**
- * Form INV-02: บัญชีวัสดุ (Exact Chalong Stock Card Layout)
+ * Form INV-02: บัญชีวัสดุ (Phase 13 11-Column Valuation Layout with Summary Footer + Phase 14 Cover Page)
  * Pass `materialId` for a single material OR omit `materialId` for the Full Division Stock Card Binder.
  */
 export function buildInv02StockCardForm(
   state: InventoryDomainState,
   fiscalYearBE: number,
-  options: {materialId?: string; landscape?: boolean; rowsPerSheet?: number} = {},
+  options: {
+    materialId?: string;
+    landscape?: boolean;
+    rowsPerSheet?: number;
+    periodMode?: ReportPeriodMode;
+    periodStart?: string;
+    periodEnd?: string;
+    includeCoverPage?: boolean;
+  } = {},
   ctx?: InventoryFormContext,
 ): Inv02StockCardForm {
   const agency = resolveAgency(ctx);
+  const sigs = resolveSignatories(ctx);
   const targets = options.materialId
     ? state.materials.filter(m => m.id === options.materialId)
     : [...state.materials].sort((a, b) => a.ledgerSeqNo - b.ledgerSeqNo || a.id.localeCompare(b.id));
@@ -346,23 +466,61 @@ export function buildInv02StockCardForm(
   let runningPageNo = 0;
 
   for (const material of targets) {
-    const report = buildStockCard(state, material.id, fiscalYearBE, options.rowsPerSheet ?? 20);
-    if (options.rowsPerSheet) {
-      report.sheets.forEach(sheet => {
+    const cardModel = buildMaterialStockCard(state, material.id, {fiscalYearBE});
+    if (options.rowsPerSheet && options.rowsPerSheet > 0) {
+      const totalSheets = Math.max(1, Math.ceil(cardModel.rows.length / options.rowsPerSheet));
+      for (let idx = 0; idx < totalSheets; idx++) {
         runningPageNo += 1;
-        cards.push(buildStockCardPage(material, sheet.rows, runningPageNo, sheet.sheetNo, agency, sheet.totalSheets === 1));
-      });
+        const slice = cardModel.rows.slice(idx * options.rowsPerSheet, (idx + 1) * options.rowsPerSheet);
+        const isLastSheet = idx === totalSheets - 1;
+        cards.push(
+          buildStockCardPage(
+            material,
+            slice,
+            isLastSheet ? cardModel.totals : undefined,
+            runningPageNo,
+            idx + 1,
+            agency,
+            totalSheets === 1,
+          ),
+        );
+      }
     } else {
       // Single continuous table per material so CSS thead & DOCX w:tblHeader repeat naturally across pages!
       runningPageNo += 1;
-      cards.push(buildStockCardPage(material, report.entries, runningPageNo, 1, agency, report.entries.length < 10));
+      cards.push(
+        buildStockCardPage(
+          material,
+          cardModel.rows,
+          cardModel.totals,
+          runningPageNo,
+          1,
+          agency,
+          cardModel.rows.length < 8,
+        ),
+      );
     }
   }
+
+  const shouldIncludeCover = options.includeCoverPage ?? !options.materialId;
+  const coverPage = shouldIncludeCover
+    ? buildInventoryReportCoverPage({
+        reportTitle: 'บัญชีวัสดุประจำงวด',
+        state,
+        fiscalYearBE,
+        periodMode: options.periodMode,
+        periodStart: options.periodStart,
+        periodEnd: options.periodEnd,
+        agency,
+        sigs,
+      })
+    : undefined;
 
   return {
     formCode: 'INV-02',
     title: 'บัญชีวัสดุ',
     landscape: options.landscape ?? false,
+    coverPage,
     cards,
   };
 }
@@ -443,15 +601,36 @@ export function buildInv03AssetLoanForm(
 export function buildInv04CutOffSummaryForm(
   state: InventoryDomainState,
   fiscalYearBE: number,
-  options: {asOfDate: string; periodLabel?: string; periodStart?: string; periodEnd?: string},
+  options: {
+    asOfDate: string;
+    periodLabel?: string;
+    periodStart?: string;
+    periodEnd?: string;
+    periodMode?: ReportPeriodMode;
+    includeCoverPage?: boolean;
+  },
   ctx?: InventoryFormContext,
 ): Inv04CutOffSummaryForm {
   const agency = resolveAgency(ctx);
   const sigs = resolveSignatories(ctx);
+  const resolvedPeriod = options.periodMode
+    ? resolveThaiFiscalPeriod({
+        mode: options.periodMode,
+        fiscalYearBE,
+        startDate: options.periodStart,
+        endDate: options.periodEnd,
+      })
+    : null;
+  const effectiveStart =
+    options.periodStart ??
+    (resolvedPeriod && resolvedPeriod.mode !== 'FULL_YEAR' ? resolvedPeriod.startDateISO : undefined);
+  const effectiveEnd =
+    options.periodEnd ??
+    (resolvedPeriod && resolvedPeriod.mode !== 'FULL_YEAR' ? resolvedPeriod.endDateISO : undefined);
   const summary = buildFiscalYearSummary(state, fiscalYearBE, {
-    periodLabel: options.periodLabel,
-    periodStart: options.periodStart,
-    periodEnd: options.periodEnd,
+    periodLabel: options.periodLabel ?? resolvedPeriod?.periodHeadline,
+    periodStart: effectiveStart,
+    periodEnd: effectiveEnd,
   });
 
   // Group items by categoryCode (01..18)
@@ -535,11 +714,28 @@ export function buildInv04CutOffSummaryForm(
     ],
   });
 
+  const closingGrandTotalText = `(${toThaiBahtText(Math.max(0, summary.totals.closingAmount))})`;
+  const shouldIncludeCover = options.includeCoverPage ?? true;
+  const coverPage = shouldIncludeCover
+    ? buildInventoryReportCoverPage({
+        reportTitle: 'รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ (รายงานตัดพัสดุ)',
+        state,
+        fiscalYearBE,
+        periodMode: options.periodMode,
+        periodStart: effectiveStart,
+        periodEnd: effectiveEnd,
+        agency,
+        sigs,
+      })
+    : undefined;
+
   return {
     formCode: 'INV-04',
     title: 'รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ',
     headingLine1: thaiText(`รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ ประจำปีงบประมาณ พ.ศ. ${fiscalYearBE}`),
     headingLine2: thaiText(`ณ วันที่ ${formatThaiDate(options.asOfDate)} — ${agency.divisionName} ${agency.municipalityName}`),
+    coverPage,
+    closingGrandTotalText,
     table: {
       columnWidthsPct: [5, 23, 6, 7, 9.5, 7, 9.5, 7, 9.5, 7, 9.5],
       headerRows: [
@@ -548,19 +744,19 @@ export function buildInv04CutOffSummaryForm(
           {text: 'รายการวัสดุ', align: 'center', bold: true, rowSpan: 2},
           {text: 'หน่วย', align: 'center', bold: true, rowSpan: 2},
           {text: 'ยอดยกมา', align: 'center', bold: true, colSpan: 2},
-          {text: 'รับระหว่างปี', align: 'center', bold: true, colSpan: 2},
-          {text: 'จ่ายระหว่างปี', align: 'center', bold: true, colSpan: 2},
-          {text: 'คงเหลือสิ้นปี', align: 'center', bold: true, colSpan: 2},
+          {text: 'รับระหว่างงวด', align: 'center', bold: true, colSpan: 2},
+          {text: 'เบิกจ่ายระหว่างงวด', align: 'center', bold: true, colSpan: 2},
+          {text: 'คงเหลือสุทธิ', align: 'center', bold: true, colSpan: 2},
         ],
         [
           {text: 'จำนวน', align: 'center', bold: true},
-          {text: 'มูลค่า', align: 'center', bold: true},
+          {text: 'ยอดเงิน', align: 'center', bold: true},
           {text: 'จำนวน', align: 'center', bold: true},
-          {text: 'มูลค่า', align: 'center', bold: true},
+          {text: 'ยอดเงิน', align: 'center', bold: true},
           {text: 'จำนวน', align: 'center', bold: true},
-          {text: 'มูลค่า', align: 'center', bold: true},
+          {text: 'ยอดเงิน', align: 'center', bold: true},
           {text: 'จำนวน', align: 'center', bold: true},
-          {text: 'มูลค่า', align: 'center', bold: true},
+          {text: 'ยอดเงิน', align: 'center', bold: true},
         ],
       ],
       bodyRows,

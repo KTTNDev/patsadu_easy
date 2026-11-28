@@ -101,6 +101,7 @@ function searchableText(document: SavedDraft) {
     template(document.type).group,
     document.date,
     document.date ? String(documentYear(document.date, document.yearMode)) : "ไม่ระบุปี",
+    document.caseFolderSource?.folderName || "",
   ]
     .join(" "));
 }
@@ -128,6 +129,7 @@ export function DocumentDashboard({
   const [syncFilter, setSyncFilter] = useState<SyncFilter>("all");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
   const [yearFilter, setYearFilter] = useState("all");
+  const [caseFolderFilter, setCaseFolderFilter] = useState("all");
   const [sortMode, setSortMode] = useState<SortMode>("updated-desc");
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
@@ -142,6 +144,18 @@ export function DocumentDashboard({
         .sort((a, b) => b - a),
     [documents],
   );
+  const caseFolders = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const doc of documents) {
+      if (doc.caseFolderSource?.caseId) {
+        map.set(
+          doc.caseFolderSource.caseId,
+          doc.caseFolderSource.folderName || `แฟ้มงาน (${doc.caseFolderSource.caseId.slice(0, 8)})`,
+        );
+      }
+    }
+    return [...map.entries()].map(([id, name]) => ({ id, name }));
+  }, [documents]);
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -159,7 +173,7 @@ export function DocumentDashboard({
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
-  useEffect(() => setPage(1), [query, typeFilter, statusFilter, syncFilter, periodFilter, yearFilter, sortMode]);
+  useEffect(() => setPage(1), [query, typeFilter, statusFilter, syncFilter, periodFilter, yearFilter, caseFolderFilter, sortMode]);
 
   const filtered = useMemo(() => {
     const terms = normalizeSearch(query).split(" ").filter(Boolean);
@@ -174,6 +188,9 @@ export function DocumentDashboard({
         if (syncFilter === "synced" && !isSynced) return false;
         if (syncFilter === "pending" && isSynced) return false;
         if (yearFilter !== "all" && String(documentYear(document.date, document.yearMode)) !== yearFilter) return false;
+        if (caseFolderFilter === "in-folder" && !document.caseFolderSource?.caseId) return false;
+        if (caseFolderFilter === "standalone" && document.caseFolderSource?.caseId) return false;
+        if (!["all", "in-folder", "standalone"].includes(caseFolderFilter) && document.caseFolderSource?.caseId !== caseFolderFilter) return false;
         if (periodFilter !== "all") {
           const days = Number(periodFilter);
           if (now - new Date(document.updatedAt).getTime() > days * 86_400_000) return false;
@@ -186,11 +203,11 @@ export function DocumentDashboard({
         if (sortMode === "number") return (a.number || "~").localeCompare(b.number || "~", "th", { numeric: true });
         return +new Date(b.updatedAt) - +new Date(a.updatedAt);
       });
-  }, [documents, periodFilter, query, sortMode, statusFilter, syncFilter, typeFilter, yearFilter]);
+  }, [documents, periodFilter, query, sortMode, statusFilter, syncFilter, typeFilter, yearFilter, caseFolderFilter]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const activeFilterCount = [typeFilter, statusFilter, syncFilter, periodFilter, yearFilter].filter((value) => value !== "all").length;
+  const activeFilterCount = [typeFilter, statusFilter, syncFilter, periodFilter, yearFilter, caseFolderFilter].filter((value) => value !== "all").length;
   const hasSearch = Boolean(query.trim()) || activeFilterCount > 0;
 
   useEffect(() => setPage((current) => Math.min(current, pageCount)), [pageCount]);
@@ -202,6 +219,7 @@ export function DocumentDashboard({
     setSyncFilter("all");
     setPeriodFilter("all");
     setYearFilter("all");
+    setCaseFolderFilter("all");
   }
 
   function chooseStatus(status: StatusFilter | SyncFilter) {
@@ -291,6 +309,7 @@ export function DocumentDashboard({
           <label>สถานะ<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}><option value="all">ทุกสถานะ</option><option value="draft">ฉบับร่าง</option><option value="reviewed">ตรวจทานแล้ว</option></select></label>
           <label>Google Drive<select value={syncFilter} onChange={(event) => setSyncFilter(event.target.value as SyncFilter)}><option value="all">ทุกสถานะ</option><option value="synced">จัดเก็บล่าสุดแล้ว</option><option value="pending">ยังไม่จัดเก็บ/มีการแก้ไข</option></select></label>
           <label>ปีเอกสาร<select value={yearFilter} onChange={(event) => setYearFilter(event.target.value)}><option value="all">ทุกปี</option>{years.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
+          <label>แฟ้มงาน<select aria-label="แฟ้มงาน" value={caseFolderFilter} onChange={(event) => setCaseFolderFilter(event.target.value)}><option value="all">ทุกแฟ้มงาน</option><option value="in-folder">เฉพาะเอกสารในแฟ้มงาน</option><option value="standalone">เอกสารเดี่ยว (ไม่อยู่ในแฟ้ม)</option>{caseFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
           <label>แก้ไขเมื่อ<select value={periodFilter} onChange={(event) => setPeriodFilter(event.target.value as PeriodFilter)}><option value="all">ทุกช่วงเวลา</option><option value="7">7 วันที่ผ่านมา</option><option value="30">30 วันที่ผ่านมา</option><option value="90">90 วันที่ผ่านมา</option></select></label>
           {hasSearch && <button className={styles.clearFilters} onClick={clearFilters}><X size={15} />ล้างตัวกรอง</button>}
         </div>
@@ -311,7 +330,7 @@ export function DocumentDashboard({
               <tbody>{visible.map((document) => {
                 const isSynced = document.syncedVersion === document.version;
                 return <tr key={document.id}>
-                  <td><button className={styles.documentTitle} aria-pressed={peekDocument?peekId===document.id:undefined} title={peekDocument?"ดูตัวอย่างเรื่องนี้":"เปิดแก้ไขเอกสาร"} onClick={event=>{if(peekDocument){peekTrigger.current=event.currentTarget;setPeekId(document.id)}else onOpen(document)}}><span className={styles.fileIcon}><Files size={18} /></span><span><strong>{document.subject}</strong><small><span className={styles.inlineType}>{template(document.type).name} · </span>{document.number || "ยังไม่ระบุเลขที่"}<span className={styles.version}> · ฉบับที่ {document.version}</span></small></span></button><div className={styles.mobileMetadata}><span>{template(document.type).name} · {statusLabels[document.status]}</span>{document.signedScanCount > 0 && <span className={styles.signedBadge}><FileCheck2 size={12}/>มีฉบับลงนาม ({document.signedScanCount})</span>}</div></td>
+                  <td><button className={styles.documentTitle} aria-pressed={peekDocument?peekId===document.id:undefined} title={peekDocument?"ดูตัวอย่างเรื่องนี้":"เปิดแก้ไขเอกสาร"} onClick={event=>{if(peekDocument){peekTrigger.current=event.currentTarget;setPeekId(document.id)}else onOpen(document)}}><span className={styles.fileIcon}><Files size={18} /></span><span><strong>{document.subject}</strong><small><span className={styles.inlineType}>{template(document.type).name} · </span>{document.number || "ยังไม่ระบุเลขที่"}<span className={styles.version}> · ฉบับที่ {document.version}</span>{document.caseFolderSource?.caseId && <span style={{marginLeft:6,padding:"1px 6px",borderRadius:999,background:"#eff6ff",color:"#1d4ed8",border:"1px solid #bfdbfe",fontSize:"0.72rem"}}>แฟ้ม: {document.caseFolderSource.folderName || "แฟ้มงาน"}</span>}</small></span></button><div className={styles.mobileMetadata}><span>{template(document.type).name} · {statusLabels[document.status]}</span>{document.signedScanCount > 0 && <span className={styles.signedBadge}><FileCheck2 size={12}/>มีฉบับลงนาม ({document.signedScanCount})</span>}</div></td>
                   <td><span className={styles.typeBadge}>{template(document.type).name}</span><small className={styles.cellSub}>{document.date ? `${document.yearMode === "fiscal" ? "ปีงบประมาณ" : "ปีปฏิทิน"} ${documentYear(document.date, document.yearMode)}` : "ยังไม่ระบุปี"}</small></td>
                   <td><strong className={styles.cellMain}>{document.recipient || "—"}</strong><small className={styles.cellSub}>{document.department || document.organization || "ยังไม่ระบุหน่วยงาน"}</small></td>
                   <td><strong className={styles.cellMain}>{formatter.format(new Date(document.updatedAt))}</strong><small className={styles.cellSub}>{timeFormatter.format(new Date(document.updatedAt))} น.</small></td>

@@ -1,6 +1,15 @@
 'use client';
 import {useMemo, useState} from 'react';
-import {buildAnnualAudit213Report, buildFiscalYearSummary, getThaiFiscalQuarterRange} from '@/lib/inventory/reports';
+import {
+  buildAnnualAudit213Report,
+  buildFiscalYearSummary,
+  buildMaterialStockCard,
+} from '@/lib/inventory/reports';
+import {
+  resolveThaiFiscalPeriod,
+  type ReportPeriodMode,
+} from '@/lib/inventory/fiscal-period';
+import {toThaiDigits} from '@/lib/procurement/formatting';
 import type {InventoryDomainState} from '@/lib/inventory/types';
 import {currentThaiFiscalYear, formatBaht} from '../client-api';
 
@@ -12,8 +21,6 @@ interface Props {
   onArchiveLocalYear: (fiscalYearBE: number, landscapeStockCard: boolean) => Promise<void>;
 }
 
-type PresetMode = 'FULL_YEAR' | 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'CUSTOM';
-
 export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchiveLocalYear}: Props) {
   const defaultFy = useMemo(() => {
     const years = [currentThaiFiscalYear(), ...state.lots.map(l => l.fiscalYearBE), ...state.ledger.map(e => e.fiscalYearBE)];
@@ -21,32 +28,32 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
   }, [state.lots, state.ledger]);
 
   const [fiscalYearBE, setFiscalYearBE] = useState<number>(defaultFy);
-  const [preset, setPreset] = useState<PresetMode>('FULL_YEAR');
+  const [preset, setPreset] = useState<ReportPeriodMode>('FULL_YEAR');
+  const [customStart, setCustomStart] = useState<string>(`${defaultFy - 544}-10-01`);
   const [customAsOf, setCustomAsOf] = useState<string>(`${defaultFy - 543}-09-30`);
   const [landscapeStockCard, setLandscapeStockCard] = useState<boolean>(false);
+  const [includeCoverPage, setIncludeCoverPage] = useState<boolean>(true);
+  const [expandedMaterialId, setExpandedMaterialId] = useState<string | null>(null);
+
+  const resolvedPeriod = useMemo(
+    () =>
+      resolveThaiFiscalPeriod({
+        mode: preset,
+        fiscalYearBE,
+        startDate: preset === 'CUSTOM' ? customStart : undefined,
+        endDate: preset === 'CUSTOM' ? customAsOf : undefined,
+      }),
+    [fiscalYearBE, preset, customStart, customAsOf],
+  );
 
   const periodSpec = useMemo(() => {
-    const sep30 = `${fiscalYearBE - 543}-09-30`;
-    if (preset === 'FULL_YEAR') {
-      return {asOfDate: sep30, periodLabel: `ประจำปีงบประมาณ พ.ศ. ${fiscalYearBE}`, periodStart: undefined, periodEnd: undefined};
-    }
-    if (preset === 'CUSTOM') {
-      return {
-        asOfDate: customAsOf || sep30,
-        periodLabel: `ณ วันที่ ${customAsOf || sep30}`,
-        periodStart: `${fiscalYearBE - 544}-10-01`,
-        periodEnd: customAsOf || sep30,
-      };
-    }
-    const qNum = Number(preset.slice(1)) as 1 | 2 | 3 | 4;
-    const range = getThaiFiscalQuarterRange(fiscalYearBE, qNum);
     return {
-      asOfDate: range.periodEnd,
-      periodLabel: range.periodLabel,
-      periodStart: range.periodStart,
-      periodEnd: range.periodEnd,
+      asOfDate: resolvedPeriod.endDateISO,
+      periodLabel: resolvedPeriod.periodHeadline,
+      periodStart: preset === 'FULL_YEAR' ? undefined : resolvedPeriod.startDateISO,
+      periodEnd: preset === 'FULL_YEAR' ? undefined : resolvedPeriod.endDateISO,
     };
-  }, [fiscalYearBE, preset, customAsOf]);
+  }, [resolvedPeriod, preset]);
 
   const summary = useMemo(
     () =>
@@ -108,12 +115,13 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
               onChange={e => {
                 const next = Number(e.target.value);
                 setFiscalYearBE(next);
+                setCustomStart(`${next - 544}-10-01`);
                 setCustomAsOf(`${next - 543}-09-30`);
               }}
             >
               {fiscalYears.map(y => (
                 <option key={y} value={y}>
-                  พ.ศ. {y}
+                  พ.ศ. {toThaiDigits(y)}
                 </option>
               ))}
             </select>
@@ -121,14 +129,16 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
 
           <div className="inv-field">
             <span>งวดตัดพัสดุ (Cut-off Presets)</span>
-            <div className="inv-row">
+            <div className="inv-row" style={{flexWrap: 'wrap'}}>
               {(
                 [
-                  ['FULL_YEAR', 'สิ้นปี (30 ก.ย.)'],
-                  ['Q1', 'ไตรมาส 1'],
-                  ['Q2', 'ไตรมาส 2'],
-                  ['Q3', 'ไตรมาส 3'],
-                  ['Q4', 'ไตรมาส 4'],
+                  ['Q1', 'ไตรมาส ๑ (ต.ค.–ธ.ค.)'],
+                  ['Q2', 'ไตรมาส ๒ (ม.ค.–มี.ค.)'],
+                  ['Q3', 'ไตรมาส ๓ (เม.ย.–มิ.ย.)'],
+                  ['Q4', 'ไตรมาส ๔ (ก.ค.–ก.ย.)'],
+                  ['H1', 'ครึ่งปีแรก'],
+                  ['H2', 'ครึ่งปีหลัง'],
+                  ['FULL_YEAR', 'ทั้งปีงบประมาณ'],
                   ['CUSTOM', 'กำหนดวันที่เอง'],
                 ] as const
               ).map(([key, label]) => (
@@ -146,21 +156,37 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
           </div>
 
           {preset === 'CUSTOM' && (
-            <label className="inv-field">
-              <span>ณ วันที่</span>
-              <input type="date" value={customAsOf} onChange={e => setCustomAsOf(e.target.value)} />
-            </label>
+            <div className="inv-row">
+              <label className="inv-field">
+                <span>ตั้งแต่วันที่</span>
+                <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)} />
+              </label>
+              <label className="inv-field">
+                <span>ถึงวันที่</span>
+                <input type="date" value={customAsOf} onChange={e => setCustomAsOf(e.target.value)} />
+              </label>
+            </div>
           )}
         </div>
 
-        <label className="inv-inline-check">
-          <input
-            type="checkbox"
-            checked={landscapeStockCard}
-            onChange={e => setLandscapeStockCard(e.target.checked)}
-          />
-          พิมพ์บัญชีวัสดุ (INV-02) แนวนอน A4
-        </label>
+        <div style={{display: 'grid', gap: 6}}>
+          <label className="inv-inline-check">
+            <input
+              type="checkbox"
+              checked={includeCoverPage}
+              onChange={e => setIncludeCoverPage(e.target.checked)}
+            />
+            แนบใบปะหน้ารายงาน (ระบุปีงบประมาณและช่วงเดือน)
+          </label>
+          <label className="inv-inline-check">
+            <input
+              type="checkbox"
+              checked={landscapeStockCard}
+              onChange={e => setLandscapeStockCard(e.target.checked)}
+            />
+            พิมพ์บัญชีวัสดุ (INV-02) แนวนอน A4
+          </label>
+        </div>
       </div>
 
       {/* Live Accounting Reconciliation Card */}
@@ -255,7 +281,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                   setCustomAsOf(`${nextFy - 543}-09-30`);
                 }}
               >
-                ปิดงบปี {fiscalYearBE} &amp; ยกยอดไปปี พ.ศ. {fiscalYearBE + 1}
+                ปิดยอดสิ้นปีงบประมาณ (ยกยอดคงเหลือไปปีงบถัดไป พ.ศ. {fiscalYearBE + 1})
               </button>
             )}
           </div>
@@ -289,7 +315,15 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                 onClick={() =>
                   void onExport(
                     'pdf',
-                    {kind: 'INV-02', fiscalYearBE, landscape: landscapeStockCard},
+                    {
+                      kind: 'INV-02',
+                      fiscalYearBE,
+                      landscape: landscapeStockCard,
+                      periodMode: preset,
+                      periodStart: periodSpec.periodStart,
+                      periodEnd: periodSpec.periodEnd,
+                      includeCoverPage,
+                    },
                     `บัญชีวัสดุทั้งกอง-${fiscalYearBE}.pdf`,
                   )
                 }
@@ -303,7 +337,15 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                 onClick={() =>
                   void onExport(
                     'docx',
-                    {kind: 'INV-02', fiscalYearBE, landscape: landscapeStockCard},
+                    {
+                      kind: 'INV-02',
+                      fiscalYearBE,
+                      landscape: landscapeStockCard,
+                      periodMode: preset,
+                      periodStart: periodSpec.periodStart,
+                      periodEnd: periodSpec.periodEnd,
+                      includeCoverPage,
+                    },
                     `บัญชีวัสดุทั้งกอง-${fiscalYearBE}.docx`,
                   )
                 }
@@ -347,6 +389,8 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                       periodLabel: periodSpec.periodLabel,
                       periodStart: periodSpec.periodStart,
                       periodEnd: periodSpec.periodEnd,
+                      periodMode: preset,
+                      includeCoverPage,
                     },
                     `รายงานสรุปตัดพัสดุ-${fiscalYearBE}.pdf`,
                   )
@@ -368,6 +412,8 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                       periodLabel: periodSpec.periodLabel,
                       periodStart: periodSpec.periodStart,
                       periodEnd: periodSpec.periodEnd,
+                      periodMode: preset,
+                      includeCoverPage,
                     },
                     `รายงานสรุปตัดพัสดุ-${fiscalYearBE}.docx`,
                   )
@@ -445,49 +491,161 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
         </div>
       </section>
 
-      {/* Preview Table of INV-04 */}
-      <section className="inv-card" aria-label="ตัวอย่างรายงานสรุปตัดพัสดุแยกหมวด">
-        <h3>สรุปการรับ-จ่าย-คงเหลือวัสดุ แยกหมวด ({summary.items.length} รายการ)</h3>
+      {/* Live Cover Page Preview Card */}
+      {includeCoverPage && (
+        <section
+          className="inv-card"
+          aria-label="ตัวอย่างใบปะหน้ารายงาน"
+          data-testid="live-cover-preview"
+          style={{
+            border: '2px double #0b4f3d',
+            background: '#fbfefd',
+            padding: '16px 20px',
+            display: 'grid',
+            gap: 10,
+          }}
+        >
+          <div style={{textAlign: 'center'}}>
+            <div style={{fontSize: 11.5, fontWeight: 700, color: '#0b664b', letterSpacing: 0.4}}>
+              ตัวอย่างใบปะหน้ารายงาน (หน้า ๑ ก่อนตารางตัดพัสดุ)
+            </div>
+            <div style={{fontSize: 16.5, fontWeight: 800, color: '#0f172a', marginTop: 4}}>
+              รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ (รายงานตัดพัสดุ)
+            </div>
+            <div style={{fontSize: 14.5, fontWeight: 700, color: '#1e293b', marginTop: 2}}>
+              {resolvedPeriod.fiscalYearHeadline}
+            </div>
+            <div style={{fontSize: 14, fontWeight: 700, color: '#0b4f3d'}}>
+              {resolvedPeriod.periodHeadline}
+            </div>
+            <div style={{fontSize: 12.5, color: '#475569'}}>
+              {resolvedPeriod.exactDateRangeLine}
+            </div>
+          </div>
+
+          <div className="inv-grid-4">
+            <div className="inv-stat-card" style={{background: '#ffffff'}}>
+              <span>ยอดยกมาต้นงวด</span>
+              <strong>{toThaiDigits(formatBaht(summary.totals.openingAmount))} บ.</strong>
+            </div>
+            <div className="inv-stat-card" style={{background: '#ffffff'}}>
+              <span>รับเข้าคลังระหว่างงวด</span>
+              <strong>{toThaiDigits(formatBaht(summary.totals.totalInAmount))} บ.</strong>
+            </div>
+            <div className="inv-stat-card" style={{background: '#ffffff'}}>
+              <span>เบิกจ่ายใช้ไประหว่างงวด</span>
+              <strong>{toThaiDigits(formatBaht(summary.totals.totalOutAmount))} บ.</strong>
+            </div>
+            <div className="inv-stat-card" style={{background: '#ecfdf5', borderColor: '#6ee7b7'}}>
+              <span>คงเหลือยกไป ณ วันสิ้นงวด</span>
+              <strong style={{color: '#065f46'}}>{toThaiDigits(formatBaht(summary.totals.closingAmount))} บ.</strong>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Preview Table of INV-04 with expandable FIFO split inspection & sticky summary footer */}
+      <section className="inv-card" aria-label="ตัวอย่างรายงานสรุปตัดพัสดุแยกหมวด" style={{position: 'relative'}}>
+        <div className="inv-between" style={{marginBottom: 8}}>
+          <h3 style={{margin: 0}}>สรุปการรับ-จ่าย-คงเหลือวัสดุ แยกหมวด ({summary.items.length} รายการ)</h3>
+          <small style={{color: '#4c665f'}}>คลิกแถวรายการเพื่อขยายดูการตัดราคา FIFO แยกรายล็อต</small>
+        </div>
         {groupedItems.length === 0 ? (
           <p style={{color: '#5a726c', margin: '10px 0'}}>ยังไม่มีรายการวัสดุในปีงบประมาณ {fiscalYearBE}</p>
         ) : (
-          <div className="inv-table-wrap">
-            <table className="inv-table-ui">
-              <thead>
-                <tr>
-                  <th className="inv-center">ลำดับ</th>
-                  <th>รายการวัสดุ</th>
-                  <th className="inv-center">หน่วย</th>
-                  <th className="inv-num">ยอดยกมา (จำนวน / บ.)</th>
-                  <th className="inv-num">รับระหว่างงวด (จำนวน / บ.)</th>
-                  <th className="inv-num">จ่ายระหว่างงวด (จำนวน / บ.)</th>
-                  <th className="inv-num">คงเหลือสิ้นงวด (จำนวน / บ.)</th>
-                  <th className="inv-center">กระทบยอด</th>
-                </tr>
-              </thead>
-              <tbody>
-                {groupedItems.map(group => (
-                  <GroupRows key={group.code} group={group} />
-                ))}
-                <tr style={{background: '#edf6f2', fontWeight: 700}}>
-                  <td colSpan={3}>รวมทั้งสิ้นทุกหมวด</td>
-                  <td className="inv-num">
-                    {summary.totals.openingQty} / {formatBaht(summary.totals.openingAmount)}
-                  </td>
-                  <td className="inv-num">
-                    {summary.totals.totalInQty} / {formatBaht(summary.totals.totalInAmount)}
-                  </td>
-                  <td className="inv-num">
-                    {summary.totals.totalOutQty} / {formatBaht(summary.totals.totalOutAmount)}
-                  </td>
-                  <td className="inv-num">
-                    {summary.totals.closingQty} / {formatBaht(summary.totals.closingAmount)}
-                  </td>
-                  <td className="inv-center">{summary.allBalanced ? '✓' : '✗'}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="inv-table-wrap">
+              <table className="inv-table-ui" data-testid="audit-valuation-table">
+                <thead>
+                  <tr>
+                    <th className="inv-center">ลำดับ</th>
+                    <th>รายการวัสดุ</th>
+                    <th className="inv-center">หน่วย</th>
+                    <th className="inv-num">ยอดยกมา (จำนวน / บ.)</th>
+                    <th className="inv-num">รับระหว่างงวด (จำนวน / บ.)</th>
+                    <th className="inv-num">จ่ายระหว่างงวด (จำนวน / บ.)</th>
+                    <th className="inv-num">คงเหลือสิ้นงวด (จำนวน / บ.)</th>
+                    <th className="inv-center">กระทบยอด</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupedItems.map(group => (
+                    <GroupRows
+                      key={group.code}
+                      group={group}
+                      state={state}
+                      fiscalYearBE={fiscalYearBE}
+                      expandedMaterialId={expandedMaterialId}
+                      onToggleExpand={id => setExpandedMaterialId(prev => (prev === id ? null : id))}
+                    />
+                  ))}
+                  <tr style={{background: '#edf6f2', fontWeight: 700}} data-testid="audit-grand-total-row">
+                    <td colSpan={3}>รวมทั้งสิ้นทุกหมวด</td>
+                    <td className="inv-num">
+                      {summary.totals.openingQty} / {formatBaht(summary.totals.openingAmount)}
+                    </td>
+                    <td className="inv-num">
+                      {summary.totals.totalInQty} / {formatBaht(summary.totals.totalInAmount)}
+                    </td>
+                    <td className="inv-num">
+                      {summary.totals.totalOutQty} / {formatBaht(summary.totals.totalOutAmount)}
+                    </td>
+                    <td className="inv-num">
+                      {summary.totals.closingQty} / {formatBaht(summary.totals.closingAmount)}
+                    </td>
+                    <td className="inv-center">{summary.allBalanced ? '✓' : '✗'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Sticky Bottom Summary Footer Bar */}
+            <div
+              data-testid="audit-sticky-footer"
+              style={{
+                position: 'sticky',
+                bottom: 0,
+                zIndex: 10,
+                marginTop: 12,
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: '#0f172a',
+                color: '#ffffff',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                boxShadow: '0 -4px 16px rgba(15, 23, 42, 0.16)',
+                fontSize: 12.5,
+              }}
+            >
+              <strong>สรุปยอดรวมทั้งตาราง</strong>
+              <div style={{display: 'flex', flexWrap: 'wrap', gap: 16}}>
+                <span>
+                  รับเข้าทั้งหมด (รวมยกมา):{' '}
+                  <b>
+                    {toThaiDigits(String(summary.totals.openingQty + summary.totals.totalInQty))} หน่วย ·{' '}
+                    {toThaiDigits(formatBaht(summary.totals.openingAmount + summary.totals.totalInAmount))} บ.
+                  </b>
+                </span>
+                <span>
+                  เบิกจ่ายรวม:{' '}
+                  <b style={{color: '#fcd34d'}}>
+                    {toThaiDigits(String(summary.totals.totalOutQty))} หน่วย ·{' '}
+                    {toThaiDigits(formatBaht(summary.totals.totalOutAmount))} บ.
+                  </b>
+                </span>
+                <span>
+                  คงเหลือสุทธิ:{' '}
+                  <b style={{color: '#6ee7b7'}}>
+                    {toThaiDigits(String(summary.totals.closingQty))} หน่วย ·{' '}
+                    {toThaiDigits(formatBaht(summary.totals.closingAmount))} บ.
+                  </b>
+                </span>
+              </div>
+            </div>
+          </>
         )}
       </section>
     </div>
@@ -496,8 +654,16 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
 
 function GroupRows({
   group,
+  state,
+  fiscalYearBE,
+  expandedMaterialId,
+  onToggleExpand,
 }: {
   group: {code: string; name: string; items: ReturnType<typeof buildFiscalYearSummary>['items']};
+  state: InventoryDomainState;
+  fiscalYearBE: number;
+  expandedMaterialId: string | null;
+  onToggleExpand: (materialId: string) => void;
 }) {
   return (
     <>
@@ -508,32 +674,145 @@ function GroupRows({
           </b>
         </td>
       </tr>
-      {group.items.map(item => (
-        <tr key={item.materialId}>
-          <td className="inv-center">#{item.ledgerSeqNo}</td>
-          <td>{item.name}</td>
-          <td className="inv-center">{item.unit}</td>
-          <td className="inv-num">
-            {item.openingQty} / {formatBaht(item.openingAmount)}
-          </td>
-          <td className="inv-num">
-            {item.totalInQty} / {formatBaht(item.totalInAmount)}
-          </td>
-          <td className="inv-num">
-            {item.totalOutQty} / {formatBaht(item.totalOutAmount)}
-          </td>
-          <td className="inv-num">
-            <b>
-              {item.closingQty} / {formatBaht(item.closingAmount)}
-            </b>
-          </td>
-          <td className="inv-center">
-            <span className={`inv-pill ${item.qtyBalanced && item.amountBalanced ? 'inv-pill-ok' : 'inv-pill-danger'}`}>
-              {item.qtyBalanced && item.amountBalanced ? 'ตรงกัน' : 'คลาดเคลื่อน'}
-            </span>
+      {group.items.map(item => {
+        const isExpanded = expandedMaterialId === item.materialId;
+        const expandedCard = isExpanded
+          ? buildMaterialStockCard(state, item.materialId, {fiscalYearBE})
+          : null;
+        return (
+          <FragmentRow
+            key={item.materialId}
+            item={item}
+            isExpanded={isExpanded}
+            expandedCard={expandedCard}
+            onToggle={() => onToggleExpand(item.materialId)}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function FragmentRow({
+  item,
+  isExpanded,
+  expandedCard,
+  onToggle,
+}: {
+  item: ReturnType<typeof buildFiscalYearSummary>['items'][number];
+  isExpanded: boolean;
+  expandedCard: ReturnType<typeof buildMaterialStockCard> | null;
+  onToggle: () => void;
+}) {
+  return (
+    <>
+      <tr
+        onClick={onToggle}
+        data-testid={`audit-item-row-${item.materialId}`}
+        style={{cursor: 'pointer', background: isExpanded ? '#f0fdf4' : undefined}}
+      >
+        <td className="inv-center">
+          {isExpanded ? '▾ ' : '▸ '}#{item.ledgerSeqNo}
+        </td>
+        <td>{item.name}</td>
+        <td className="inv-center">{item.unit}</td>
+        <td className="inv-num">
+          {item.openingQty} / {formatBaht(item.openingAmount)}
+        </td>
+        <td className="inv-num">
+          {item.totalInQty} / {formatBaht(item.totalInAmount)}
+        </td>
+        <td className="inv-num">
+          {item.totalOutQty} / {formatBaht(item.totalOutAmount)}
+        </td>
+        <td className="inv-num">
+          <b>
+            {item.closingQty} / {formatBaht(item.closingAmount)}
+          </b>
+        </td>
+        <td className="inv-center">
+          <span className={`inv-pill ${item.qtyBalanced && item.amountBalanced ? 'inv-pill-ok' : 'inv-pill-danger'}`}>
+            {item.qtyBalanced && item.amountBalanced ? 'ตรงกัน' : 'คลาดเคลื่อน'}
+          </span>
+        </td>
+      </tr>
+      {isExpanded && expandedCard && (
+        <tr data-testid={`audit-expanded-${item.materialId}`}>
+          <td colSpan={8} style={{background: '#f8fafc', padding: '10px 14px'}}>
+            <div style={{fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
+              รายละเอียดการรับ-เบิก และแยกตัด Lot ราคา FIFO: {item.name}
+            </div>
+            {expandedCard.rows.length === 0 ? (
+              <div style={{fontSize: 12, color: '#64748b'}}>ยังไม่มีรายการเคลื่อนไหวในปีงบประมาณนี้</div>
+            ) : (
+              <table className="inv-table-ui" style={{fontSize: 12}}>
+                <thead>
+                  <tr>
+                    <th>วันที่</th>
+                    <th>รายการ / เอกสาร</th>
+                    <th className="inv-num">ราคา/หน่วย</th>
+                    <th className="inv-num">รับ (จำนวน / บ.)</th>
+                    <th className="inv-num">เบิก (จำนวน / บ.)</th>
+                    <th className="inv-num">คงเหลือหลังเบิก (จำนวน / บ.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expandedCard.rows.map(r => (
+                    <tr key={r.id}>
+                      <td>{r.entryDateTh}</td>
+                      <td>
+                        <div>
+                          {r.partyDescription}
+                          {r.lotSplitLabel && (
+                            <span
+                              style={{
+                                marginLeft: 6,
+                                padding: '1px 6px',
+                                borderRadius: 999,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                background: r.splitIndex === 0 ? '#fef3c7' : '#e0e7ff',
+                                color: r.splitIndex === 0 ? '#92400e' : '#3730a3',
+                              }}
+                            >
+                              {r.lotSplitLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{fontSize: 11, color: '#64748b'}}>{r.docNo || '-'}</div>
+                      </td>
+                      <td className="inv-num">{formatBaht(r.unitPrice)}</td>
+                      <td className="inv-num" style={{color: r.inQty > 0 ? '#047857' : '#94a3b8'}}>
+                        {r.inQty > 0 ? `${r.inQty} / ${formatBaht(r.inAmount)}` : '—'}
+                      </td>
+                      <td className="inv-num" style={{color: r.outQty > 0 ? '#b45309' : '#94a3b8'}}>
+                        {r.outQty > 0 ? `${r.outQty} / ${formatBaht(r.outAmount)}` : '—'}
+                      </td>
+                      <td className="inv-num">
+                        <b>
+                          {r.balanceQty} {item.unit} / {formatBaht(r.balanceAmount)}
+                        </b>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr style={{background: '#edf6f2', fontWeight: 800}}>
+                    <td colSpan={3}>สรุปยอดรวมท้ายตาราง</td>
+                    <td className="inv-num">
+                      {expandedCard.totals.totalInQty} / {formatBaht(expandedCard.totals.totalInAmount)}
+                    </td>
+                    <td className="inv-num">
+                      {expandedCard.totals.totalOutQty} / {formatBaht(expandedCard.totals.totalOutAmount)}
+                    </td>
+                    <td className="inv-num">
+                      {expandedCard.totals.closingQty} {item.unit} / {formatBaht(expandedCard.totals.closingAmount)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
           </td>
         </tr>
-      ))}
+      )}
     </>
   );
 }

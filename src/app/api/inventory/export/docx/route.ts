@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {archiveInventoryFile} from '@/lib/handover-archive/archive-service';
 import {safeArchivePart} from '@/lib/handover-archive/fs-utils';
 import {effectiveReceiverName} from '@/lib/inventory/fifo-engine';
+import {ReportPeriodModeSchema} from '@/lib/inventory/fiscal-period';
 import {contentDisposition, exportFailure, guardExportRequest, PRIVATE_HEADERS, readExportJson} from '@/lib/procurement/exporters/api';
 import {ISODateSchema} from '@/lib/inventory/schema';
 import {resolveInventoryContext, sqliteInventoryRepository} from '@/lib/inventory/server-context';
@@ -29,6 +30,10 @@ const DocxExportSchema = z.discriminatedUnion('kind', [
     fiscalYearBE: z.number().int().min(2400).max(2742),
     materialId: z.string().optional(),
     landscape: z.boolean().optional(),
+    periodMode: ReportPeriodModeSchema.optional(),
+    periodStart: ISODateSchema.optional(),
+    periodEnd: ISODateSchema.optional(),
+    includeCoverPage: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal('INV-02_ZIP'),
@@ -43,6 +48,8 @@ const DocxExportSchema = z.discriminatedUnion('kind', [
     periodLabel: z.string().optional(),
     periodStart: ISODateSchema.optional(),
     periodEnd: ISODateSchema.optional(),
+    periodMode: ReportPeriodModeSchema.optional(),
+    includeCoverPage: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal('INV-05'),
@@ -82,7 +89,19 @@ export async function POST(request: Request) {
       }
       case 'INV-02': {
         bytes = await renderInventoryDocx(
-          buildInv02StockCardForm(state, req.fiscalYearBE, {materialId: req.materialId, landscape: req.landscape}, ctx),
+          buildInv02StockCardForm(
+            state,
+            req.fiscalYearBE,
+            {
+              materialId: req.materialId,
+              landscape: req.landscape,
+              periodMode: req.periodMode,
+              periodStart: req.periodStart,
+              periodEnd: req.periodEnd,
+              includeCoverPage: req.includeCoverPage,
+            },
+            ctx,
+          ),
         );
         filename = req.materialId ? `บัญชีวัสดุ-${req.fiscalYearBE}.docx` : `บัญชีวัสดุทั้งกอง-${req.fiscalYearBE}.docx`;
         break;
@@ -117,6 +136,8 @@ export async function POST(request: Request) {
               periodLabel: req.periodLabel,
               periodStart: req.periodStart,
               periodEnd: req.periodEnd,
+              periodMode: req.periodMode,
+              includeCoverPage: req.includeCoverPage,
             },
             ctx,
           ),

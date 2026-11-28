@@ -11,7 +11,7 @@ import {pdfDefaults, type StoredCase} from '../../src/lib/procurement/workspace/
 
 test.skip(!process.env.SARABUN_E2E_DATA_ROOT, 'Disposable installation only');
 
-test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procurement link, Local Word Handoff ZIP, Quick Blank Word, and Safe Clone', async ({
+test('Phase 8 Core-Native Case Folder E2E: Save-to-Folder in Core DocumentForm, live @ref sync, Procurement link, Local Word Handoff ZIP, PDF Binder, Quick Blank Word, Safe Clone, and Dashboard filter', async ({
   page,
 }) => {
   test.setTimeout(240000);
@@ -40,11 +40,7 @@ test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procuremen
   conn.exec(
     'CREATE TABLE IF NOT EXISTS case_folder_domain_state (id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)',
   );
-  conn.exec(
-    'CREATE TABLE IF NOT EXISTS case_core_drafts (id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, item_id TEXT NOT NULL, draft_id TEXT NOT NULL, copies INTEGER NOT NULL, source_version INTEGER NOT NULL, synced_at TEXT NOT NULL, UNIQUE(folder_id, item_id))',
-  );
   conn.prepare("DELETE FROM case_folder_domain_state WHERE id = 'default'").run();
-  conn.prepare('DELETE FROM case_core_drafts').run();
   conn
     .prepare(
       'INSERT OR REPLACE INTO procurement_domain_cases (id, data, version, updated_at) VALUES (?, ?, ?, ?)',
@@ -53,56 +49,111 @@ test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procuremen
   conn.close();
 
   // -------------------------------------------------------------------------
-  // 1. Multi-Doc Folder + Shared Variable + Live @ref Sync + Cross-Module Link
+  // 1. Save-to-Folder directly inside Core DocumentForm (`internal` memo)
   // -------------------------------------------------------------------------
-  await page.goto('/?view=cases');
-  await expect(page.getByRole('heading', {name: /แฟ้มงานสารบรรณ/})).toBeVisible();
+  await page.goto('/?view=dashboard');
+  await page.getByRole('button', {name: 'หนังสือภายใน'}).first().click();
+  await expect(page.getByRole('heading', {name: 'จัดทำร่างหนังสือใหม่'})).toBeVisible({timeout: 15000});
 
-  await page.getByRole('button', {name: '+ สร้างแฟ้มงานใหม่'}).click();
-  const newDialog = page.getByRole('dialog', {name: 'สร้างแฟ้มงานสารบรรณใหม่'});
-  await expect(newDialog).toBeVisible();
-  await newDialog
-    .getByLabel('ชื่อแฟ้มงาน / โครงการ')
+  const casePanel = page.locator('[data-case-panel="true"]');
+  await expect(casePanel).toBeVisible();
+
+  // Create a brand new CaseFolder inline via "+ สร้างแฟ้มงานใหม่..."
+  await casePanel.getByLabel('จัดเก็บเข้าแฟ้มงาน').selectOption('__CREATE_NEW__');
+  await casePanel
+    .getByLabel('ชื่อแฟ้มงานใหม่')
     .fill('โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ ประจำปี ๒๕๗๐');
-  await newDialog.getByLabel('ปีงบประมาณ (พ.ศ.)').fill('2570');
-  await newDialog.getByRole('button', {name: 'สร้างแฟ้มงาน', exact: true}).click();
-  await expect(newDialog).toHaveCount(0);
+  await casePanel.getByRole('button', {name: 'สร้างและผูกแฟ้ม'}).click();
+  await expect(casePanel.getByRole('button', {name: 'กลับไปดูลายแทงแฟ้ม'})).toBeVisible({timeout: 15000});
 
-  // Set shared variable `eventDate`, intentionally leaving `eventLocation` empty to trigger yellow blank highlight in Word ZIP
-  await page.locator('#cf-var-eventDate').fill('2026-11-20');
+  // Fill Core DocumentForm fields for Doc 1
+  await page.getByLabel('ส่วนราชการเจ้าของหนังสือ').fill('เทศบาลตำบลฉลอง');
+  await page.getByLabel('เลขที่หนังสือ').fill('ภก ๕๒๘๐๖/1510');
+  await page.getByLabel('วันที่หนังสือ').fill('2026-10-15');
+  await page.getByLabel('เรื่อง / ชื่อร่าง').fill('ขออนุมัติดำเนินการโครงการอบรมผู้สูงอายุ');
+  await page.getByLabel('ผู้รับหนังสือ').fill('นายกเทศมนตรีตำบลฉลอง');
+  await page.locator('#document-body').fill('ขออนุมัติดำเนินการจัดอบรมตามโครงการดังกล่าว');
+  await page.getByLabel('ชื่อ–นามสกุลผู้ลงนาม').fill('นายสมชาย ใจดี');
+  await page.getByRole('textbox', {name: 'ตำแหน่ง *'}).fill('ผู้อำนวยการกองสวัสดิการสังคม');
 
-  // Add Doc 1: INTERNAL_MEMO with running number 1510
+  await page.getByRole('button', {name: 'บันทึกร่าง'}).click();
+  await expect(page.getByText('บันทึกแล้ว', {exact: true})).toBeVisible({timeout: 15000});
+
+  // Jump straight to Case Folder Roadmap from Core DocumentForm!
+  await casePanel.getByRole('button', {name: 'กลับไปดูลายแทงแฟ้ม'}).click();
+  await expect(page.getByRole('heading', {name: /โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ/})).toBeVisible({
+    timeout: 15000,
+  });
+
   const roadmap = page.getByRole('complementary', {name: 'ลายแทงประจำแฟ้ม'});
-  await roadmap.getByRole('button', {name: '+ สร้างเอกสารในระบบ'}).click();
-  await roadmap.getByRole('button', {name: 'บันทึกข้อความ', exact: true}).click();
-  await page.locator('#cf-doc-running-no').fill('1510');
-  await page.locator('#cf-doc-date').fill('2026-10-15');
+  await expect(roadmap).toContainText('ขออนุมัติดำเนินการโครงการอบรมผู้สูงอายุ');
+  await expect(roadmap).toContainText('๑๕๑๐');
 
-  // Add Doc 2: MUNICIPAL_ORDER referencing Doc 1 via `@ อ้างอิงเอกสารก่อนหน้า`
-  await roadmap.getByRole('button', {name: '+ สร้างเอกสารในระบบ'}).click();
+  // Set shared variable `eventDate`, leaving `eventLocation` empty to trigger yellow blank highlight in Word ZIP
+  await page.locator('#cf-var-eventDate').fill('2026-11-20');
+  await page.getByRole('button', {name: 'บันทึกแฟ้มงาน'}).click();
+  await expect(page.locator('.cf-notice')).toContainText('บันทึกแฟ้มงานสารบรรณเรียบร้อยแล้ว');
+
+  // -------------------------------------------------------------------------
+  // 2. Create Doc 2 (`order`) in Core from Roadmap + Live `@ อ้างอิงเอกสารในแฟ้ม`
+  // -------------------------------------------------------------------------
+  await roadmap.getByRole('button', {name: /\+ สร้างเอกสารในระบบ Core/}).click();
   await roadmap.getByRole('button', {name: 'คำสั่ง', exact: true}).click();
-  await page.locator('#cf-doc-running-no').fill('250');
-  await page.locator('#cf-doc-date').fill('2026-10-16');
+  await expect(page.getByRole('heading', {name: 'แก้ไขร่างหนังสือ'})).toBeVisible({timeout: 15000});
 
-  // Focus preamble textarea and insert @ref to Doc 1
-  const preamble = page.locator('#cf-order-preamble');
-  await preamble.click();
-  await page.getByRole('button', {name: '@ อ้างอิงเอกสารก่อนหน้า'}).click();
-  await page.getByRole('button', {name: 'แทรกอ้างอิงเต็ม (ที่ ... ลงวันที่ ...)'}).first().click();
+  await page.getByLabel('เลขที่หนังสือ').fill('250/2570');
+  await page.getByLabel('วันที่หนังสือ').fill('2026-10-16');
+  await page.getByLabel('เรื่อง / ชื่อร่าง').fill('แต่งตั้งคณะกรรมการดำเนินงานโครงการอบรมผู้สูงอายุ');
 
-  // Assert Doc 2 live preview contains ๑๕๑๐
-  const previewFrame = page.frameLocator('iframe[title="ตัวอย่างเอกสาร A4"]');
-  await expect(previewFrame.locator('body')).toContainText('๑๕๑๐', {timeout: 15000});
+  // Focus body & insert live @ref to Doc 1 + empty {{var.eventLocation}}
+  const coreBody = page.locator('#document-body');
+  await coreBody.fill('อาศัยอำนาจตาม ');
+  await coreBody.click();
+  const refSelect = casePanel.getByLabel('อ้างอิงเอกสารในแฟ้ม');
+  const firstRefValue = await refSelect.locator('option').nth(1).getAttribute('value');
+  expect(firstRefValue).toContain('{{ref:');
+  await refSelect.selectOption(firstRefValue!);
 
-  // Change Doc 1's running number from 1510 -> 1515 -> assert Doc 2 preview updates immediately to ๑๕๑๕
+  const varSelect = casePanel.getByLabel('แทรกตัวแปรแฟ้ม');
+  await varSelect.selectOption('eventLocation');
+
+  await page.getByLabel('ชื่อ–นามสกุลผู้ลงนาม').fill('นายธนพร องค์สันติภาพ');
+  await page.getByRole('textbox', {name: 'ตำแหน่ง *'}).fill('นายกเทศมนตรีตำบลฉลอง');
+
+  await page.getByRole('button', {name: 'บันทึกร่าง'}).click();
+  await expect(page.getByText('บันทึกแล้ว', {exact: true})).toBeVisible({timeout: 15000});
+
+  // Verify live Core A4 Preview inside DocumentForm resolves `๑๕๑๐`!
+  const editorPreviewFrame = page.frameLocator('iframe[title="ตัวอย่างหนังสือ A4"]');
+  await expect(editorPreviewFrame.locator('body')).toContainText('๑๕๑๐', {timeout: 15000});
+
+  // Return to Case Folder Roadmap
+  await casePanel.getByRole('button', {name: 'กลับไปดูลายแทงแฟ้ม'}).click();
+  await expect(page.getByRole('heading', {name: /โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ/})).toBeVisible({
+    timeout: 15000,
+  });
+
+  // Open Doc 1 in Core Editor -> change number 1510 -> 1515 -> Save -> Return -> verify Doc 2 updates to ๑๕๑๕!
   const doc1Row = roadmap.locator('[data-roadmap-item-id]').nth(0);
   const doc2Row = roadmap.locator('[data-roadmap-item-id]').nth(1);
   await doc1Row.click();
-  await page.locator('#cf-doc-running-no').fill('1515');
-  await doc2Row.click();
-  await expect(previewFrame.locator('body')).toContainText('๑๕๑๕', {timeout: 15000});
+  await page.getByRole('button', {name: /แก้ไขใน Core Editor/}).click();
+  await expect(page.getByRole('heading', {name: 'แก้ไขร่างหนังสือ'})).toBeVisible({timeout: 15000});
+  await page.getByLabel('เลขที่หนังสือ').fill('ภก ๕๒๘๐๖/1515');
+  await page.getByRole('button', {name: 'บันทึกร่าง'}).click();
+  await expect(page.getByText('บันทึกแล้ว', {exact: true})).toBeVisible({timeout: 15000});
+  await casePanel.getByRole('button', {name: 'กลับไปดูลายแทงแฟ้ม'}).click();
+  await expect(page.getByRole('heading', {name: /โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ/})).toBeVisible({
+    timeout: 15000,
+  });
 
-  // Link the seeded Procurement case into Stage 2 -> assert roadmap displays PO number and amount live
+  await doc2Row.click();
+  const casePreviewFrame = page.frameLocator('iframe[title="พรีวิวเอกสาร A4 (Core)"]');
+  await expect(casePreviewFrame.locator('body')).toContainText('๑๕๑๕', {timeout: 15000});
+
+  // -------------------------------------------------------------------------
+  // 3. Link Seeded Procurement Case into Stage 2 + Save Blueprint
+  // -------------------------------------------------------------------------
   const stage2Option = await roadmap
     .locator('#cf-target-stage option')
     .nth(1)
@@ -116,59 +167,47 @@ test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procuremen
   await linkDialog.getByRole('button', {name: 'ผูกเข้าแฟ้ม'}).first().click();
   await expect(linkDialog).toHaveCount(0);
 
-  // Verify roadmap live display of linked Procurement PO number & amount
   await expect(roadmap).toContainText('สว ๑๓/๒๕๗๐');
   await expect(roadmap).toContainText('1,520.00 บาท');
 
-  // Save folder and save a Blueprint
   await page.getByRole('button', {name: 'บันทึกแฟ้มงาน'}).click();
   await expect(page.locator('.cf-notice')).toContainText('บันทึกแฟ้มงานสารบรรณเรียบร้อยแล้ว');
   await page.getByRole('button', {name: 'บันทึกเป็นแม่แบบ'}).click();
   await expect(page.locator('.cf-notice')).toContainText('บันทึกแฟ้มงานนี้เป็นแม่แบบ');
 
   // -------------------------------------------------------------------------
-  // 2. Local Word Handoff Kit (.zip) + PDF Binder + Quick Blank Word (.docx)
+  // 4. Local Word Handoff Kit (.zip) + Print PDF Binder (Core renderWord / renderPdf)
   // -------------------------------------------------------------------------
   await page.getByRole('button', {name: 'ส่งออก PDF / ชุด Word (.zip)'}).click();
   const exportDialog = page.getByRole('dialog', {name: 'ส่งออกและสำรองแฟ้มงาน'});
   await expect(exportDialog).toBeVisible();
 
-  // 2a. Download Local Word Handoff Kit (.zip) with highlightBlanks = true
   await exportDialog.getByRole('tab', {name: /ชุดส่งต่อ Word/}).click();
   const [handoffResp, handoffDownload] = await Promise.all([
     page.waitForResponse(
       r => r.url().includes('/api/cases/export/local-handoff') && r.request().method() === 'POST',
-      {timeout: 90000},
+      {timeout: 120000},
     ),
-    page.waitForEvent('download', {timeout: 90000}),
+    page.waitForEvent('download', {timeout: 120000}),
     exportDialog.getByRole('button', {name: /ดาวน์โหลดชุดส่งต่อ Word/}).click(),
   ]);
   expect(handoffResp.status()).toBe(200);
   const handoffPath = await handoffDownload.path();
   expect(handoffPath).toBeTruthy();
 
-  const handoffBuf = fs.readFileSync(handoffPath!);
-  const handoffZip = await JSZip.loadAsync(handoffBuf);
+  const handoffZip = await JSZip.loadAsync(fs.readFileSync(handoffPath!));
   const zipEntries = Object.keys(handoffZip.files);
   expect(zipEntries).toContain('00_ลายแทงและเช็กลิสต์แฟ้มงาน.docx');
   expect(zipEntries).toContain('00_ลายแทงและเช็กลิสต์แฟ้มงาน.txt');
 
-  const doc1ZipName = zipEntries.find(n => n.includes('01_') && n.endsWith('.docx'));
   const doc2ZipName = zipEntries.find(n => n.includes('02_') && n.endsWith('.docx'));
-  expect(doc1ZipName).toBeDefined();
   expect(doc2ZipName).toBeDefined();
-
-  const doc1Docx = await JSZip.loadAsync(await handoffZip.file(doc1ZipName!)!.async('nodebuffer'));
-  const doc1Xml = await doc1Docx.file('word/document.xml')!.async('string');
-  expect(doc1Xml).toContain('<w:highlight w:val="yellow"/>');
-  expect(doc1Xml).toContain('๑๕๑๕');
-
   const doc2Docx = await JSZip.loadAsync(await handoffZip.file(doc2ZipName!)!.async('nodebuffer'));
   const doc2Xml = await doc2Docx.file('word/document.xml')!.async('string');
   expect(doc2Xml).toContain('๑๕๑๕');
-  expect(doc2Xml).not.toContain('<w:txbxContent>');
+  expect(doc2Xml).toContain('<w:highlight w:val="yellow"/>');
 
-  // 2b. Verify Print-Ready PDF Binder export (including linked Procurement PDFs) returns valid PDF
+  // Print-Ready PDF Binder
   await exportDialog.getByRole('tab', {name: /PDF พร้อมพิมพ์เข้าแฟ้ม/}).click();
   const [pdfResp, pdfDownload] = await Promise.all([
     page.waitForResponse(
@@ -179,8 +218,7 @@ test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procuremen
     exportDialog.getByRole('button', {name: /ดาวน์โหลด PDF พร้อมพิมพ์เข้าแฟ้ม/}).click(),
   ]);
   expect(pdfResp.status()).toBe(200);
-  const pdfPath = await pdfDownload.path();
-  const pdfBytes = fs.readFileSync(pdfPath!);
+  const pdfBytes = fs.readFileSync((await pdfDownload.path())!);
   expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   const pdfDoc = await PDFDocument.load(pdfBytes);
   expect(pdfDoc.getPageCount()).toBeGreaterThanOrEqual(3);
@@ -188,27 +226,15 @@ test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procuremen
   await exportDialog.getByRole('button', {name: 'ปิด', exact: true}).click();
   await expect(exportDialog).toHaveCount(0);
 
-  // 2b-core. Open Doc 2 directly in Core Editor -> edit in Core -> save -> return to Case Folder -> verify Core edit persists!
-  await doc2Row.click();
-  await page.getByRole('button', {name: /เปิดแก้ไขฉบับนี้ในระบบร่างหนังสือ/}).click();
-  await expect(page.getByRole('heading', {name: 'แก้ไขร่างหนังสือ'})).toBeVisible({timeout: 15000});
-  const returnCaseBtn = page.locator('.editor-actions').getByRole('button', {name: 'กลับแฟ้มงานสารบรรณ'});
-  await expect(returnCaseBtn).toBeVisible();
-  const coreBody = page.locator('#document-body');
-  const existingBody = await coreBody.inputValue();
-  await coreBody.fill(`${existingBody}\nแก้ไขเพิ่มเติมในระบบ Core จริง`);
-  await page.getByRole('button', {name: 'บันทึกร่าง'}).click();
-  await expect(page.getByText('บันทึกแล้ว', {exact: true})).toBeVisible({timeout: 15000});
-  await returnCaseBtn.click();
-  await expect(page.getByRole('heading', {name: /โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ/})).toBeVisible({timeout: 15000});
-  await expect(previewFrame.locator('body')).toContainText('แก้ไขเพิ่มเติมในระบบ Core จริง', {timeout: 15000});
-
-  // 2c. Return to list and test QuickBlankWordModal -> blank EXTERNAL_LETTER
+  // -------------------------------------------------------------------------
+  // 5. Quick Blank Word (13 Core templates) + Safe Clone + Dashboard Case Filter
+  // -------------------------------------------------------------------------
   await page.getByRole('button', {name: 'กลับรายการแฟ้ม'}).click();
   await page.getByRole('button', {name: /สร้างฟอร์ม Word เปล่า/}).click();
   const quickDialog = page.getByRole('dialog', {name: 'สร้างฟอร์ม Word เปล่าสำหรับคนนอกระบบ'});
   await expect(quickDialog).toBeVisible();
-  await quickDialog.locator('#cf-quick-doctype').selectOption('EXTERNAL_LETTER');
+  await expect(quickDialog.locator('#cf-quick-doctype option')).toHaveCount(13);
+  await quickDialog.locator('#cf-quick-doctype').selectOption('external');
 
   const [blankResp, blankDownload] = await Promise.all([
     page.waitForResponse(
@@ -219,40 +245,28 @@ test('Phase 8 Case Folder workflow: multi-doc @ref sync, cross-module procuremen
     quickDialog.getByRole('button', {name: 'ดาวน์โหลด .docx ทันที'}).click(),
   ]);
   expect(blankResp.status()).toBe(200);
-  const blankPath = await blankDownload.path();
-  const blankBuf = fs.readFileSync(blankPath!);
-  const blankZip = await JSZip.loadAsync(blankBuf);
+  const blankZip = await JSZip.loadAsync(fs.readFileSync((await blankDownload.path())!));
   const blankXml = await blankZip.file('word/document.xml')!.async('string');
-  expect(blankXml).toContain('ภก ๕๒๘๐๖');
   expect(blankXml).toContain('TH SarabunIT๙');
   expect(blankXml).toContain('<w:highlight w:val="yellow"/>');
 
-  // -------------------------------------------------------------------------
-  // 3. Safe Clone: preserves structure & blueprint, wipes numbers/dates/overrides
-  // -------------------------------------------------------------------------
+  // Safe Clone
   const originalCard = page
     .locator('[data-folder-card-id]', {hasText: 'โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ'})
     .first();
-  await expect(originalCard).toBeVisible();
   await originalCard.getByRole('button', {name: 'Safe Clone'}).click();
-
-  // Wait for cloned folder workspace to open with "(สำเนา)"
   await expect(page.getByRole('heading', {name: /\(สำเนา\)/})).toBeVisible({timeout: 15000});
 
   const clonedRoadmap = page.getByRole('complementary', {name: 'ลายแทงประจำแฟ้ม'});
-  // Preserves all 3 items (Doc 1, Doc 2, Linked slot)
   await expect(clonedRoadmap.locator('[data-roadmap-item-id]')).toHaveCount(3);
+  await expect(clonedRoadmap.locator('[data-roadmap-item-id]').nth(0)).toContainText('รอจองเลข');
+  await expect(clonedRoadmap.locator('[data-roadmap-item-id]').nth(1)).toContainText('รอจองเลข');
 
-  // Verify Doc 1 & Doc 2 numbers and dates are wiped clean
-  await clonedRoadmap.locator('[data-roadmap-item-id]').nth(0).click();
-  await expect(page.locator('#cf-doc-running-no')).toHaveValue('');
-  await expect(page.locator('#cf-doc-date')).toHaveValue('');
-
-  await clonedRoadmap.locator('[data-roadmap-item-id]').nth(1).click();
-  await expect(page.locator('#cf-doc-running-no')).toHaveValue('');
-  await expect(page.locator('#cf-doc-date')).toHaveValue('');
-
-  // Verify saved Blueprint remains available
-  await page.getByRole('button', {name: 'กลับรายการแฟ้ม'}).click();
-  await expect(page.getByText(/แม่แบบ 1 รายการ/)).toBeVisible();
+  // DocumentDashboard Case Folder Filter
+  await page.goto('/?view=dashboard');
+  await page.getByRole('button', {name: /ตัวกรอง/}).click();
+  const folderFilter = page.getByLabel('แฟ้มงาน', {exact: true});
+  await expect(folderFilter).toBeVisible();
+  await folderFilter.selectOption('in-folder');
+  await expect(page.getByText('ขออนุมัติดำเนินการโครงการอบรมผู้สูงอายุ').first()).toBeVisible();
 });

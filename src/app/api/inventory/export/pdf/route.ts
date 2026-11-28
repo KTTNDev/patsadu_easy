@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {archiveInventoryFile} from '@/lib/handover-archive/archive-service';
 import {safeArchivePart} from '@/lib/handover-archive/fs-utils';
 import {effectiveReceiverName} from '@/lib/inventory/fifo-engine';
+import {ReportPeriodModeSchema} from '@/lib/inventory/fiscal-period';
 import {contentDisposition, exportFailure, guardExportRequest, PRIVATE_HEADERS, readExportJson} from '@/lib/procurement/exporters/api';
 import {ISODateSchema} from '@/lib/inventory/schema';
 import {resolveInventoryContext, sqliteInventoryRepository} from '@/lib/inventory/server-context';
@@ -12,7 +13,6 @@ import {
   buildInv04CutOffSummaryForm,
   buildInv05AnnualAudit213Form,
 } from '@/lib/inventory/templates/build-forms';
-import {mergeInventoryPdfs, renderInventoryPdf} from '@/lib/inventory/templates/html/render-inv-pdf';
 
 export const runtime = 'nodejs';
 
@@ -23,6 +23,10 @@ const PdfExportSchema = z.discriminatedUnion('kind', [
     fiscalYearBE: z.number().int().min(2400).max(2742),
     materialId: z.string().optional(),
     landscape: z.boolean().optional(),
+    periodMode: ReportPeriodModeSchema.optional(),
+    periodStart: ISODateSchema.optional(),
+    periodEnd: ISODateSchema.optional(),
+    includeCoverPage: z.boolean().optional(),
   }),
   z.object({kind: z.literal('INV-03'), loanId: z.string().min(1)}),
   z.object({
@@ -32,6 +36,8 @@ const PdfExportSchema = z.discriminatedUnion('kind', [
     periodLabel: z.string().optional(),
     periodStart: ISODateSchema.optional(),
     periodEnd: ISODateSchema.optional(),
+    periodMode: ReportPeriodModeSchema.optional(),
+    includeCoverPage: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal('INV-05'),
@@ -52,7 +58,16 @@ const PdfExportSchema = z.discriminatedUnion('kind', [
 
 export async function POST(request: Request) {
   try {
+    if (process.env.NEXT_PUBLIC_APP_MODE === 'INVENTORY_ONLY') {
+      return Response.json(
+        {error: 'การพิมพ์ PDF รองรับเฉพาะโหมด PC Local กรุณาสั่งพิมพ์จากเครื่องคอมพิวเตอร์สำนักงาน'},
+        {status: 501, headers: PRIVATE_HEADERS},
+      );
+    }
     await guardExportRequest(request);
+    const {mergeInventoryPdfs, renderInventoryPdf} = await import(
+      '@/lib/inventory/templates/html/render-inv-pdf'
+    );
     const req = PdfExportSchema.parse(await readExportJson(request));
     const state = sqliteInventoryRepository.load().data;
     const ctx = resolveInventoryContext();
@@ -72,6 +87,10 @@ export async function POST(request: Request) {
         const form = buildInv02StockCardForm(state, req.fiscalYearBE, {
           materialId: req.materialId,
           landscape: req.landscape,
+          periodMode: req.periodMode,
+          periodStart: req.periodStart,
+          periodEnd: req.periodEnd,
+          includeCoverPage: req.includeCoverPage,
         }, ctx);
         result = await renderInventoryPdf(form);
         filename = req.materialId
@@ -96,6 +115,8 @@ export async function POST(request: Request) {
               periodLabel: req.periodLabel,
               periodStart: req.periodStart,
               periodEnd: req.periodEnd,
+              periodMode: req.periodMode,
+              includeCoverPage: req.includeCoverPage,
             },
             ctx,
           ),

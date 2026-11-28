@@ -4,11 +4,13 @@ import "./document-form.css";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Building2, ChevronDown, ChevronLeft, ChevronRight, FileText, ListChecks, Paperclip, PenLine, Settings2, Users } from "lucide-react";
-import {documentChecks, type Draft } from "@/lib/document";
+import {documentChecks, type Draft, type SavedDraft } from "@/lib/document";
 import {isSignature} from "@/lib/floating-item";
 import type {DirectoryOrganization,OrganizationInput} from "@/lib/organization-directory";
+import type {CaseFolder} from "@/lib/cases/types";
 import { BodyEditor } from "./body-editor";
 import { ConclusionPicker } from "./writing-assistants";
+import { CoreDocumentCasePanel } from "./cases/CoreDocumentCasePanel";
 
 const MinutesEditor=dynamic(()=>import("./minutes-editor").then(m=>m.MinutesEditor));
 const MinutesPresetPicker=dynamic(()=>import("./minutes-details").then(m=>m.MinutesPresetPicker));
@@ -132,6 +134,8 @@ export function DocumentFormNav({external,progressKey,issueCount}:{external:bool
 
 type Props={
   draft:Draft;
+  savedId?:string;
+  allDocuments?:SavedDraft[];
   organization:OrganizationInput;
   directory:DirectoryOrganization[];
   onManageOrganizations:()=>void;
@@ -142,9 +146,12 @@ type Props={
   pages:number;
   memoAnchorMm?:number;
   onPlaceSignature:(id:string)=>void;
+  onOpenCaseFolder?:(source:{caseId:string;itemId?:string})=>void;
+  onOpenSiblingDraft?:(draft:SavedDraft)=>void;
+  onCaseFolderLoaded?:(folder:CaseFolder|null)=>void;
 };
 
-export function DocumentForm({draft:d,organization,directory,onManageOrganizations,onChange:change,onBusy,sources,onSources,pages,onPlaceSignature,memoAnchorMm}:Props){
+export function DocumentForm({draft:d,savedId,allDocuments,organization,directory,onManageOrganizations,onChange:change,onBusy,sources,onSources,pages,onPlaceSignature,memoAnchorMm,onOpenCaseFolder,onOpenSiblingDraft,onCaseFolderLoaded}:Props){
   const external=d.type==="external",memo=["internal","memorandum"].includes(d.type),minutes=d.type==="minutes";
   const correspondence=external||memo,directed=correspondence||d.type==="stamped";
   const issued=["order","regulation","rule","announcement","statement","news","certificate","stamped"].includes(d.type);
@@ -171,6 +178,7 @@ export function DocumentForm({draft:d,organization,directory,onManageOrganizatio
   </section>;
 
   return <>
+    <CoreDocumentCasePanel draft={d} savedId={savedId} allDocuments={allDocuments} onChange={change} onOpenCaseFolder={onOpenCaseFolder} onOpenSiblingDraft={onOpenSiblingDraft} onCaseFolderLoaded={onCaseFolderLoaded}/>
     <Section id="header" title={minutes?"ข้อมูลการประชุม":"ส่วนหัวหนังสือ"} icon={<Building2 size={19}/>}>
       {["stamped","certificate"].includes(d.type)&&field("subject","ชื่อร่างในรายการเอกสาร",{wide:true,required:true})}
       {!minutes&&<div className="agency-fill wide"><label>กรอกข้อมูลหน่วยงานอัตโนมัติ<select value="" onChange={e=>{const org=directory.find(o=>o.id===e.target.value);if(org)change({organization:org.name,department:org.department,address:org.address,phone:org.phone})}}><option value="">เลือกหน่วยงาน หรือพิมพ์เอง</option>{directory.map(org=><option key={org.id} value={org.id}>{org.name}{org.department?' · '+org.department:''}</option>)}</select></label><button type="button" className="agency-manage-button" onClick={onManageOrganizations}><Settings2 size={15}/>จัดการรายชื่อหน่วยงาน</button></div>}

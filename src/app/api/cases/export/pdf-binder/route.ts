@@ -10,8 +10,10 @@ import {CaseFolderSchema} from '@/lib/cases/schema';
 import {assembleCasePdfBinder} from '@/lib/cases/exporters/case-pdf-binder';
 import {sanitizeCaseFileName} from '@/lib/cases/exporters/portable-archive';
 import {
+  ensureCasesMigrated,
+  loadCoreDraftsForFolder,
   loadCrossModuleContext,
-  resolveCaseStoredFile,
+  readCoreAttachmentSafe,
   resolveLinkedSummariesForFolder,
 } from '@/lib/cases/server-context';
 
@@ -26,13 +28,14 @@ const BinderRequestSchema = z.object({
   includeDividers: z.boolean().default(true),
   includeCoverChecklist: z.boolean().default(true),
   highlightBlanks: z.boolean().default(false),
-  density: z.enum(['normal', 'compact', 'tight']).default('normal'),
 });
 
 export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
+    await ensureCasesMigrated();
     const input = BinderRequestSchema.parse(await readExportJson(request));
+    const draftsById = loadCoreDraftsForFolder(input.folder);
     const cross = loadCrossModuleContext();
     const linkedSummaries = resolveLinkedSummariesForFolder(input.folder, cross.sources);
 
@@ -44,22 +47,22 @@ export async function POST(request: Request) {
       includeDividers: input.includeDividers,
       includeCoverChecklist: input.includeCoverChecklist,
       highlightBlanks: input.highlightBlanks,
-      density: input.density,
+      draftsById,
       linkedSummaries,
       procurementCases: cross.procurementInputs,
       procurementAgencies: cross.procurementAgencies,
       inventoryState: cross.sources.inventoryState ?? undefined,
-      resolveStoredFile: resolveCaseStoredFile,
+      resolveAttachment: readCoreAttachmentSafe,
     });
 
     const stageSuffix =
       input.mode === 'BY_STAGE' && input.stageId
         ? `_${sanitizeCaseFileName(
-            input.folder.stages.find(s => s.id === input.stageId)?.name ?? 'stage',
+            input.folder.stages.find(s => s.id === input.stageId)?.title ?? 'stage',
             'stage',
           )}`
         : '';
-    const filename = `${sanitizeCaseFileName(input.folder.name, 'case-binder')}${stageSuffix}_แฟ้มพร้อมพิมพ์.pdf`;
+    const filename = `${sanitizeCaseFileName(input.folder.title, 'case-binder')}${stageSuffix}_แฟ้มพร้อมพิมพ์.pdf`;
 
     return new Response(new Uint8Array(result.pdfBytes), {
       status: 200,

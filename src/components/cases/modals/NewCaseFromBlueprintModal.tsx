@@ -9,19 +9,19 @@ interface Props {
   existingFolders: CaseFolder[];
   busy?: boolean;
   onCreateBlank: (input: {
-    name: string;
+    title: string;
     fiscalYearBE: number;
     category: string;
     description: string;
   }) => Promise<void>;
   onCreateFromBlueprint: (input: {
     blueprintId: string;
-    name: string;
+    title: string;
     fiscalYearBE: number;
   }) => Promise<void>;
   onSafeClone: (input: {
     folderId: string;
-    name: string;
+    title: string;
     fiscalYearBE: number;
   }) => Promise<void>;
   onClose: () => void;
@@ -37,7 +37,7 @@ export function NewCaseFromBlueprintModal({
   onClose,
 }: Props) {
   const [mode, setMode] = useState<'blank' | 'blueprint' | 'clone'>('blank');
-  const [name, setName] = useState('');
+  const [title, setTitle] = useState('');
   const [fiscalYearBE, setFiscalYearBE] = useState(currentFiscalYearBE());
   const [category, setCategory] = useState('โครงการฝึกอบรม');
   const [description, setDescription] = useState('');
@@ -48,25 +48,25 @@ export function NewCaseFromBlueprintModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLocalError('');
-    if (!name.trim()) {
+    if (!title.trim()) {
       setLocalError('กรุณาระบุชื่อแฟ้มงาน / โครงการ');
       return;
     }
     try {
       if (mode === 'blank') {
-        await onCreateBlank({name: name.trim(), fiscalYearBE, category, description});
+        await onCreateBlank({title: title.trim(), fiscalYearBE, category, description});
       } else if (mode === 'blueprint') {
         if (!blueprintId) {
           setLocalError('กรุณาเลือกแม่แบบแฟ้มงาน');
           return;
         }
-        await onCreateFromBlueprint({blueprintId, name: name.trim(), fiscalYearBE});
+        await onCreateFromBlueprint({blueprintId, title: title.trim(), fiscalYearBE});
       } else {
         if (!cloneFolderId) {
           setLocalError('กรุณาเลือกแฟ้มงานต้นฉบับ');
           return;
         }
-        await onSafeClone({folderId: cloneFolderId, name: name.trim(), fiscalYearBE});
+        await onSafeClone({folderId: cloneFolderId, title: title.trim(), fiscalYearBE});
       }
       onClose();
     } catch (err) {
@@ -129,8 +129,8 @@ export function NewCaseFromBlueprintModal({
               <input
                 id="cf-new-name"
                 required
-                value={name}
-                onChange={e => setName(e.target.value)}
+                value={title}
+                onChange={e => setTitle(e.target.value)}
                 placeholder="เช่น โครงการอบรมพัฒนาศักยภาพผู้สูงอายุ ประจำปี ๒๕๗๐"
               />
             </div>
@@ -174,7 +174,9 @@ export function NewCaseFromBlueprintModal({
               <div className="cf-field cf-wide">
                 <label htmlFor="cf-new-bp">เลือกแม่แบบที่บันทึกไว้</label>
                 {blueprints.length === 0 ? (
-                  <div className="cf-empty">ยังไม่มีแม่แบบแฟ้มงาน (สามารถกด &ldquo;บันทึกเป็นแม่แบบ&rdquo; จากแฟ้มงานที่มีอยู่ได้)</div>
+                  <div className="cf-empty">
+                    ยังไม่มีแม่แบบแฟ้มงาน (สามารถกด &ldquo;บันทึกเป็นแม่แบบ&rdquo; จากแฟ้มงานที่มีอยู่ได้)
+                  </div>
                 ) : (
                   <select
                     id="cf-new-bp"
@@ -183,7 +185,7 @@ export function NewCaseFromBlueprintModal({
                   >
                     {blueprints.map(bp => (
                       <option key={bp.id} value={bp.id}>
-                        {bp.name} ({bp.items.length} เอกสาร)
+                        {bp.title} ({bp.items.length} เอกสาร)
                       </option>
                     ))}
                   </select>
@@ -193,7 +195,9 @@ export function NewCaseFromBlueprintModal({
 
             {mode === 'clone' && (
               <div className="cf-field cf-wide">
-                <label htmlFor="cf-new-clone">เลือกแฟ้มงานต้นฉบับ (Safe Clone จะล้างเลขหนังสือ วันที่ และไฟล์ทับอัตโนมัติ)</label>
+                <label htmlFor="cf-new-clone">
+                  เลือกแฟ้มงานต้นฉบับ (Safe Clone จะสร้างร่าง Core ใหม่พร้อมล้างเลขหนังสือ วันที่ และไฟล์แนบอัตโนมัติ)
+                </label>
                 {existingFolders.length === 0 ? (
                   <div className="cf-empty">ยังไม่มีแฟ้มงานต้นฉบับ</div>
                 ) : (
@@ -204,7 +208,7 @@ export function NewCaseFromBlueprintModal({
                   >
                     {existingFolders.map(f => (
                       <option key={f.id} value={f.id}>
-                        {f.name} (พ.ศ. {f.fiscalYearBE} · {f.items.length} รายการ)
+                        {f.title} (พ.ศ. {f.fiscalYearBE} · {f.items.length} รายการ)
                       </option>
                     ))}
                   </select>

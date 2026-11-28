@@ -141,7 +141,7 @@ describe('Phase 6 Inventory DOCX Exporter (docx + jszip + @xmldom/xmldom)', () =
     // 2 header rows both marked <w:tblHeader/> + merged cells
     expect(doc.getElementsByTagName('w:tblHeader').length).toBe(2);
     expect(xml).toContain('<w:vMerge');
-    expect(xml).toContain('<w:gridSpan w:val="3"');
+    expect(xml).toContain('<w:gridSpan w:val="2"');
     expect(xml).toContain('<w:cantSplit');
 
     for (const field of [

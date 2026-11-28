@@ -1,6 +1,10 @@
+import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {requireUser} from '@/lib/auth';
+import {readDraft, writeDraft} from '@/lib/db';
+import {documentSchema, newDraft, type SavedDraft} from '@/lib/document';
 import {driveStatus} from '@/lib/drive';
+import {template, type DocumentType} from '@/lib/templates';
 import {
   exportFailure,
   guardExportRequest,
@@ -16,30 +20,68 @@ import {
 import {CaseConflictError} from '@/lib/cases/repository';
 import {CaseFolderSchema} from '@/lib/cases/schema';
 import {
+  ensureCasesMigrated,
+  loadAllCoreDraftsMap,
   loadCrossModuleContext,
-  resolveCaseDefaults,
+  readCoreOrganizationDefaults,
   resolveLinkedSummariesForFolder,
-  saveCaseExternalFile,
+  saveCaseAttachmentToCore,
   sqliteCaseRepository,
 } from '@/lib/cases/server-context';
-import type {LinkedModuleSummary} from '@/lib/cases/types';
+import type {CoreDocumentItem, LinkedModuleSummary} from '@/lib/cases/types';
 
 export const runtime = 'nodejs';
 
+const DocumentTypeSchema = z.enum([
+  'external',
+  'internal',
+  'memorandum',
+  'stamp',
+  'order',
+  'regulation',
+  'rule',
+  'announcement',
+  'statement',
+  'news',
+  'certificate',
+  'minutes',
+  'other',
+]);
+
 function buildDomainPayload() {
   const record = sqliteCaseRepository.load();
-  const defaults = resolveCaseDefaults();
+  const orgDefaults = readCoreOrganizationDefaults();
+  const allDraftsMap = loadAllCoreDraftsMap();
   const cross = loadCrossModuleContext();
   const linkedSummariesByFolder: Record<string, Record<string, LinkedModuleSummary>> = {};
+
+  const draftsById: Record<string, SavedDraft> = {};
+  for (const [id, draft] of allDraftsMap.entries()) {
+    draftsById[id] = draft;
+  }
 
   for (const folder of record.data.folders) {
     const map = resolveLinkedSummariesForFolder(folder, cross.sources);
     linkedSummariesByFolder[folder.id] = Object.fromEntries(map.entries());
   }
 
+  const availableCoreDrafts = [...allDraftsMap.values()].map(d => ({
+    id: d.id,
+    type: d.type,
+    typeName: template(d.type).name,
+    subject: d.subject || '(ไม่มีชื่อเรื่อง)',
+    number: d.number,
+    date: d.date,
+    status: d.status,
+    updatedAt: d.updatedAt,
+    caseId: d.caseFolderSource?.caseId,
+  }));
+
   return {
     record,
-    defaults,
+    orgDefaults,
+    draftsById,
+    availableCoreDrafts,
     linkedSummariesByFolder,
     availableProcurement: cross.availableProcurement,
     availableRequisitions: cross.availableRequisitions,
@@ -55,6 +97,7 @@ export async function GET() {
     return Response.json({error: 'กรุณาเข้าสู่ระบบใหม่'}, {status: 401, headers: PRIVATE_HEADERS});
   }
   try {
+    await ensureCasesMigrated();
     return Response.json(buildDomainPayload(), {headers: PRIVATE_HEADERS});
   } catch (e) {
     return Response.json(
@@ -76,6 +119,23 @@ const ActionSchema = z.discriminatedUnion('action', [
     folderId: z.string().min(1),
   }),
   z.object({
+    action: z.literal('createCoreDocInFolder'),
+    expectedVersion: z.number().int().nonnegative().optional(),
+    folderId: z.string().min(1),
+    stageId: z.string().min(1),
+    templateId: DocumentTypeSchema,
+    subject: z.string().optional(),
+    copies: z.number().int().min(1).max(10).default(1),
+  }),
+  z.object({
+    action: z.literal('attachCoreDoc'),
+    expectedVersion: z.number().int().nonnegative().optional(),
+    folderId: z.string().min(1),
+    stageId: z.string().min(1),
+    documentId: z.string().min(1),
+    copies: z.number().int().min(1).max(10).default(1),
+  }),
+  z.object({
     action: z.literal('saveBlueprint'),
     expectedVersion: z.number().int().nonnegative().optional(),
     folderId: z.string().min(1),
@@ -92,33 +152,22 @@ const ActionSchema = z.discriminatedUnion('action', [
     action: z.literal('instantiateBlueprint'),
     expectedVersion: z.number().int().nonnegative().optional(),
     blueprintId: z.string().min(1),
-    name: z.string().trim().min(1),
+    title: z.string().trim().min(1),
     fiscalYearBE: z.number().int().min(2400).max(2742),
   }),
   z.object({
     action: z.literal('safeClone'),
     expectedVersion: z.number().int().nonnegative().optional(),
     folderId: z.string().min(1),
-    name: z.string().optional(),
+    title: z.string().optional(),
     fiscalYearBE: z.number().int().min(2400).max(2742).optional(),
-  }),
-  z.object({
-    action: z.literal('reserveNumber'),
-    track: z.enum([
-      'INTERNAL_MEMO',
-      'EXTERNAL_LETTER',
-      'MUNICIPAL_ORDER',
-      'ANNOUNCEMENT',
-      'PURCHASE_ORDER',
-    ]),
-    yearBE: z.number().int().min(2400).max(2742),
-    sourceId: z.string().optional(),
   }),
 ]);
 
 export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
+    await ensureCasesMigrated();
 
     const contentType = request.headers.get('content-type') || '';
     if (contentType.includes('multipart/form-data')) {
@@ -135,7 +184,7 @@ export async function POST(request: Request) {
           {status: 400, headers: PRIVATE_HEADERS},
         );
       }
-      const saved = await saveCaseExternalFile(file);
+      const saved = await saveCaseAttachmentToCore(file);
       return Response.json(saved, {headers: PRIVATE_HEADERS});
     }
 
@@ -149,7 +198,7 @@ export async function POST(request: Request) {
     }
 
     let createdId: string | undefined;
-    let reservedRunningNo: string | undefined;
+    let createdDocument: SavedDraft | undefined;
 
     switch (cmd.action) {
       case 'upsertFolder': {
@@ -162,12 +211,87 @@ export async function POST(request: Request) {
         sqliteCaseRepository.deleteFolder(cmd.folderId);
         break;
       }
+      case 'createCoreDocInFolder': {
+        const current = sqliteCaseRepository.load();
+        const folder = current.data.folders.find(f => f.id === cmd.folderId);
+        if (!folder) throw new Error('ไม่พบแฟ้มงานที่ระบุ');
+        const org = readCoreOrganizationDefaults();
+        const tpl = template(cmd.templateId as DocumentType);
+        const itemId = `item-${randomUUID().slice(0, 8)}`;
+        const base = newDraft(cmd.templateId as DocumentType);
+        const subject = cmd.subject?.trim() || `${tpl.name} (${folder.title})`;
+        const draftPayload = documentSchema.parse({
+          ...base,
+          type: cmd.templateId,
+          subject,
+          organization: org.name,
+          department: org.department,
+          address: org.address,
+          phone: org.phone,
+          signer: org.signerName,
+          position: org.signerPosition,
+          caseFolderSource: {
+            caseId: folder.id,
+            itemId,
+            stageId: cmd.stageId,
+            folderName: folder.title,
+            docLabel: subject,
+          },
+        });
+        const saved = writeDraft(draftPayload);
+        const stageItems = folder.items.filter(i => i.stageId === cmd.stageId);
+        const newItem: CoreDocumentItem = {
+          id: itemId,
+          stageId: cmd.stageId,
+          order: stageItems.length,
+          kind: 'CORE_DOCUMENT',
+          documentId: saved.id,
+          copies: cmd.copies,
+        };
+        sqliteCaseRepository.upsertFolder({
+          ...folder,
+          items: [...folder.items, newItem],
+          updatedAt: new Date().toISOString(),
+        });
+        createdId = itemId;
+        createdDocument = saved;
+        break;
+      }
+      case 'attachCoreDoc': {
+        const current = sqliteCaseRepository.load();
+        const folder = current.data.folders.find(f => f.id === cmd.folderId);
+        if (!folder) throw new Error('ไม่พบแฟ้มงานที่ระบุ');
+        const existingDraft = readDraft(cmd.documentId);
+        const itemId = `item-${randomUUID().slice(0, 8)}`;
+        const updatedDraft = writeDraft(
+          {
+            ...existingDraft,
+            caseFolderSource: {
+              caseId: folder.id,
+              itemId,
+              stageId: cmd.stageId,
+              folderName: folder.title,
+              docLabel: existingDraft.subject || template(existingDraft.type).name,
+            },
+          },
+          existingDraft.id,
+          existingDraft.version,
+        );
+        sqliteCaseRepository.attachCoreDocument(folder.id, cmd.stageId, updatedDraft.id, {
+          itemId,
+          copies: cmd.copies,
+        });
+        createdId = itemId;
+        createdDocument = updatedDraft;
+        break;
+      }
       case 'saveBlueprint': {
         const current = sqliteCaseRepository.load();
         const folder = current.data.folders.find(f => f.id === cmd.folderId);
         if (!folder) throw new Error('ไม่พบแฟ้มงานต้นฉบับสำหรับบันทึกเป็นแม่แบบ');
-        const bp = saveAsBlueprint(folder, {
-          name: cmd.name,
+        const draftsMap = loadAllCoreDraftsMap();
+        const bp = saveAsBlueprint(folder, draftsMap, {
+          title: cmd.name,
           description: cmd.description,
           clearVariableValues: cmd.clearVariableValues,
         });
@@ -183,38 +307,37 @@ export async function POST(request: Request) {
         const current = sqliteCaseRepository.load();
         const bp = current.data.blueprints.find(b => b.id === cmd.blueprintId);
         if (!bp) throw new Error('ไม่พบแม่แบบแฟ้มงานที่เลือก');
-        const defaults = resolveCaseDefaults();
         const created = instantiateCaseFolderFromBlueprint(
           bp,
-          defaults.agency,
-          defaults.signatories,
-          {name: cmd.name, fiscalYearBE: cmd.fiscalYearBE},
+          draft => writeDraft(draft),
+          {title: cmd.title, fiscalYearBE: cmd.fiscalYearBE},
         );
-        sqliteCaseRepository.upsertFolder(created);
-        createdId = created.id;
+        sqliteCaseRepository.upsertFolder(created.folder);
+        createdId = created.folder.id;
         break;
       }
       case 'safeClone': {
         const current = sqliteCaseRepository.load();
         const source = current.data.folders.find(f => f.id === cmd.folderId);
         if (!source) throw new Error('ไม่พบแฟ้มงานต้นฉบับสำหรับคัดลอก');
-        const cloned = cloneCaseFolderSafely(source, {
-          name: cmd.name,
-          fiscalYearBE: cmd.fiscalYearBE,
-        });
-        sqliteCaseRepository.upsertFolder(cloned);
-        createdId = cloned.id;
-        break;
-      }
-      case 'reserveNumber': {
-        const res = sqliteCaseRepository.reserveNextNumber(cmd.track, cmd.yearBE, cmd.sourceId);
-        reservedRunningNo = res.runningNo;
+        const draftsMap = loadAllCoreDraftsMap();
+        const cloned = cloneCaseFolderSafely(
+          source,
+          draftsMap,
+          draft => writeDraft(draft),
+          {
+            title: cmd.title,
+            fiscalYearBE: cmd.fiscalYearBE,
+          },
+        );
+        sqliteCaseRepository.upsertFolder(cloned.folder);
+        createdId = cloned.folder.id;
         break;
       }
     }
 
     return Response.json(
-      {...buildDomainPayload(), createdId, reservedRunningNo},
+      {...buildDomainPayload(), createdId, createdDocument},
       {headers: PRIVATE_HEADERS},
     );
   } catch (e) {

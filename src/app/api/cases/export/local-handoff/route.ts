@@ -9,8 +9,10 @@ import {
 import {CaseFolderSchema} from '@/lib/cases/schema';
 import {buildLocalHandoffZip} from '@/lib/cases/exporters/local-handoff-zip';
 import {
+  ensureCasesMigrated,
+  loadCoreDraftsForFolder,
   loadCrossModuleContext,
-  resolveCaseStoredFile,
+  readCoreAttachmentSafe,
   resolveLinkedSummariesForFolder,
 } from '@/lib/cases/server-context';
 
@@ -27,7 +29,9 @@ const LocalHandoffRequestSchema = z.object({
 export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
+    await ensureCasesMigrated();
     const input = LocalHandoffRequestSchema.parse(await readExportJson(request));
+    const draftsById = loadCoreDraftsForFolder(input.folder);
     const cross = loadCrossModuleContext();
     const linkedSummaries = resolveLinkedSummariesForFolder(input.folder, cross.sources);
 
@@ -36,11 +40,12 @@ export async function POST(request: Request) {
       includeRoadmapFiles: input.includeRoadmapFiles,
       includeAttachmentsAndLinked: input.includeAttachmentsAndLinked,
       stageId: input.stageId,
+      draftsById,
       linkedSummaries,
       procurementCases: cross.procurementInputs,
       procurementAgencies: cross.procurementAgencies,
       inventoryState: cross.sources.inventoryState ?? undefined,
-      resolveStoredFile: resolveCaseStoredFile,
+      resolveAttachment: readCoreAttachmentSafe,
     });
 
     return new Response(new Uint8Array(result.zipBytes), {

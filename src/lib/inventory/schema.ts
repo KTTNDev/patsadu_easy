@@ -17,10 +17,16 @@ export const MaterialItemSchema = z.object({
   storageLocation: z.string().default('กองสวัสดิการสังคม'),
   maxStockQty: z.number().nonnegative().nullable().default(null),
   minStockQty: z.number().nonnegative().default(5),
+  photoDriveFileId: z.string().optional(),
+  photoUrl: z.string().optional(),
+  isArchived: z.boolean().default(false),
+  updatedAt: z.string().optional(),
 });
 
 export const StockLotSourceTypeSchema = z.enum([
+  'PURCHASE',
   'OPENING_BALANCE',
+  'DONATION_OR_OTHER',
   'PROCUREMENT_PO',
   'TRANSFER_IN',
   'DONATION',
@@ -32,14 +38,18 @@ export const StockLotSchema = z.object({
   fiscalYearBE: z.number().int().min(2400).max(2742),
   receivedDate: ISODateSchema,
   createdOrder: z.number().int().nonnegative(),
-  sourceType: StockLotSourceTypeSchema,
+  sourceType: StockLotSourceTypeSchema.default('PURCHASE'),
   sourceLabel: z.string().trim().min(1),
+  vendorName: z.string().optional(),
   referenceDocNo: z.string().default(''),
   sourceProcurementCaseId: z.string().optional(),
   unitPrice: z.number().finite().nonnegative(),
   initialQty: z.number().finite().positive(),
   remainingQty: z.number().finite().nonnegative(),
   reservedQty: z.number().finite().nonnegative().default(0),
+  rowVersion: z.number().int().nonnegative().default(0),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
 }).refine(lot => lot.remainingQty <= lot.initialQty + 1e-9, {
   message: 'จำนวนคงเหลือต้องไม่เกินจำนวนรับเข้าตั้งต้น',
   path: ['remainingQty'],
@@ -80,12 +90,17 @@ export const RequisitionSchema = z.object({
   requestDate: ISODateSchema,
   requesterName: z.string().trim().min(1),
   requesterPosition: z.string().trim().min(1),
+  requesterId: z.string().optional(),
   receiverName: z.string().optional(),
+  receiverId: z.string().optional(),
   purpose: z.string().default('เพื่อใช้ในการปฏิบัติราชการ งานกองสวัสดิการสังคม เทศบาลตำบลฉลอง'),
   status: RequisitionStatusSchema,
   lines: z.array(RequisitionLineSchema).min(1),
   committedDate: ISODateSchema.optional(),
   signedScanAttachmentPath: z.string().optional(),
+  signedPhotoUrl: z.string().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
 });
 
 export const StockLedgerEntrySchema = z.object({
@@ -104,6 +119,9 @@ export const StockLedgerEntrySchema = z.object({
   balanceQty: z.number().finite().nonnegative(),
   balanceAmount: z.number().finite().nonnegative(),
   accountingNote: z.string().trim().min(1),
+  sourceType: StockLotSourceTypeSchema.optional(),
+  vendorName: z.string().optional(),
+  createdAt: z.string().optional(),
 });
 
 export const AssetConditionSchema = z.enum([
@@ -124,6 +142,8 @@ export const AssetItemSchema = z.object({
   custodianName: z.string().trim().min(1),
   condition: AssetConditionSchema,
   note: z.string().default(''),
+  photoDriveFileId: z.string().optional(),
+  photoUrl: z.string().optional(),
 });
 
 export const AssetLoanStatusSchema = z.enum([
@@ -150,6 +170,18 @@ export const AssetLoanSchema = z.object({
   status: AssetLoanStatusSchema,
 });
 
+export const StaffMemberSchema = z.object({
+  id: z.string().min(1),
+  prefix: z.string().default(''),
+  fullName: z.string().trim().min(1),
+  nickname: z.string().default(''),
+  position: z.string().trim().min(1),
+  subUnit: z.string().default('กองสวัสดิการสังคม'),
+  usageCount: z.number().int().nonnegative().default(0),
+  isActive: z.boolean().default(true),
+  updatedAt: z.string().optional(),
+});
+
 export const InventoryDomainStateSchema = z.object({
   materials: z.array(MaterialItemSchema).default([]),
   lots: z.array(StockLotSchema).default([]),
@@ -157,4 +189,5 @@ export const InventoryDomainStateSchema = z.object({
   ledger: z.array(StockLedgerEntrySchema).default([]),
   assets: z.array(AssetItemSchema).default([]),
   assetLoans: z.array(AssetLoanSchema).default([]),
+  staffDirectory: z.array(StaffMemberSchema).default([]),
 });

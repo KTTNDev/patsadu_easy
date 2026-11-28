@@ -5,35 +5,30 @@ import {
   ArrowUp,
   FilePlus2,
   FileText,
+  FolderPlus,
   Link2,
   Paperclip,
   Plus,
   Printer,
   Trash2,
 } from 'lucide-react';
-import {DOC_TYPE_THAI_NAMES} from '@/lib/cases/resolver';
-import type {CaseDocType, CaseFolder, LinkedModuleSummary} from '@/lib/cases/types';
-import {buildClientRoadmap} from '../client-api';
-
-const ALL_DOC_TYPES: CaseDocType[] = [
-  'INTERNAL_MEMO',
-  'EXTERNAL_LETTER',
-  'MUNICIPAL_ORDER',
-  'ANNOUNCEMENT',
-  'CERTIFICATE_OR_INVITATION',
-  'PROJECT_PROPOSAL_OR_ATTACHMENT',
-  'PHOTO_SHEET',
-];
+import type {SavedDraft} from '@/lib/document';
+import {templates, type DocumentType} from '@/lib/templates';
+import type {CaseFolder, LinkedModuleSummary} from '@/lib/cases/types';
+import {buildClientRoadmap, type AvailableCoreDraftLink} from '../client-api';
 
 interface Props {
   folder: CaseFolder;
+  draftsById: ReadonlyMap<string, SavedDraft>;
+  availableCoreDrafts: AvailableCoreDraftLink[];
   selectedItemId: string | null;
   linkedSummaries: ReadonlyMap<string, LinkedModuleSummary>;
   onSelectItem: (itemId: string) => void;
-  onAddDoc: (docType: CaseDocType, stageId: string) => void;
+  onCreateCoreDoc: (templateId: DocumentType, stageId: string) => void;
+  onAttachCoreDoc: (documentId: string, stageId: string) => void;
   onAddExternalSlot: (stageId: string) => void;
   onOpenLinkModule: (stageId: string) => void;
-  onAddStage: (name: string) => void;
+  onAddStage: (title: string) => void;
   onMoveItem: (itemId: string, direction: 'up' | 'down') => void;
   onDeleteItem: (itemId: string) => void;
   onDownloadRoadmap: () => void;
@@ -42,10 +37,13 @@ interface Props {
 
 export function RoadmapSidebar({
   folder,
+  draftsById,
+  availableCoreDrafts,
   selectedItemId,
   linkedSummaries,
   onSelectItem,
-  onAddDoc,
+  onCreateCoreDoc,
+  onAttachCoreDoc,
   onAddExternalSlot,
   onOpenLinkModule,
   onAddStage,
@@ -56,20 +54,26 @@ export function RoadmapSidebar({
 }: Props) {
   const [targetStageId, setTargetStageId] = useState<string>(folder.stages[0]?.id ?? '');
   const [showDocPicker, setShowDocPicker] = useState(false);
+  const [showAttachPicker, setShowAttachPicker] = useState(false);
   const [addingStage, setAddingStage] = useState(false);
-  const [newStageName, setNewStageName] = useState('');
+  const [newStageTitle, setNewStageTitle] = useState('');
 
   const activeStageId = folder.stages.some(s => s.id === targetStageId)
     ? targetStageId
     : folder.stages[0]?.id ?? '';
 
-  const roadmapRows = buildClientRoadmap(folder, linkedSummaries);
+  const roadmapRows = buildClientRoadmap(folder, draftsById, linkedSummaries);
   const stages = [...folder.stages].sort((a, b) => a.order - b.order);
 
+  const attachedIds = new Set(
+    folder.items.filter(i => i.kind === 'CORE_DOCUMENT').map(i => i.documentId),
+  );
+  const attachableDrafts = availableCoreDrafts.filter(d => !attachedIds.has(d.id));
+
   function handleCreateStage() {
-    if (!newStageName.trim()) return;
-    onAddStage(newStageName.trim());
-    setNewStageName('');
+    if (!newStageTitle.trim()) return;
+    onAddStage(newStageTitle.trim());
+    setNewStageTitle('');
     setAddingStage(false);
   }
 
@@ -94,7 +98,7 @@ export function RoadmapSidebar({
         return (
           <div key={stage.id} className="cf-stage-block" data-stage-id={stage.id}>
             <div className="cf-stage-title">
-              <span>{stage.name}</span>
+              <span>{stage.title}</span>
               <span className="cf-pill cf-pill-slate">{rows.length} รายการ</span>
             </div>
 
@@ -105,8 +109,9 @@ export function RoadmapSidebar({
             ) : (
               rows.map((row, idx) => {
                 const isSelected = row.itemId === selectedItemId;
-                const badgeClass =
-                  row.kind === 'LINKED_MODULE_REF'
+                const badgeClass = row.isMissingCoreDraft
+                  ? 'cf-pill-red'
+                  : row.kind === 'LINKED_MODULE_REF'
                     ? 'cf-pill-purple'
                     : row.isExternalOverride
                       ? 'cf-pill-amber'
@@ -199,7 +204,7 @@ export function RoadmapSidebar({
           >
             {stages.map(s => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {s.title}
               </option>
             ))}
           </select>
@@ -208,29 +213,81 @@ export function RoadmapSidebar({
         <button
           type="button"
           className="cf-btn cf-btn-primary"
-          onClick={() => setShowDocPicker(v => !v)}
+          disabled={busy}
+          onClick={() => {
+            setShowDocPicker(v => !v);
+            setShowAttachPicker(false);
+          }}
         >
           <FilePlus2 size={15} />
-          + สร้างเอกสารในระบบ
+          + สร้างเอกสารในระบบ Core (13 แบบฟอร์ม)
         </button>
 
         {showDocPicker && (
-          <div className="cf-doc-type-picker" role="menu" aria-label="เลือกประเภทเอกสาร">
-            {ALL_DOC_TYPES.map(docType => (
+          <div className="cf-doc-type-picker" role="menu" aria-label="เลือกประเภทเอกสาร Core">
+            {templates.map(tpl => (
               <button
-                key={docType}
+                key={tpl.id}
                 type="button"
                 className="cf-btn cf-btn-sm"
                 style={{justifyContent: 'flex-start'}}
+                disabled={busy}
                 onClick={() => {
-                  onAddDoc(docType, activeStageId);
+                  onCreateCoreDoc(tpl.id, activeStageId);
                   setShowDocPicker(false);
                 }}
               >
                 <FileText size={13} />
-                {DOC_TYPE_THAI_NAMES[docType]}
+                {tpl.name}
               </button>
             ))}
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="cf-btn"
+          disabled={busy}
+          onClick={() => {
+            setShowAttachPicker(v => !v);
+            setShowDocPicker(false);
+          }}
+        >
+          <FolderPlus size={15} />
+          + ผูกเอกสารที่มีอยู่แล้วใน Core ({attachableDrafts.length})
+        </button>
+
+        {showAttachPicker && (
+          <div
+            className="cf-doc-type-picker"
+            role="menu"
+            aria-label="เลือกเอกสาร Core ที่ต้องการผูกเข้าแฟ้ม"
+            style={{maxHeight: 220, overflowY: 'auto'}}
+          >
+            {attachableDrafts.length === 0 ? (
+              <div style={{fontSize: '0.78rem', color: '#64748b', padding: 6}}>
+                ไม่มีเอกสาร Core อื่นที่ยังไม่ได้ผูก
+              </div>
+            ) : (
+              attachableDrafts.slice(0, 30).map(d => (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="cf-btn cf-btn-sm"
+                  style={{justifyContent: 'flex-start', textAlign: 'left'}}
+                  disabled={busy}
+                  onClick={() => {
+                    onAttachCoreDoc(d.id, activeStageId);
+                    setShowAttachPicker(false);
+                  }}
+                >
+                  <FileText size={13} />
+                  <span>
+                    [{d.typeName}] {d.subject}
+                  </span>
+                </button>
+              ))
+            )}
           </div>
         )}
 
@@ -256,11 +313,21 @@ export function RoadmapSidebar({
           <div style={{display: 'flex', gap: 6}}>
             <input
               placeholder="ชื่อรอบ เช่น รอบที่ 3 เบิกจ่าย"
-              value={newStageName}
-              onChange={e => setNewStageName(e.target.value)}
-              style={{flex: 1, border: '1px solid #cbd5e1', borderRadius: 7, padding: '5px 8px', fontSize: '0.82rem'}}
+              value={newStageTitle}
+              onChange={e => setNewStageTitle(e.target.value)}
+              style={{
+                flex: 1,
+                border: '1px solid #cbd5e1',
+                borderRadius: 7,
+                padding: '5px 8px',
+                fontSize: '0.82rem',
+              }}
             />
-            <button type="button" className="cf-btn cf-btn-primary cf-btn-sm" onClick={handleCreateStage}>
+            <button
+              type="button"
+              className="cf-btn cf-btn-primary cf-btn-sm"
+              onClick={handleCreateStage}
+            >
               เพิ่ม
             </button>
           </div>

@@ -10,6 +10,7 @@ import {
 } from '@/lib/procurement/exporters/api';
 import {CaseFolderSchema} from '@/lib/cases/schema';
 import {exportPortableCaseArchive} from '@/lib/cases/exporters/portable-archive';
+import {ensureCasesMigrated, loadCoreDraftsForFolder} from '@/lib/cases/server-context';
 
 export const runtime = 'nodejs';
 
@@ -42,6 +43,7 @@ async function ensureSubFolder(
 export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
+    await ensureCasesMigrated();
     const input = BackupDriveRequestSchema.parse(await readExportJson(request));
     const status = driveStatus();
     if (!status.configured || !status.connected) {
@@ -57,7 +59,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const exported = exportPortableCaseArchive(input.folder);
+    const draftsById = loadCoreDraftsForFolder(input.folder);
+    const exported = exportPortableCaseArchive(input.folder, {draftsById});
     const uploaded = await queueDriveJob(async () => {
       const drive = await driveClient();
       const root =

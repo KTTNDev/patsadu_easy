@@ -11,6 +11,7 @@ import type {
   RequisitionLineSchema,
   RequisitionSchema,
   RequisitionStatusSchema,
+  StaffMemberSchema,
   StockLedgerEntrySchema,
   StockLotSchema,
   StockLotSourceTypeSchema,
@@ -32,6 +33,8 @@ export type AssetItemInput = z.input<typeof AssetItemSchema>;
 export type AssetLoanStatus = z.infer<typeof AssetLoanStatusSchema>;
 export type AssetLoan = z.infer<typeof AssetLoanSchema>;
 export type AssetLoanInput = z.input<typeof AssetLoanSchema>;
+export type StaffMember = z.infer<typeof StaffMemberSchema>;
+export type StaffMemberInput = z.input<typeof StaffMemberSchema>;
 export type InventoryDomainState = z.infer<typeof InventoryDomainStateSchema>;
 
 export type RequisitionTransitionAction =
@@ -56,8 +59,9 @@ export interface StockIntakeInput {
   fiscalYearBE: number;
   receivedDate: string;
   createdOrder?: number;
-  sourceType: StockLotSourceType;
+  sourceType?: StockLotSourceType;
   sourceLabel?: string;
+  vendorName?: string;
   referenceDocNo: string;
   sourceProcurementCaseId?: string;
   unitPrice: number;

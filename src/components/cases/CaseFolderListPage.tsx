@@ -10,7 +10,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type {SavedDraft} from '@/lib/document';
-import type {CaseFolder, CaseFolderStatus, CaseNumberTrack} from '@/lib/cases/types';
+import type {DocumentType} from '@/lib/templates';
+import type {CaseFolderStatus} from '@/lib/cases/types';
 import {
   createBlankCaseFolder,
   fetchCaseDomain,
@@ -24,8 +25,7 @@ import {QuickBlankWordModal} from './modals/QuickBlankWordModal';
 import './cases-workspace.css';
 
 const STATUS_LABELS: Record<CaseFolderStatus, string> = {
-  DRAFT: 'ร่าง',
-  IN_PROGRESS: 'กำลังดำเนินการ',
+  ACTIVE: 'กำลังดำเนินการ',
   COMPLETED: 'เสร็จสิ้น',
   ARCHIVED: 'เก็บเข้าคลัง',
 };
@@ -60,6 +60,8 @@ export function CaseFolderListPage({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const versionRef = useRef<number | undefined>(undefined);
+  const onDraftsChangedRef = useRef(onDraftsChanged);
+  onDraftsChangedRef.current = onDraftsChanged;
 
   useEffect(() => {
     onBusy?.(busy);
@@ -72,6 +74,7 @@ export function CaseFolderListPage({
       const next = await fetchCaseDomain();
       versionRef.current = next.record.version;
       setPayload(next);
+      onDraftsChangedRef.current?.(Object.values(next.draftsById));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'โหลดข้อมูลแฟ้มงานสารบรรณไม่สำเร็จ');
     } finally {
@@ -101,6 +104,7 @@ export function CaseFolderListPage({
         });
         versionRef.current = next.record.version;
         setPayload(next);
+        onDraftsChangedRef.current?.(Object.values(next.draftsById));
         if (successMsg) setNotice(successMsg);
         return next;
       } catch (e) {
@@ -133,7 +137,7 @@ export function CaseFolderListPage({
       .filter(f =>
         !q
           ? true
-          : [f.name, f.category, f.description, String(f.fiscalYearBE)]
+          : [f.title, f.category, f.description, String(f.fiscalYearBE)]
               .join(' ')
               .toLowerCase()
               .includes(q),
@@ -147,37 +151,35 @@ export function CaseFolderListPage({
   );
 
   async function handleCreateBlank(input: {
-    name: string;
+    title: string;
     fiscalYearBE: number;
     category: string;
     description: string;
   }) {
-    if (!payload) return;
-    const created = createBlankCaseFolder({
-      ...input,
-      agency: payload.defaults.agency,
-      signatories: payload.defaults.signatories,
-    });
-    const next = await runAction({action: 'upsertFolder', folder: created}, `สร้างแฟ้ม "${created.name}" แล้ว`);
+    const created = createBlankCaseFolder(input);
+    const next = await runAction(
+      {action: 'upsertFolder', folder: created},
+      `สร้างแฟ้ม "${created.title}" แล้ว`,
+    );
     setActiveFolderId(next.createdId ?? created.id);
   }
 
   async function handleCreateFromBlueprint(input: {
     blueprintId: string;
-    name: string;
+    title: string;
     fiscalYearBE: number;
   }) {
     const next = await runAction(
       {action: 'instantiateBlueprint', ...input},
-      `สร้างแฟ้ม "${input.name}" จากแม่แบบแล้ว`,
+      `สร้างแฟ้ม "${input.title}" จากแม่แบบแล้ว`,
     );
     if (next.createdId) setActiveFolderId(next.createdId);
   }
 
-  async function handleSafeClone(input: {folderId: string; name?: string; fiscalYearBE?: number}) {
+  async function handleSafeClone(input: {folderId: string; title?: string; fiscalYearBE?: number}) {
     const next = await runAction(
       {action: 'safeClone', ...input},
-      'ทำ Safe Clone สำเร็จ (ล้างเลขที่หนังสือ วันที่ และไฟล์แก้ไขภายนอกเรียบร้อย)',
+      'ทำ Safe Clone สำเร็จ (สร้างร่าง Core ใหม่และล้างเลขที่หนังสือ วันที่ และไฟล์แนบเดิมเรียบร้อย)',
     );
     if (next.createdId) setActiveFolderId(next.createdId);
   }
@@ -204,6 +206,8 @@ export function CaseFolderListPage({
       <CaseFolderWorkspace
         initialFolder={activeFolder}
         initialItemId={activeItemId}
+        draftsById={payload.draftsById}
+        availableCoreDrafts={payload.availableCoreDrafts}
         initialLinkedSummaries={payload.linkedSummariesByFolder[activeFolder.id] ?? {}}
         availableProcurement={payload.availableProcurement}
         availableRequisitions={payload.availableRequisitions}
@@ -215,8 +219,27 @@ export function CaseFolderListPage({
           setActiveItemId(undefined);
           void reload();
         }}
+        onReloadDomain={reload}
         onSaveFolder={async updated => {
           await runAction({action: 'upsertFolder', folder: updated});
+        }}
+        onCreateCoreDoc={async (folderId, stageId, templateId: DocumentType) => {
+          const next = await runAction({
+            action: 'createCoreDocInFolder',
+            folderId,
+            stageId,
+            templateId,
+          });
+          return {itemId: next.createdId, document: next.createdDocument};
+        }}
+        onAttachCoreDoc={async (folderId, stageId, documentId) => {
+          const next = await runAction({
+            action: 'attachCoreDoc',
+            folderId,
+            stageId,
+            documentId,
+          });
+          return {itemId: next.createdId, document: next.createdDocument};
         }}
         onSaveBlueprint={async (folderId, name) => {
           await runAction({action: 'saveBlueprint', folderId, name, clearVariableValues: true});
@@ -224,16 +247,11 @@ export function CaseFolderListPage({
         onSafeClone={async folderId => {
           await handleSafeClone({folderId});
         }}
-        onReserveNumber={async (track: Exclude<CaseNumberTrack, 'NONE'>, yearBE: number, sourceId?: string) => {
-          const res = await runAction({action: 'reserveNumber', track, yearBE, sourceId});
-          return res.reservedRunningNo;
-        }}
         onImportedFolder={async newId => {
           await reload();
           setActiveFolderId(newId);
         }}
         onOpenDocument={onOpenDocument}
-        onDraftsChanged={onDraftsChanged}
         onDirtyChange={onDirty}
       />
     );
@@ -245,7 +263,7 @@ export function CaseFolderListPage({
         <div>
           <h1>แฟ้มงานสารบรรณ (Case Folders)</h1>
           <p>
-            บริหารแฟ้มงานหลายเอกสารพร้อมลายแทง ตัวแปรกลาง อ้างอิงข้ามฉบับอัตโนมัติ ผูกงานจัดซื้อจัดจ้าง/พัสดุ และสร้างไฟล์ Word แจกคนนอกระบบ
+            จัดกลุ่มเอกสารจากระบบ Core (ครบทั้ง 13 แบบฟอร์ม) เป็นลายแทงประจำแฟ้ม พร้อมตัวแปรกลาง อ้างอิงข้ามฉบับอัตโนมัติ และผูกงานจัดซื้อจัดจ้าง/พัสดุ
           </p>
         </div>
 
@@ -256,7 +274,7 @@ export function CaseFolderListPage({
             onClick={() => setShowQuickWord(true)}
           >
             <FileText size={15} />
-            สร้างฟอร์ม Word เปล่า (สำหรับคนนอกระบบ)
+            สร้างฟอร์ม Word เปล่า (13 แบบฟอร์ม Core)
           </button>
 
           <label className="cf-btn" style={{cursor: 'pointer'}}>
@@ -356,23 +374,25 @@ export function CaseFolderListPage({
         <div className="cf-empty">
           <FolderOpen size={36} style={{marginBottom: 8, color: '#64748b'}} />
           <h3>ยังไม่มีแฟ้มงานสารบรรณ</h3>
-          <p>กดปุ่ม &ldquo;+ สร้างแฟ้มงานใหม่&rdquo; เพื่อเริ่มจัดทำโครงการ หรือกด &ldquo;สร้างฟอร์ม Word เปล่า&rdquo; เพื่อโหลดเอกสารให้เพื่อนร่วมงาน</p>
+          <p>
+            กดปุ่ม &ldquo;+ สร้างแฟ้มงานใหม่&rdquo; เพื่อเริ่มจัดทำโครงการ หรือกด &ldquo;สร้างฟอร์ม Word เปล่า&rdquo; เพื่อโหลดเอกสารให้เพื่อนร่วมงาน
+          </p>
         </div>
       ) : (
         <div className="cf-folder-grid">
           {filteredFolders.map(folder => {
             const linkedCount = folder.items.filter(i => i.kind === 'LINKED_MODULE_REF').length;
-            const docCount = folder.items.filter(i => i.kind === 'GENERATED_DOC').length;
+            const docCount = folder.items.filter(i => i.kind === 'CORE_DOCUMENT').length;
             return (
               <article key={folder.id} className="cf-folder-card" data-folder-card-id={folder.id}>
                 <div className="cf-folder-card-top">
-                  <h3>{folder.name}</h3>
+                  <h3>{folder.title}</h3>
                   <span className="cf-pill cf-pill-blue">{STATUS_LABELS[folder.status]}</span>
                 </div>
                 <div className="cf-folder-meta">
                   <span>ปีงบประมาณ {folder.fiscalYearBE}</span>
                   <span>· {folder.category}</span>
-                  <span>· เอกสารในระบบ {docCount} ฉบับ</span>
+                  <span>· เอกสาร Core {docCount} ฉบับ</span>
                   {linkedCount > 0 && <span>· ผูกงานระบบอื่น {linkedCount} รายการ</span>}
                 </div>
                 {folder.description && (
@@ -403,7 +423,7 @@ export function CaseFolderListPage({
                     className="cf-btn cf-btn-sm cf-btn-danger"
                     disabled={busy}
                     onClick={() => {
-                      if (confirm(`ลบแฟ้มงาน "${folder.name}" หรือไม่?`)) {
+                      if (confirm(`ลบแฟ้มงาน "${folder.title}" หรือไม่?`)) {
                         void runAction({action: 'deleteFolder', folderId: folder.id}, 'ลบแฟ้มงานแล้ว');
                       }
                     }}

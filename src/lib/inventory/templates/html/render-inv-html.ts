@@ -8,6 +8,7 @@ import type {
   Inv04CutOffSummaryForm,
   Inv05AnnualAudit213Form,
   InventoryFormIR,
+  InvReportCoverPage,
   InvSignaturePerson,
   InvTableModel,
 } from '../ir';
@@ -133,8 +134,55 @@ function renderInv01(form: Inv01RequisitionForm): string {
   </section>`;
 }
 
+function renderCoverPage(cover: InvReportCoverPage): string {
+  const summaryRowsHtml = cover.summaryRows
+    .map(
+      row => `<tr class="${row.isTotal ? 'inv-grand-total' : ''}">
+        <td style="text-align:left;${row.isTotal ? 'font-weight:700;' : ''}">${esc(row.label)}</td>
+        <td style="text-align:center;${row.isTotal ? 'font-weight:700;' : ''}">${esc(row.detail || '-')}</td>
+        <td style="text-align:right;${row.isTotal ? 'font-weight:700;' : ''}">${esc(row.amountDisplay)}</td>
+      </tr>`,
+    )
+    .join('');
+
+  return `<section class="inv-cover-page">
+    <div class="inv-cover-frame">
+      <div class="inv-cover-header">
+        <div class="inv-cover-title">${esc(cover.reportTitle)}</div>
+        <div class="inv-cover-fy">${esc(cover.fiscalYearHeadline)}</div>
+        <div class="inv-cover-period">${esc(cover.periodHeadline)}</div>
+        <div class="inv-cover-range">${esc(cover.exactDateRangeLine)}</div>
+        <div class="inv-cover-agency">${esc(cover.agencyLine)}</div>
+      </div>
+
+      <div class="inv-cover-summary">
+        <table class="inv-table inv-cover-table">
+          <colgroup>
+            <col style="width:44%">
+            <col style="width:26%">
+            <col style="width:30%">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>รายการสรุปยอดประจำงวด</th>
+              <th>ปริมาณ / จำนวน</th>
+              <th>จำนวนเงิน</th>
+            </tr>
+          </thead>
+          <tbody>${summaryRowsHtml}</tbody>
+        </table>
+      </div>
+
+      <div class="inv-sig-grid-2 inv-cover-sigs inv-keep-together">
+        ${cover.signatures.map(sig => renderSigCell(sig, '..................................')).join('')}
+      </div>
+    </div>
+  </section>`;
+}
+
 function renderInv02(form: Inv02StockCardForm): string {
-  return form.cards
+  const coverHtml = form.coverPage ? renderCoverPage(form.coverPage) : '';
+  const cardsHtml = form.cards
     .map((card, idx) => {
       const f = card.headerFields;
       return `<section class="inv-doc inv-02${idx > 0 ? ' inv-page-break' : ''}">
@@ -170,6 +218,7 @@ function renderInv02(form: Inv02StockCardForm): string {
       </section>`;
     })
     .join('');
+  return coverHtml + cardsHtml;
 }
 
 function renderInv03(form: Inv03AssetLoanForm): string {
@@ -207,12 +256,14 @@ function renderInv03(form: Inv03AssetLoanForm): string {
 }
 
 function renderInv04(form: Inv04CutOffSummaryForm): string {
-  return `<section class="inv-doc inv-04">
+  const coverHtml = form.coverPage ? renderCoverPage(form.coverPage) : '';
+  return `${coverHtml}<section class="inv-doc inv-04">
     <div class="inv-04-head">
       <h1>${esc(form.headingLine1)}</h1>
       <div class="inv-04-sub">${esc(form.headingLine2)}</div>
     </div>
     ${renderTable(form.table, 'inv-04-table')}
+    ${form.closingGrandTotalText ? `<div style="margin-top:6px;text-align:right;font-weight:700;font-size:14pt;">รวมเป็นเงินทั้งสิ้น ${esc(form.closingGrandTotalText)}</div>` : ''}
     <div class="inv-sig-grid-2 inv-keep-together">
       ${form.signatures.map(sig => renderSigCell(sig, '..................................')).join('')}
     </div>
@@ -307,6 +358,27 @@ export function renderInventoryHtml(
   .inv-indent { text-indent: 25mm; }
   .inv-page-break { break-before: page; page-break-before: always; }
   .inv-keep-together { break-inside: avoid; page-break-inside: avoid; }
+
+  /* Phase 14 Formal Report Cover Page */
+  .inv-cover-page { page-break-after: always; break-after: page; }
+  .inv-cover-frame {
+    border: 3px double #000;
+    padding: 18mm 14mm 14mm;
+    min-height: 235mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .inv-cover-header { text-align: center; line-height: 1.35; }
+  .inv-cover-title { font-size: 22pt; font-weight: 700; margin-bottom: 10pt; }
+  .inv-cover-fy { font-size: 18pt; font-weight: 700; margin-bottom: 4pt; }
+  .inv-cover-period { font-size: 18pt; font-weight: 700; margin-bottom: 4pt; }
+  .inv-cover-range { font-size: 16pt; margin-bottom: 10pt; }
+  .inv-cover-agency { font-size: 16pt; font-weight: 700; }
+  .inv-cover-summary { margin: 14mm 0; }
+  .inv-cover-table { font-size: 16pt; }
+  .inv-cover-table th, .inv-cover-table td { padding: 5pt 8pt; }
+  .inv-cover-sigs { margin-top: 10mm; }
 
   /* INV-01 ใบเบิกวัสดุ */
   .inv-01-no { text-align: right; font-size: 15pt; margin-bottom: 2pt; }

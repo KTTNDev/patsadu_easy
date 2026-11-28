@@ -8,46 +8,50 @@ import {
   Download,
   ExternalLink,
   FileEdit,
+  FileText,
   Layers,
+  Link2,
+  Paperclip,
   RefreshCw,
   Save,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
-import type {SavedDraft} from '@/lib/document';
+import {statusLabels, type SavedDraft} from '@/lib/document';
+import {template, type DocumentType} from '@/lib/templates';
 import {validateCaseFolder} from '@/lib/cases/validator';
 import type {
-  CaseDocType,
   CaseFolder,
   CaseFolderStatus,
   CaseItem,
-  CaseNumberTrack,
   CaseValidationIssue,
+  CoreDocumentItem,
+  ExternalFileSlotItem,
   LinkedModuleSummary,
   LinkedModuleTarget,
 } from '@/lib/cases/types';
 import {
-  bindCaseCoreDraftsApi,
-  createDefaultGeneratedDocItem,
   createExternalSlotItem,
   createLinkedModuleItem,
   downloadCaseExport,
-  fetchCaseCoreDrafts,
   fetchCasePreviewHtml,
+  uploadCaseAttachmentFile,
   type AvailableAssetLoanLink,
+  type AvailableCoreDraftLink,
   type AvailableInventoryReqLink,
   type AvailableProcurementLink,
-  type LinkedCaseCoreDraft,
 } from './client-api';
 import {CaseVariablesBar} from './roadmap/CaseVariablesBar';
 import {RoadmapSidebar} from './roadmap/RoadmapSidebar';
-import {DocumentFormEditor} from './editor/DocumentFormEditor';
 import {LinkModuleModal} from './editor/LinkModuleModal';
 import {ExportCaseModal} from './modals/ExportCaseModal';
 
 interface Props {
   initialFolder: CaseFolder;
   initialItemId?: string;
+  draftsById: Record<string, SavedDraft>;
+  availableCoreDrafts: AvailableCoreDraftLink[];
   initialLinkedSummaries: Record<string, LinkedModuleSummary>;
   availableProcurement: AvailableProcurementLink[];
   availableRequisitions: AvailableInventoryReqLink[];
@@ -55,23 +59,30 @@ interface Props {
   driveConnected: boolean;
   busy: boolean;
   onBack: () => void;
+  onReloadDomain: () => Promise<void>;
   onSaveFolder: (folder: CaseFolder) => Promise<void>;
+  onCreateCoreDoc: (
+    folderId: string,
+    stageId: string,
+    templateId: DocumentType,
+  ) => Promise<{itemId?: string; document?: SavedDraft}>;
+  onAttachCoreDoc: (
+    folderId: string,
+    stageId: string,
+    documentId: string,
+  ) => Promise<{itemId?: string; document?: SavedDraft}>;
   onSaveBlueprint: (folderId: string, name: string) => Promise<void>;
   onSafeClone: (folderId: string) => Promise<void>;
-  onReserveNumber: (
-    track: Exclude<CaseNumberTrack, 'NONE'>,
-    yearBE: number,
-    sourceId?: string,
-  ) => Promise<string | undefined>;
   onImportedFolder: (newFolderId: string) => Promise<void>;
   onOpenDocument?: (draft: SavedDraft) => boolean | void;
-  onDraftsChanged?: (drafts: SavedDraft[]) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function CaseFolderWorkspace({
   initialFolder,
   initialItemId,
+  draftsById: draftsByIdObj,
+  availableCoreDrafts,
   initialLinkedSummaries,
   availableProcurement,
   availableRequisitions,
@@ -79,13 +90,14 @@ export function CaseFolderWorkspace({
   driveConnected,
   busy,
   onBack,
+  onReloadDomain,
   onSaveFolder,
+  onCreateCoreDoc,
+  onAttachCoreDoc,
   onSaveBlueprint,
   onSafeClone,
-  onReserveNumber,
   onImportedFolder,
   onOpenDocument,
-  onDraftsChanged,
   onDirtyChange,
 }: Props) {
   const [folder, setFolder] = useState<CaseFolder>(initialFolder);
@@ -98,25 +110,26 @@ export function CaseFolderWorkspace({
   const [linkedMapObj, setLinkedMapObj] = useState<Record<string, LinkedModuleSummary>>(
     initialLinkedSummaries,
   );
-  const [coreLinks, setCoreLinks] = useState<LinkedCaseCoreDraft[]>([]);
-  const [coreBusy, setCoreBusy] = useState(false);
   const [previewHtml, setPreviewHtml] = useState<string>('');
   const [previewHeight, setPreviewHeight] = useState<number>(1123);
   const [previewPages, setPreviewPages] = useState<number>(0);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewZoom, setPreviewZoom] = useState(55);
+  const [previewZoom, setPreviewZoom] = useState(65);
   const [highlightBlanks, setHighlightBlanks] = useState(true);
   const [serverIssues, setServerIssues] = useState<CaseValidationIssue[] | null>(null);
   const [linkModalStageId, setLinkModalStageId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
 
-  const prevFolderIdRef = useRef(initialFolder.id);
+  const prevFolderRef = useRef(initialFolder);
+  const appliedInitialItemRef = useRef<string | undefined>(initialItemId);
   useEffect(() => {
-    if (prevFolderIdRef.current !== initialFolder.id) {
-      prevFolderIdRef.current = initialFolder.id;
+    if (prevFolderRef.current.id !== initialFolder.id) {
+      prevFolderRef.current = initialFolder;
+      appliedInitialItemRef.current = initialItemId;
       setFolder(initialFolder);
       setBaseline(JSON.stringify(initialFolder));
       setSelectedItemId(
@@ -124,30 +137,26 @@ export function CaseFolderWorkspace({
           ? initialItemId
           : initialFolder.items[0]?.id ?? null,
       );
-    } else if (initialItemId && initialFolder.items.some(i => i.id === initialItemId)) {
+    } else if (prevFolderRef.current.updatedAt !== initialFolder.updatedAt) {
+      prevFolderRef.current = initialFolder;
+      setFolder(initialFolder);
+      setBaseline(JSON.stringify(initialFolder));
+    }
+    if (
+      initialItemId &&
+      initialItemId !== appliedInitialItemRef.current &&
+      initialFolder.items.some(i => i.id === initialItemId)
+    ) {
+      appliedInitialItemRef.current = initialItemId;
       setSelectedItemId(initialItemId);
     }
     setLinkedMapObj(initialLinkedSummaries);
   }, [initialFolder, initialItemId, initialLinkedSummaries]);
 
-  const reloadCoreLinks = useCallback(async () => {
-    try {
-      const rows = await fetchCaseCoreDrafts(folder.id);
-      setCoreLinks(rows);
-      onDraftsChanged?.(rows.flatMap(r => (r.draft ? [r.draft] : [])));
-    } catch {
-      // Non-fatal if folder not persisted yet
-    }
-  }, [folder.id, onDraftsChanged]);
-
-  useEffect(() => {
-    void reloadCoreLinks();
-  }, [reloadCoreLinks]);
-
-  // Refresh Core bindings automatically when returning from Core Editor or another tab
+  // Refresh domain automatically when returning from Core Editor or another tab
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === 'visible') void reloadCoreLinks();
+      if (document.visibilityState === 'visible') void onReloadDomain();
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === CORE_DRAFT_SAVED) refresh();
@@ -162,7 +171,7 @@ export function CaseFolderWorkspace({
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [reloadCoreLinks]);
+  }, [onReloadDomain]);
 
   // Listen to Core documentHtml's `sarabun-preview` measurement postMessage
   useEffect(() => {
@@ -170,12 +179,8 @@ export function CaseFolderWorkspace({
       if (event.source !== previewFrameRef.current?.contentWindow) return;
       const data = event.data;
       if (data?.source !== 'sarabun-preview') return;
-      if (Number.isFinite(data.height) && data.height > 0) {
-        setPreviewHeight(data.height);
-      }
-      if (Number.isFinite(data.pages) && data.pages > 0) {
-        setPreviewPages(data.pages);
-      }
+      if (Number.isFinite(data.height) && data.height > 0) setPreviewHeight(data.height);
+      if (Number.isFinite(data.pages) && data.pages > 0) setPreviewPages(data.pages);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -187,14 +192,14 @@ export function CaseFolderWorkspace({
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
 
+  const draftsById = useMemo(
+    () => new Map<string, SavedDraft>(Object.entries(draftsByIdObj)),
+    [draftsByIdObj],
+  );
+
   const linkedSummaries = useMemo(
     () => new Map<string, LinkedModuleSummary>(Object.entries(linkedMapObj)),
     [linkedMapObj],
-  );
-
-  const coreLinksByItem = useMemo(
-    () => new Map(coreLinks.map(l => [l.item_id, l])),
-    [coreLinks],
   );
 
   const selectedItem = useMemo(
@@ -202,21 +207,23 @@ export function CaseFolderWorkspace({
     [folder.items, selectedItemId],
   );
 
-  const selectedCoreLink = selectedItem ? coreLinksByItem.get(selectedItem.id) ?? null : null;
-  const generatedDocs = useMemo(
-    () => folder.items.filter(i => i.kind === 'GENERATED_DOC'),
-    [folder.items],
+  const selectedDraft = useMemo(
+    () =>
+      selectedItem?.kind === 'CORE_DOCUMENT'
+        ? draftsById.get(selectedItem.documentId) ?? null
+        : null,
+    [selectedItem, draftsById],
   );
 
   const localIssues = useMemo(
-    () => validateCaseFolder(folder, {linkedSummaries}),
-    [folder, linkedSummaries],
+    () => validateCaseFolder(folder, {draftsById, linkedSummaries}),
+    [folder, draftsById, linkedSummaries],
   );
   const validationIssues = serverIssues ?? localIssues;
 
-  // Core A4 Preview (debounced 200ms) — renders through Core `documentHtml`
+  // Core A4 Preview (debounced 200ms) — renders directly through Core `documentHtml`
   useEffect(() => {
-    if (!selectedItem || selectedItem.kind !== 'GENERATED_DOC') {
+    if (!selectedItem || selectedItem.kind !== 'CORE_DOCUMENT' || !selectedDraft) {
       setPreviewHtml('');
       setServerIssues(null);
       setPreviewPages(0);
@@ -230,8 +237,6 @@ export function CaseFolderWorkspace({
         folder,
         itemId: selectedItem.id,
         highlightBlanks,
-        copyNumber: 1,
-        preferBound: true,
       })
         .then(res => {
           if (cancelled) return;
@@ -253,7 +258,7 @@ export function CaseFolderWorkspace({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [folder, selectedItem, highlightBlanks, selectedCoreLink?.draft?.version]);
+  }, [folder, selectedItem, selectedDraft, highlightBlanks]);
 
   const handleSave = useCallback(async () => {
     setError('');
@@ -274,69 +279,33 @@ export function CaseFolderWorkspace({
     }
   }, [dirty, folder, onSaveFolder]);
 
-  const handleBindAllCore = useCallback(
-    async (mode: 'create' | 'sync', itemIds?: string[]) => {
-      if (mode === 'sync') {
-        const confirmed = confirm(
-          'อัปเดตหัวหนังสือ เนื้อหา และชื่อผู้ลงนามจากข้อมูลแฟ้มงานเข้าสู่ร่าง Core หรือไม่?\n(ข้อความที่แก้ใน Core จะถูกซิงก์ใหม่ โดยยังคงลายเซ็น กล่องข้อความอิสระ ภาพแนบ และไฟล์แนบเดิมไว้)',
-        );
-        if (!confirmed) return;
+  async function handleCreateCoreDoc(templateId: DocumentType, stageId: string) {
+    setError('');
+    setNotice('');
+    try {
+      await ensureSaved();
+      const res = await onCreateCoreDoc(folder.id, stageId, templateId);
+      if (res.itemId) setSelectedItemId(res.itemId);
+      setNotice(`สร้างเอกสาร "${template(templateId).name}" ในระบบ Core แล้ว`);
+      if (res.document && onOpenDocument) {
+        onOpenDocument(res.document);
       }
-      setCoreBusy(true);
-      setError('');
-      setNotice('');
-      try {
-        await ensureSaved();
-        const rows = await bindCaseCoreDraftsApi(folder.id, mode, itemIds);
-        setCoreLinks(rows);
-        onDraftsChanged?.(rows.flatMap(r => (r.draft ? [r.draft] : [])));
-        setNotice(
-          mode === 'sync'
-            ? 'ซิงก์ข้อมูลแฟ้มงานเข้าสู่ร่าง Core เรียบร้อยแล้ว (คงลายเซ็น/กล่องข้อความอิสระเดิมไว้)'
-            : `เชื่อมร่างเอกสารเข้าสู่ระบบ Core แล้ว ${rows.length}/${generatedDocs.length} ฉบับ`,
-        );
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'เชื่อมร่างเอกสารเข้าสู่ระบบ Core ไม่สำเร็จ');
-      } finally {
-        setCoreBusy(false);
-      }
-    },
-    [ensureSaved, folder.id, generatedDocs.length, onDraftsChanged],
-  );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'สร้างเอกสารในระบบ Core ไม่สำเร็จ');
+    }
+  }
 
-  const handleOpenInCoreEditor = useCallback(
-    async (itemId: string) => {
-      if (!onOpenDocument) return;
-      setCoreBusy(true);
-      setError('');
-      try {
-        await ensureSaved();
-        let rows = await fetchCaseCoreDrafts(folder.id);
-        if (!rows.some(r => r.item_id === itemId)) {
-          rows = await bindCaseCoreDraftsApi(folder.id, 'create', [itemId]);
-        }
-        setCoreLinks(rows);
-        onDraftsChanged?.(rows.flatMap(r => (r.draft ? [r.draft] : [])));
-        const draft = rows.find(r => r.item_id === itemId)?.draft;
-        if (!draft) {
-          throw new Error('ร่างเอกสารนี้อยู่ในถังขยะ กรุณากู้คืนร่างเดิมก่อนเปิดแก้ไข');
-        }
-        onOpenDocument(draft);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'เปิดเอกสารในระบบร่างหนังสือ (Core) ไม่สำเร็จ');
-      } finally {
-        setCoreBusy(false);
-      }
-    },
-    [ensureSaved, folder.id, onDraftsChanged, onOpenDocument],
-  );
-
-  function handleAddDoc(docType: CaseDocType, stageId: string) {
-    const stageItems = folder.items.filter(i => i.stageId === stageId);
-    const nextOrder = stageItems.reduce((m, i) => Math.max(m, i.order), -1) + 1;
-    const created = createDefaultGeneratedDocItem(docType, stageId, nextOrder, folder.agency);
-    setFolder(f => ({...f, items: [...f.items, created]}));
-    setSelectedItemId(created.id);
+  async function handleAttachCoreDoc(documentId: string, stageId: string) {
+    setError('');
+    setNotice('');
+    try {
+      await ensureSaved();
+      const res = await onAttachCoreDoc(folder.id, stageId, documentId);
+      if (res.itemId) setSelectedItemId(res.itemId);
+      setNotice('ผูกเอกสาร Core เข้าสู่ลายแทงแล้ว');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'ผูกเอกสาร Core ไม่สำเร็จ');
+    }
   }
 
   function handleAddExternalSlot(stageId: string) {
@@ -435,11 +404,11 @@ export function CaseFolderWorkspace({
     setNotice(`ผูก "${selection.title}" เข้าสู่ลายแทงแล้ว`);
   }
 
-  function handleAddStage(name: string) {
+  function handleAddStage(title: string) {
     const nextOrder = folder.stages.reduce((m, s) => Math.max(m, s.order), -1) + 1;
     setFolder(f => ({
       ...f,
-      stages: [...f.stages, {id: `stage-${crypto.randomUUID().slice(0, 8)}`, name, order: nextOrder}],
+      stages: [...f.stages, {id: `stage-${crypto.randomUUID().slice(0, 8)}`, title, order: nextOrder}],
     }));
   }
 
@@ -479,13 +448,55 @@ export function CaseFolderWorkspace({
     }));
   }
 
+  async function handleUploadForSelected(file: File | undefined) {
+    if (!file || !selectedItem) return;
+    setUploadBusy(true);
+    setError('');
+    try {
+      const saved = await uploadCaseAttachmentFile(file);
+      if (selectedItem.kind === 'EXTERNAL_FILE_SLOT') {
+        handleUpdateItem({
+          ...selectedItem,
+          attachmentId: saved.id,
+          binderBehavior: saved.fileType === 'DOCX' ? 'PRINT_DIVIDER_CHECKLIST' : 'EMBED_UPLOADED_FILE',
+        });
+      } else if (selectedItem.kind === 'CORE_DOCUMENT') {
+        handleUpdateItem({
+          ...selectedItem,
+          externalOverrideAttachmentId: saved.id,
+          externalOverrideNote: `อัปโหลดฉบับแก้ไขภายนอก (${saved.originalName})`,
+        });
+      }
+      setNotice(`อัปโหลดไฟล์ "${saved.originalName}" เข้าคลังแนบ Core แล้ว`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'อัปโหลดไฟล์ไม่สำเร็จ');
+    } finally {
+      setUploadBusy(false);
+    }
+  }
+
+  async function handleDownloadSingleWord(item: CoreDocumentItem) {
+    setError('');
+    try {
+      const draft = draftsById.get(item.documentId);
+      const res = await downloadCaseExport(
+        '/api/cases/export/blank-word',
+        {mode: 'single_doc', folder, itemId: item.id, highlightBlanks},
+        `${draft?.subject || 'document'}.docx`,
+      );
+      setNotice(`ดาวน์โหลด ${res.fileName} เรียบร้อยแล้ว`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'ส่งออกไฟล์ Word ไม่สำเร็จ');
+    }
+  }
+
   async function handleDownloadRoadmap() {
     setError('');
     try {
       const res = await downloadCaseExport(
         '/api/cases/export/blank-word',
         {mode: 'roadmap', folder},
-        `00_ลายแทง_${folder.name}.docx`,
+        `00_ลายแทง_${folder.title}.docx`,
       );
       setNotice(`ดาวน์โหลดใบลายแทง (${res.fileName}) แล้ว`);
     } catch (e) {
@@ -496,9 +507,8 @@ export function CaseFolderWorkspace({
   async function handleBlueprintClick() {
     setError('');
     try {
-      await onSaveFolder(folder);
-      setBaseline(JSON.stringify(folder));
-      await onSaveBlueprint(folder.id, `${folder.name} (แม่แบบ)`);
+      await ensureSaved();
+      await onSaveBlueprint(folder.id, `${folder.title} (แม่แบบ)`);
       setNotice('บันทึกแฟ้มงานนี้เป็นแม่แบบ (Blueprint) เรียบร้อยแล้ว');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'บันทึกแม่แบบไม่สำเร็จ');
@@ -508,8 +518,7 @@ export function CaseFolderWorkspace({
   async function handleSafeCloneClick() {
     setError('');
     try {
-      await onSaveFolder(folder);
-      setBaseline(JSON.stringify(folder));
+      await ensureSaved();
       await onSafeClone(folder.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'ทำ Safe Clone ไม่สำเร็จ');
@@ -518,7 +527,7 @@ export function CaseFolderWorkspace({
 
   const errorCount = validationIssues.filter(i => i.severity === 'ERROR').length;
   const warnCount = validationIssues.filter(i => i.severity === 'WARNING').length;
-  const isBusy = busy || coreBusy;
+  const isBusy = busy || uploadBusy;
 
   return (
     <div className="cf-shell" data-case-folder-id={folder.id}>
@@ -536,7 +545,7 @@ export function CaseFolderWorkspace({
             กลับรายการแฟ้ม
           </button>
           <div>
-            <h1>{folder.name}</h1>
+            <h1>{folder.title}</h1>
             <p>
               ปีงบประมาณ พ.ศ. {folder.fiscalYearBE} · หมวด: {folder.category} ·{' '}
               {dirty ? 'มีการแก้ไขที่ยังไม่บันทึก' : 'บันทึกแล้ว'}
@@ -548,13 +557,15 @@ export function CaseFolderWorkspace({
           <select
             aria-label="สถานะแฟ้มงาน"
             value={folder.status}
-            onChange={e =>
-              setFolder(f => ({...f, status: e.target.value as CaseFolderStatus}))
-            }
-            style={{border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 10px', fontSize: '0.84rem'}}
+            onChange={e => setFolder(f => ({...f, status: e.target.value as CaseFolderStatus}))}
+            style={{
+              border: '1px solid #cbd5e1',
+              borderRadius: 8,
+              padding: '7px 10px',
+              fontSize: '0.84rem',
+            }}
           >
-            <option value="DRAFT">ร่าง</option>
-            <option value="IN_PROGRESS">กำลังดำเนินการ</option>
+            <option value="ACTIVE">กำลังดำเนินการ</option>
             <option value="COMPLETED">เสร็จสิ้น</option>
             <option value="ARCHIVED">เก็บเข้าคลัง</option>
           </select>
@@ -601,58 +612,6 @@ export function CaseFolderWorkspace({
         </div>
       </header>
 
-      {/* Core Draft Bridge Bar — links Case Folder docs directly to Core Editor */}
-      <section
-        className="cf-vars-bar"
-        aria-label="ร่างหนังสือในระบบหลัก (Core)"
-        style={{background: '#f8fafc', borderColor: '#bfdbfe'}}
-      >
-        <div className="cf-vars-header" style={{flexWrap: 'wrap'}}>
-          <div style={{display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'}}>
-            <strong>
-              <FileEdit size={15} style={{display: 'inline', marginRight: 5, color: '#2563eb'}} />
-              ระบบร่างหนังสือหลัก (Core Engine)
-            </strong>
-            <span className="cf-pill cf-pill-blue">
-              เชื่อมร่าง Core {coreLinks.filter(l => l.draft).length}/{generatedDocs.length} ฉบับ
-            </span>
-            <span style={{fontSize: '0.8rem', color: '#475569'}}>
-              ใช้แบบฟอร์ม ตัวจัดหน้า และเครื่องพิมพ์ PDF/Word เดียวกับระบบ Core · แก้ไขละเอียดและวางลายเซ็น/กล่องข้อความใน Core ได้โดยไม่โดนทับ
-            </span>
-          </div>
-          <div className="cf-actions">
-            <button
-              type="button"
-              className="cf-btn cf-btn-sm cf-btn-primary"
-              disabled={isBusy || generatedDocs.length === 0}
-              onClick={() =>
-                void handleBindAllCore(
-                  coreLinks.length >= generatedDocs.length && generatedDocs.length > 0
-                    ? 'sync'
-                    : 'create',
-                )
-              }
-            >
-              <RefreshCw size={13} />
-              {coreLinks.length >= generatedDocs.length && generatedDocs.length > 0
-                ? 'ซิงก์ข้อมูลกลางเข้าชุดร่าง Core'
-                : 'สร้างชุดร่างในระบบ Core ทั้งแฟ้ม'}
-            </button>
-            {selectedItem?.kind === 'GENERATED_DOC' && onOpenDocument && (
-              <button
-                type="button"
-                className="cf-btn cf-btn-sm cf-btn-accent"
-                disabled={isBusy}
-                onClick={() => void handleOpenInCoreEditor(selectedItem.id)}
-              >
-                <ExternalLink size={13} />
-                เปิดแก้ไขฉบับนี้ในระบบร่างหนังสือ (Core)
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
       {notice && (
         <div className="cf-notice" role="status">
           <span>{notice}</span>
@@ -676,15 +635,20 @@ export function CaseFolderWorkspace({
         onChange={nextVars => setFolder(f => ({...f, variables: nextVars}))}
       />
 
-      {/* 3-Column Workspace */}
-      <div className="cf-workspace-grid">
-        {/* Left: Dynamic Roadmap */}
+      {/* Core-Native 2-Pane Workspace: Left = Roadmap, Right = Inspector & Live Core A4 Preview */}
+      <div
+        className="cf-workspace-grid"
+        style={{gridTemplateColumns: 'minmax(320px, 400px) minmax(0, 1fr)'}}
+      >
         <RoadmapSidebar
           folder={folder}
+          draftsById={draftsById}
+          availableCoreDrafts={availableCoreDrafts}
           selectedItemId={selectedItem?.id ?? null}
           linkedSummaries={linkedSummaries}
           onSelectItem={setSelectedItemId}
-          onAddDoc={handleAddDoc}
+          onCreateCoreDoc={(tplId, stageId) => void handleCreateCoreDoc(tplId, stageId)}
+          onAttachCoreDoc={(docId, stageId) => void handleAttachCoreDoc(docId, stageId)}
           onAddExternalSlot={handleAddExternalSlot}
           onOpenLinkModule={stageId => setLinkModalStageId(stageId)}
           onAddStage={handleAddStage}
@@ -694,166 +658,435 @@ export function CaseFolderWorkspace({
           busy={isBusy}
         />
 
-        {/* Center: Adaptive Document Editor */}
-        <div>
-          {selectedItem ? (
-            <DocumentFormEditor
-              folder={folder}
-              item={selectedItem}
-              linkedSummary={linkedSummaries.get(selectedItem.id)}
-              onUpdateItem={handleUpdateItem}
-              onReserveNumber={track => onReserveNumber(track, folder.fiscalYearBE, folder.id)}
-              onNotice={setNotice}
-              onError={setError}
-            />
-          ) : (
-            <div className="cf-panel cf-empty">
-              <h3>เริ่มสร้างเอกสารแรกในแฟ้มนี้</h3>
-              <p>กดปุ่ม &ldquo;+ สร้างเอกสารในระบบ&rdquo;, &ldquo;+ แทรกไฟล์แนบ&rdquo; หรือ &ldquo;+ ผูกงานจัดซื้อจัดจ้าง / พัสดุ&rdquo; ทางซ้ายมือ</p>
-            </div>
-          )}
-        </div>
-
-        {/* Right: Validator + Live Core A4 Preview */}
-        <aside className="cf-panel cf-preview-col" aria-label="ตรวจความถูกต้องและพรีวิว A4 สด">
+        <section className="cf-panel cf-preview-col" aria-label="รายละเอียดรายการและพรีวิว A4 (Core)">
           <div className="cf-panel-head">
             <h2>
               <ShieldCheck size={16} style={{display: 'inline', marginRight: 5}} />
-              ตรวจความถูกต้อง &amp; พรีวิว A4 (Core)
+              รายละเอียดเอกสาร &amp; พรีวิว A4 (Core Engine)
             </h2>
             <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
               <select
                 aria-label="ขนาดพรีวิว A4"
                 value={previewZoom}
                 onChange={e => setPreviewZoom(Number(e.target.value))}
-                style={{border: '1px solid #cbd5e1', borderRadius: 6, padding: '3px 6px', fontSize: '0.78rem'}}
+                style={{
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 6,
+                  padding: '3px 6px',
+                  fontSize: '0.78rem',
+                }}
               >
-                <option value={45}>45%</option>
-                <option value={55}>55%</option>
-                <option value={70}>70%</option>
-                <option value={85}>85%</option>
+                <option value={50}>50%</option>
+                <option value={65}>65%</option>
+                <option value={80}>80%</option>
+                <option value={95}>95%</option>
               </select>
               {previewLoading && <RefreshCw size={14} className="spin" />}
             </div>
           </div>
 
-          {selectedItem?.kind === 'GENERATED_DOC' && (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 6,
-                fontSize: '0.78rem',
-                background: selectedCoreLink?.draft ? '#ecfdf5' : '#f1f5f9',
-                border: `1px solid ${selectedCoreLink?.draft ? '#a7f3d0' : '#cbd5e1'}`,
-                borderRadius: 8,
-                padding: '6px 9px',
-              }}
-            >
-              <span>
-                {selectedCoreLink?.draft
-                  ? `ร่าง Core รุ่น ${selectedCoreLink.draft.version} (ใช้เป็นต้นฉบับ Preview / PDF / Word)`
-                  : 'พรีวิวจากเครื่องยนต์ Core (ยังไม่ผูกเป็นร่างแยกใน Core)'}
-              </span>
-              <div style={{display: 'flex', gap: 5}}>
-                {selectedCoreLink?.draft && (
-                  <button
-                    type="button"
-                    className="cf-btn cf-btn-sm"
-                    disabled={isBusy}
-                    onClick={() => void handleBindAllCore('sync', [selectedItem.id])}
-                  >
-                    ซิงก์ฉบับนี้
-                  </button>
-                )}
-                {onOpenDocument && (
-                  <button
-                    type="button"
-                    className="cf-btn cf-btn-sm cf-btn-primary"
-                    disabled={isBusy}
-                    onClick={() => void handleOpenInCoreEditor(selectedItem.id)}
-                  >
-                    <FileEdit size={12} />
-                    แก้ไขใน Core
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
+          {/* Validator Banner */}
           <div className="cf-validation-box" aria-label="ผลการตรวจสอบความถูกต้อง">
             <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
               <strong>
                 {errorCount === 0 && warnCount === 0 ? (
                   <>
-                    <CheckCircle2 size={14} style={{display: 'inline', marginRight: 4, color: '#16a34a'}} />
+                    <CheckCircle2
+                      size={14}
+                      style={{display: 'inline', marginRight: 4, color: '#16a34a'}}
+                    />
                     ลำดับเลข วันที่ และอ้างอิงถูกต้อง
                   </>
                 ) : (
                   <>
-                    <AlertTriangle size={14} style={{display: 'inline', marginRight: 4, color: '#d97706'}} />
+                    <AlertTriangle
+                      size={14}
+                      style={{display: 'inline', marginRight: 4, color: '#d97706'}}
+                    />
                     พบข้อควรตรวจสอบ {validationIssues.length} รายการ
                   </>
                 )}
               </strong>
-              <label style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.76rem'}}>
+              <label style={{fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: 4}}>
                 <input
                   type="checkbox"
                   checked={highlightBlanks}
                   onChange={e => setHighlightBlanks(e.target.checked)}
                 />
-                <span>ไฮไลต์ช่องว่าง</span>
+                ไฮไลต์ช่องว่าง
               </label>
             </div>
-
-            {validationIssues.map((issue, idx) => (
-              <div key={`${issue.code}-${idx}`} className={`cf-issue-row cf-issue-${issue.severity}`}>
-                <div>{issue.messageTh}</div>
-                {issue.suggestedFix && (
-                  <small style={{opacity: 0.85}}>คำแนะนำ: {issue.suggestedFix}</small>
-                )}
-              </div>
-            ))}
+            {validationIssues.length > 0 && (
+              <ul style={{margin: '6px 0 0', paddingLeft: 18, fontSize: '0.8rem'}}>
+                {validationIssues.slice(0, 8).map((iss, idx) => (
+                  <li
+                    key={`${iss.code}-${iss.itemIds[0] ?? 'all'}-${idx}`}
+                    style={{color: iss.severity === 'ERROR' ? '#b91c1c' : '#92400e'}}
+                  >
+                    {iss.messageTh}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
-          {selectedItem?.kind === 'GENERATED_DOC' ? (
-            <div className="cf-preview-wrap">
+          {!selectedItem ? (
+            <div className="cf-empty">
+              <h3>เริ่มสร้างหรือผูกเอกสารแรกในแฟ้มนี้</h3>
+              <p>
+                กดปุ่ม &ldquo;+ สร้างเอกสารในระบบ Core (13 แบบฟอร์ม)&rdquo; หรือ &ldquo;+ ผูกเอกสารที่มีอยู่แล้วใน Core&rdquo; ทางซ้ายมือ
+              </p>
+            </div>
+          ) : selectedItem.kind === 'CORE_DOCUMENT' ? (
+            <>
               <div
-                className="cf-preview-scale"
                 style={{
-                  width: Math.round((794 * previewZoom) / 100),
-                  height: Math.round((previewHeight * previewZoom) / 100),
+                  background: '#f8fafc',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
                 }}
               >
-                <iframe
-                  ref={previewFrameRef}
-                  title="ตัวอย่างเอกสาร A4"
-                  className="cf-preview-iframe"
-                  sandbox="allow-scripts allow-modals"
-                  srcDoc={previewHtml}
+                <div
                   style={{
-                    width: 794,
-                    height: previewHeight,
-                    transform: `scale(${previewZoom / 100})`,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
                   }}
-                />
+                >
+                  <div>
+                    <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
+                      <FileText size={15} style={{display: 'inline', marginRight: 5, color: '#2563eb'}} />
+                      {selectedDraft ? selectedDraft.subject || template(selectedDraft.type).name : 'ไม่พบเอกสารในระบบ Core'}
+                    </div>
+                    <div style={{fontSize: '0.8rem', color: '#475569', marginTop: 2}}>
+                      {selectedDraft ? (
+                        <>
+                          แบบฟอร์ม Core: <strong>{template(selectedDraft.type).name}</strong> · เลขที่:{' '}
+                          {selectedDraft.number || 'รอจองเลข'} · สถานะ:{' '}
+                          {statusLabels[selectedDraft.status]} · รหัสอ้างอิง:{' '}
+                          <code>{`{{ref:${selectedDraft.id}:short}}`}</code>
+                        </>
+                      ) : (
+                        'เอกสารต้นฉบับอยู่ในถังขยะหรือถูกลบออกจากระบบ Core แล้ว'
+                      )}
+                    </div>
+                  </div>
+                  <div className="cf-actions">
+                    {selectedDraft && onOpenDocument && (
+                      <button
+                        type="button"
+                        className="cf-btn cf-btn-primary cf-btn-sm"
+                        disabled={isBusy}
+                        onClick={() => onOpenDocument(selectedDraft)}
+                      >
+                        <FileEdit size={13} />
+                        แก้ไขใน Core Editor
+                        <ExternalLink size={12} />
+                      </button>
+                    )}
+                    {selectedDraft && (
+                      <button
+                        type="button"
+                        className="cf-btn cf-btn-sm"
+                        disabled={isBusy}
+                        onClick={() => void handleDownloadSingleWord(selectedItem)}
+                      >
+                        <Download size={13} />
+                        โหลด .docx
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="cf-form-grid">
+                  <div className="cf-field">
+                    <label htmlFor="cf-core-copies">จำนวนชุดที่ต้องพิมพ์</label>
+                    <input
+                      id="cf-core-copies"
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={selectedItem.copies}
+                      onChange={e =>
+                        handleUpdateItem({
+                          ...selectedItem,
+                          copies: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="cf-field">
+                    <label htmlFor="cf-core-copynote">หมายเหตุชุดพิมพ์ / ฉบับแก้ไขภายนอก</label>
+                    <input
+                      id="cf-core-copynote"
+                      value={selectedItem.externalOverrideNote ?? ''}
+                      onChange={e =>
+                        handleUpdateItem({...selectedItem, externalOverrideNote: e.target.value})
+                      }
+                      placeholder="เช่น ตัวจริง 1 ชุด + คู่ฉบับ 1 ชุด"
+                    />
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    fontSize: '0.8rem',
+                    color: '#475569',
+                  }}
+                >
+                  <span>
+                    {selectedItem.externalOverrideAttachmentId
+                      ? `ใช้ไฟล์แก้ไขภายนอกแทน: ${selectedItem.externalOverrideNote || selectedItem.externalOverrideAttachmentId}`
+                      : 'ใช้ร่างเอกสารจากระบบ Core โดยตรง (รองรับการอัปโหลดฉบับแก้ไขภายนอก .docx/.pdf)'}
+                  </span>
+                  <div style={{display: 'flex', gap: 6}}>
+                    <label className="cf-btn cf-btn-sm" style={{cursor: 'pointer'}}>
+                      <Upload size={12} />
+                      อัปโหลดฉบับแก้ไขภายนอก
+                      <input
+                        type="file"
+                        accept=".pdf,.docx,image/*"
+                        style={{display: 'none'}}
+                        disabled={isBusy}
+                        onChange={e => {
+                          void handleUploadForSelected(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {selectedItem.externalOverrideAttachmentId && (
+                      <button
+                        type="button"
+                        className="cf-btn cf-btn-sm cf-btn-danger"
+                        onClick={() =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            externalOverrideAttachmentId: undefined,
+                            externalOverrideNote: undefined,
+                          })
+                        }
+                      >
+                        กลับไปใช้ฉบับ Core
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-              {previewPages > 0 && (
-                <div style={{textAlign: 'center', fontSize: '0.75rem', color: '#475569', marginTop: 6}}>
-                  Core Engine · TH Sarabun IT๙ · {previewPages} หน้า
+
+              {selectedDraft && (
+                <div className="cf-preview-stage" style={{minHeight: 540}}>
+                  {previewHtml ? (
+                    <div
+                      style={{
+                        width: Math.round(794 * (previewZoom / 100)),
+                        height: Math.round(previewHeight * (previewZoom / 100)),
+                        margin: '0 auto',
+                        position: 'relative',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <iframe
+                        ref={previewFrameRef}
+                        title="พรีวิวเอกสาร A4 (Core)"
+                        srcDoc={previewHtml}
+                        style={{
+                          width: 794,
+                          height: previewHeight,
+                          border: 'none',
+                          transform: `scale(${previewZoom / 100})`,
+                          transformOrigin: 'top left',
+                          background: 'transparent',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="cf-empty">กำลังสร้างพรีวิว A4 จากเครื่องยนต์ Core…</div>
+                  )}
+                  {previewPages > 0 && (
+                    <div style={{textAlign: 'center', fontSize: '0.78rem', color: '#64748b', marginTop: 6}}>
+                      ทั้งหมด {previewPages} หน้า A4 (ตรงกับ PDF / Word 100%)
+                    </div>
+                  )}
                 </div>
               )}
+            </>
+          ) : selectedItem.kind === 'EXTERNAL_FILE_SLOT' ? (
+            <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+              <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
+                <Paperclip size={15} style={{display: 'inline', marginRight: 5}} />
+                เอกสารภายนอก / แผ่นคั่นประจำแฟ้ม
+              </div>
+              <div className="cf-form-grid">
+                <div className="cf-field cf-wide">
+                  <label htmlFor="cf-ext-title">ชื่อรายการเอกสารแนบ</label>
+                  <input
+                    id="cf-ext-title"
+                    value={selectedItem.title}
+                    onChange={e =>
+                      handleUpdateItem({...selectedItem, title: e.target.value} as ExternalFileSlotItem)
+                    }
+                  />
+                </div>
+                <div className="cf-field">
+                  <label htmlFor="cf-ext-no">เลขที่เอกสาร (ถ้ามี)</label>
+                  <input
+                    id="cf-ext-no"
+                    value={selectedItem.externalDocNo ?? ''}
+                    onChange={e =>
+                      handleUpdateItem({
+                        ...selectedItem,
+                        externalDocNo: e.target.value,
+                      } as ExternalFileSlotItem)
+                    }
+                  />
+                </div>
+                <div className="cf-field">
+                  <label htmlFor="cf-ext-date">ลงวันที่ (ค.ศ. YYYY-MM-DD)</label>
+                  <input
+                    id="cf-ext-date"
+                    type="date"
+                    value={selectedItem.externalDate ?? ''}
+                    onChange={e =>
+                      handleUpdateItem({
+                        ...selectedItem,
+                        externalDate: e.target.value,
+                      } as ExternalFileSlotItem)
+                    }
+                  />
+                </div>
+                <div className="cf-field">
+                  <label htmlFor="cf-ext-behavior">รูปแบบการรวมเล่ม PDF</label>
+                  <select
+                    id="cf-ext-behavior"
+                    value={selectedItem.binderBehavior}
+                    onChange={e =>
+                      handleUpdateItem({
+                        ...selectedItem,
+                        binderBehavior: e.target.value as ExternalFileSlotItem['binderBehavior'],
+                      } as ExternalFileSlotItem)
+                    }
+                  >
+                    <option value="PRINT_DIVIDER_CHECKLIST">พิมพ์แผ่นคั่นสี (สำหรับแทรกเอกสารตัวจริง)</option>
+                    <option value="EMBED_UPLOADED_FILE">รวมไฟล์ที่อัปโหลดเข้าเล่ม PDF</option>
+                  </select>
+                </div>
+                <div className="cf-field">
+                  <label htmlFor="cf-ext-copies">จำนวนชุด</label>
+                  <input
+                    id="cf-ext-copies"
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={selectedItem.copies}
+                    onChange={e =>
+                      handleUpdateItem({
+                        ...selectedItem,
+                        copies: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
+                      } as ExternalFileSlotItem)
+                    }
+                  />
+                </div>
+                <div className="cf-field cf-wide">
+                  <label htmlFor="cf-ext-stamp">หมายเหตุเตือนบนแผ่นคั่น</label>
+                  <input
+                    id="cf-ext-stamp"
+                    value={selectedItem.stampReminderNote ?? ''}
+                    onChange={e =>
+                      handleUpdateItem({
+                        ...selectedItem,
+                        stampReminderNote: e.target.value,
+                      } as ExternalFileSlotItem)
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="cf-actions">
+                <label className="cf-btn cf-btn-primary cf-btn-sm" style={{cursor: 'pointer'}}>
+                  <Upload size={13} />
+                  {selectedItem.attachmentId ? 'เปลี่ยนไฟล์แนบ (PDF/รูปภาพ/Word)' : 'อัปโหลดไฟล์แนบ'}
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,image/*"
+                    style={{display: 'none'}}
+                    disabled={isBusy}
+                    onChange={e => {
+                      void handleUploadForSelected(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {selectedItem.attachmentId && (
+                  <span className="cf-pill cf-pill-green">
+                    แนบไฟล์ในคลัง Core แล้ว ({selectedItem.attachmentId.slice(0, 8)}…)
+                  </span>
+                )}
+              </div>
             </div>
           ) : (
-            <div className="cf-empty">
-              {selectedItem?.kind === 'LINKED_MODULE_REF'
-                ? 'รายการนี้เชื่อมโยงสดจากระบบจัดซื้อจัดจ้าง/พัสดุ และจะรวม PDF อัตโนมัติเมื่อส่งออกแฟ้ม'
-                : 'เลือกเอกสารที่สร้างในระบบเพื่อดูตัวอย่างกระดาษ A4 แบบเรียลไทม์จาก Core Engine'}
+            <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+              <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
+                <Link2 size={15} style={{display: 'inline', marginRight: 5, color: '#7c3aed'}} />
+                งานเชื่อมโยงจากโมดูลอื่น (Live Reference)
+              </div>
+              {(() => {
+                const summary = linkedSummaries.get(selectedItem.id);
+                return (
+                  <div
+                    style={{
+                      background: '#faf5ff',
+                      border: '1px solid #d8b4fe',
+                      borderRadius: 10,
+                      padding: 12,
+                      fontSize: '0.86rem',
+                    }}
+                  >
+                    <div>
+                      <strong>ชื่อรายการ:</strong> {summary?.title || selectedItem.title}
+                    </div>
+                    <div>
+                      <strong>เลขที่อ้างอิง:</strong> {summary?.referenceNo || '-'} · <strong>วันที่:</strong>{' '}
+                      {summary?.date || '-'}
+                    </div>
+                    {summary?.totalAmount !== undefined && (
+                      <div>
+                        <strong>วงเงินรวม:</strong>{' '}
+                        {summary.totalAmount.toLocaleString('th-TH', {minimumFractionDigits: 2})} บาท
+                      </div>
+                    )}
+                    <div>
+                      <strong>สถานะ:</strong> {summary?.status || 'ยังไม่พบข้อมูล'}
+                    </div>
+                  </div>
+                );
+              })()}
+              <label className="cf-check-row">
+                <input
+                  type="checkbox"
+                  checked={selectedItem.includePdfInBinder}
+                  onChange={e =>
+                    handleUpdateItem({
+                      ...selectedItem,
+                      includePdfInBinder: e.target.checked,
+                    })
+                  }
+                />
+                <span>รวมไฟล์ PDF ของโมดูลนี้เข้าเล่มพิมพ์อัตโนมัติ</span>
+              </label>
             </div>
           )}
-        </aside>
+        </section>
       </div>
 
       {linkModalStageId && (
@@ -872,11 +1105,11 @@ export function CaseFolderWorkspace({
         <ExportCaseModal
           folder={folder}
           driveConnected={driveConnected}
-          onNotice={setNotice}
-          onImported={id => {
+          onImported={async newId => {
             setExportOpen(false);
-            void onImportedFolder(id);
+            await onImportedFolder(newId);
           }}
+          onNotice={setNotice}
           onClose={() => setExportOpen(false)}
         />
       )}

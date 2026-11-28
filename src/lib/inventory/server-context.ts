@@ -7,12 +7,22 @@ import type {AgencyConfig, SignatoryChain} from '../procurement/types';
 import {cleanForExport} from '../procurement/workspace/model';
 import {mapProcurementCaseToStockIntake, type ProcurementIntakeMappingResult} from './procurement-bridge';
 import {createSqliteInventoryRepository, type SqliteLike} from './repository';
+import {createActiveInventoryRepository} from './storage/local-repository';
+import type {AsyncInventoryRepository} from './storage/sheets-repository';
 import type {InventoryDomainState} from './types';
 import type {InventoryFormContext} from './templates/build-forms';
 
 export const sqliteInventoryRepository = createSqliteInventoryRepository(
   () => db() as unknown as SqliteLike,
 );
+
+let cachedActiveRepo: AsyncInventoryRepository | null = null;
+export function getActiveInventoryRepository(): AsyncInventoryRepository {
+  if (!cachedActiveRepo) {
+    cachedActiveRepo = createActiveInventoryRepository(sqliteInventoryRepository);
+  }
+  return cachedActiveRepo;
+}
 
 export function resolveInventoryContext(): InventoryFormContext {
   try {

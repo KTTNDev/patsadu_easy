@@ -170,25 +170,38 @@ export function recordStockIntake(
   }
 
   const maxOrder = state.lots.reduce((max, l) => Math.max(max, l.createdOrder), 0);
+  const resolvedSourceType = intake.sourceType ?? 'PURCHASE';
+  const cleanVendor = intake.vendorName?.trim() || undefined;
   const partyDescription =
-    intake.sourceType === 'OPENING_BALANCE'
+    resolvedSourceType === 'OPENING_BALANCE'
       ? 'ยอดยกมา'
-      : intake.sourceLabel?.trim() || 'รับเข้าพัสดุ';
+      : cleanVendor
+        ? `ซื้อจาก ${cleanVendor}`
+        : intake.sourceLabel?.trim() ||
+          (resolvedSourceType === 'PURCHASE' || resolvedSourceType === 'PROCUREMENT_PO'
+            ? 'ซื้อ'
+            : resolvedSourceType === 'TRANSFER_IN'
+              ? 'รับโอน'
+              : 'รับบริจาค/อื่นๆ');
 
+  const nowIso = new Date().toISOString();
   const lot = StockLotSchema.parse({
     id: intake.lotId ?? `LOT-${String(intake.fiscalYearBE).slice(-2)}-${randomUUID().slice(0, 8)}`,
     materialId: intake.materialId,
     fiscalYearBE: intake.fiscalYearBE,
     receivedDate: intake.receivedDate,
     createdOrder: intake.createdOrder ?? maxOrder + 1,
-    sourceType: intake.sourceType,
+    sourceType: resolvedSourceType,
     sourceLabel: partyDescription,
+    vendorName: cleanVendor,
     referenceDocNo: intake.referenceDocNo,
     sourceProcurementCaseId: intake.sourceProcurementCaseId,
     unitPrice: intake.unitPrice,
     initialQty: intake.initialQty,
     remainingQty: intake.initialQty,
     reservedQty: 0,
+    createdAt: nowIso,
+    updatedAt: nowIso,
   });
 
   const nextLots = [...state.lots, lot];
@@ -211,6 +224,9 @@ export function recordStockIntake(
     balanceQty: totals.remainingQty,
     balanceAmount: totals.totalValue,
     accountingNote: intake.accountingNote?.trim() || 'บันทึกบัญชีเดบิท',
+    sourceType: resolvedSourceType,
+    vendorName: cleanVendor,
+    createdAt: nowIso,
   });
 
   return {
@@ -259,6 +275,7 @@ export function createRequisitionDraft(
     };
   });
 
+  const reqNowIso = new Date().toISOString();
   const requisition = RequisitionSchema.parse({
     id: input.id ?? randomUUID(),
     requisitionRunningNo: input.requisitionRunningNo,
@@ -270,6 +287,8 @@ export function createRequisitionDraft(
     purpose: input.purpose,
     status: 'DRAFT',
     lines,
+    createdAt: reqNowIso,
+    updatedAt: reqNowIso,
   });
 
   return {
@@ -596,6 +615,7 @@ export function carryForwardFiscalYear(
           balanceQty: runningQty,
           balanceAmount: runningAmount,
           accountingNote: 'บันทึกบัญชีเดบิท',
+          sourceType: 'OPENING_BALANCE',
         }),
       );
     }
@@ -614,5 +634,232 @@ export function carryForwardFiscalYear(
     carriedLotCount: newLots.length,
     totalCarriedQty,
     totalCarriedAmount,
+  };
+}
+
+/**
+ * Phase 15 alias for dedicated Fiscal Year-End Rollover (30 Sep -> 1 Oct next FY).
+ * Preserves per-lot FIFO prices and prevents duplicate rollovers for the same fiscal year.
+ */
+export function rolloverFiscalYear(
+  state: InventoryDomainState,
+  fromFiscalYearBE: number,
+  toFiscalYearBE = fromFiscalYearBE + 1,
+): CarryForwardResult {
+  return carryForwardFiscalYear(state, fromFiscalYearBE, toFiscalYearBE);
+}
+
+/**
+ * Phase 15 legacy normalization helper: ensures any stock lot/ledger entry linked to
+ * a procurement case or regular intake (not explicitly marked OPENING_BALANCE)
+ * resolves cleanly to PURCHASE ("ซื้อ").
+ */
+export function normalizeIntakeSourceTypes(
+  state: InventoryDomainState,
+): InventoryDomainState {
+  const lots = state.lots.map(lot => {
+    if (lot.sourceProcurementCaseId && lot.sourceType !== 'PURCHASE' && lot.sourceType !== 'PROCUREMENT_PO') {
+      return {...lot, sourceType: 'PURCHASE' as const};
+    }
+    return lot;
+  });
+  const lotMap = new Map(lots.map(l => [l.id, l]));
+  const ledger = state.ledger.map(entry => {
+    if (entry.inQty <= 0) return entry;
+    const lot = lotMap.get(entry.lotId);
+    const resolvedType = entry.sourceType ?? lot?.sourceType ?? 'PURCHASE';
+    if (lot?.sourceProcurementCaseId && resolvedType === 'OPENING_BALANCE') {
+      return {...entry, sourceType: 'PURCHASE' as const};
+    }
+    if (entry.sourceType !== resolvedType) {
+      return {...entry, sourceType: resolvedType};
+    }
+    return entry;
+  });
+  return {...state, lots, ledger};
+}
+
+// ---------------------------------------------------------------------------
+// Phase 10: Atomic Requisition Form Edit / Delete / Clone Engine
+// ---------------------------------------------------------------------------
+
+export class RequisitionLockedError extends Error {
+  constructor(message = 'ใบเบิกนี้ดำเนินการตัดสต๊อกหรือยกเลิกไปแล้ว ไม่สามารถแก้ไขได้') {
+    super(message);
+    this.name = 'RequisitionLockedError';
+  }
+}
+
+export interface UpdatePendingRequisitionInput {
+  requestDate?: string;
+  requesterName?: string;
+  requesterPosition?: string;
+  requesterId?: string;
+  receiverName?: string;
+  receiverId?: string;
+  purpose?: string;
+  lines: Array<{
+    id?: string;
+    materialId: string;
+    requestedQty: number;
+    remarkOverride?: string;
+  }>;
+}
+
+/**
+ * Atomically updates a DRAFT or PENDING_SIGNATURE requisition:
+ * 1. Virtually releases old allocations from `lot.reservedQty`.
+ * 2. Re-allocates FIFO for every updated line against the released pool (throws InsufficientStockError cleanly without mutating state).
+ * 3. Locks the new allocations onto `lot.reservedQty` if status is `PENDING_SIGNATURE`.
+ */
+export function updateRequisitionDraftOrPending(
+  state: InventoryDomainState,
+  reqId: string,
+  updatedPayload: UpdatePendingRequisitionInput,
+): {state: InventoryDomainState; requisition: Requisition} {
+  const existing = state.requisitions.find(r => r.id === reqId);
+  if (!existing) {
+    throw new Error('ไม่พบใบเบิกพัสดุที่ต้องการแก้ไข');
+  }
+  if (existing.status !== 'DRAFT' && existing.status !== 'PENDING_SIGNATURE') {
+    throw new RequisitionLockedError();
+  }
+  if (!updatedPayload.lines.length) {
+    throw new Error('ใบเบิกต้องมีรายการวัสดุอย่างน้อย 1 รายการ');
+  }
+
+  // Step 1: Virtual release of previous reservedQty (only if PENDING_SIGNATURE)
+  const workingLots: StockLot[] = structuredClone(state.lots);
+  const lotById = new Map(workingLots.map(l => [l.id, l]));
+  if (existing.status === 'PENDING_SIGNATURE') {
+    for (const line of existing.lines) {
+      for (const alloc of line.allocations) {
+        const lot = lotById.get(alloc.lotId);
+        if (lot) {
+          lot.reservedQty = roundQty(Math.max(0, lot.reservedQty - alloc.allocatedQty));
+        }
+      }
+    }
+  }
+
+  // Step 2 & 3: Re-allocate FIFO sequentially against the released lot pool
+  const newLines = updatedPayload.lines.map(line => {
+    const preview = previewFifoAllocation(workingLots, line.materialId, line.requestedQty);
+    if (existing.status === 'PENDING_SIGNATURE') {
+      for (const alloc of preview.allocations) {
+        const lot = lotById.get(alloc.lotId);
+        if (lot) {
+          lot.reservedQty = roundQty(lot.reservedQty + alloc.allocatedQty);
+        }
+      }
+    }
+    return {
+      id: line.id || randomUUID(),
+      materialId: line.materialId,
+      requestedQty: line.requestedQty,
+      approvedQty: line.requestedQty,
+      allocations: preview.allocations,
+      remarkOverride: line.remarkOverride,
+    };
+  });
+
+  const updatedReq = RequisitionSchema.parse({
+    ...existing,
+    requestDate: updatedPayload.requestDate ?? existing.requestDate,
+    requesterName: updatedPayload.requesterName?.trim() || existing.requesterName,
+    requesterPosition: updatedPayload.requesterPosition?.trim() || existing.requesterPosition,
+    requesterId: updatedPayload.requesterId !== undefined ? updatedPayload.requesterId : existing.requesterId,
+    receiverName:
+      updatedPayload.receiverName !== undefined
+        ? updatedPayload.receiverName.trim() || undefined
+        : existing.receiverName,
+    receiverId: updatedPayload.receiverId !== undefined ? updatedPayload.receiverId : existing.receiverId,
+    purpose: updatedPayload.purpose?.trim() || existing.purpose,
+    lines: newLines,
+  });
+
+  return {
+    requisition: updatedReq,
+    state: {
+      ...state,
+      lots: workingLots,
+      requisitions: state.requisitions.map(r => (r.id === reqId ? updatedReq : r)),
+    },
+  };
+}
+
+/**
+ * Safely deletes a DRAFT requisition or cancels a PENDING_SIGNATURE requisition and releases
+ * all held `reservedQty` back to `StockLots`. Throws `RequisitionLockedError` if already `COMMITTED`.
+ */
+export function deleteOrCancelRequisition(
+  state: InventoryDomainState,
+  reqId: string,
+): {state: InventoryDomainState; action: 'DELETED' | 'CANCELLED'} {
+  const existing = state.requisitions.find(r => r.id === reqId);
+  if (!existing) {
+    throw new Error('ไม่พบใบเบิกพัสดุที่ต้องการลบหรือยกเลิก');
+  }
+  if (existing.status === 'COMMITTED') {
+    throw new RequisitionLockedError('ไม่สามารถลบหรือยกเลิกใบเบิกที่ตัดสต๊อกแล้วได้');
+  }
+
+  if (existing.status === 'DRAFT') {
+    return {
+      action: 'DELETED',
+      state: {
+        ...state,
+        requisitions: state.requisitions.filter(r => r.id !== reqId),
+      },
+    };
+  }
+
+  if (existing.status === 'CANCELLED') {
+    return {action: 'CANCELLED', state};
+  }
+
+  // PENDING_SIGNATURE -> release reservedQty & mark CANCELLED
+  const workingLots: StockLot[] = structuredClone(state.lots);
+  const lotById = new Map(workingLots.map(l => [l.id, l]));
+  for (const line of existing.lines) {
+    for (const alloc of line.allocations) {
+      const lot = lotById.get(alloc.lotId);
+      if (lot) {
+        lot.reservedQty = roundQty(Math.max(0, lot.reservedQty - alloc.allocatedQty));
+      }
+    }
+  }
+
+  const cancelled: Requisition = {...existing, status: 'CANCELLED'};
+  return {
+    action: 'CANCELLED',
+    state: {
+      ...state,
+      lots: workingLots,
+      requisitions: state.requisitions.map(r => (r.id === reqId ? cancelled : r)),
+    },
+  };
+}
+
+export function cloneRequisitionAsNewDraft(existing: Requisition): {
+  requesterName: string;
+  requesterPosition: string;
+  requesterId?: string;
+  receiverName?: string;
+  receiverId?: string;
+  purpose: string;
+  lines: Array<{materialId: string; requestedQty: number}>;
+} {
+  return {
+    requesterName: existing.requesterName,
+    requesterPosition: existing.requesterPosition,
+    requesterId: existing.requesterId,
+    receiverName: existing.receiverName,
+    receiverId: existing.receiverId,
+    purpose: existing.purpose,
+    lines: existing.lines.map(l => ({
+      materialId: l.materialId,
+      requestedQty: l.requestedQty,
+    })),
   };
 }

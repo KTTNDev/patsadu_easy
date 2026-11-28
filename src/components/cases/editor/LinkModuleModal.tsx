@@ -84,7 +84,7 @@ export function LinkModuleModal({
               <select id="cf-link-stage" value={stageId} onChange={e => setStageId(e.target.value)}>
                 {stages.map(s => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.title}
                   </option>
                 ))}
               </select>

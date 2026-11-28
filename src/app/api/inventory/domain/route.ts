@@ -17,6 +17,12 @@ import {
   transitionRequisitionStatus,
 } from '@/lib/inventory/fifo-engine';
 import {importProcurementCaseToInventory} from '@/lib/inventory/procurement-bridge';
+import {
+  executeMaterialDeletion,
+  MaterialDeletionGuardError,
+} from '@/lib/inventory/delete-guard';
+import {deleteInventoryPhoto} from '@/lib/inventory/media/drive-photo-service';
+import {updateMaterialItem} from '@/lib/inventory/mobile-service';
 import {InventoryConflictError} from '@/lib/inventory/repository';
 import {
   AssetConditionSchema,
@@ -78,6 +84,7 @@ const ActionSchema = z.discriminatedUnion('action', [
     receivedDate: ISODateSchema,
     sourceType: StockLotSourceTypeSchema,
     sourceLabel: z.string().optional(),
+    vendorName: z.string().optional(),
     referenceDocNo: z.string().default(''),
     unitPrice: z.number().finite().nonnegative(),
     initialQty: z.number().finite().positive(),
@@ -162,6 +169,32 @@ const ActionSchema = z.discriminatedUnion('action', [
     fromFiscalYearBE: z.number().int().min(2400).max(2741),
     toFiscalYearBE: z.number().int().min(2401).max(2742).optional(),
   }),
+  z.object({
+    action: z.literal('updateMaterial'),
+    expectedVersion: z.number().int().nonnegative(),
+    materialId: z.string().min(1),
+    patch: z.object({
+      code: z.string().max(60).optional(),
+      name: z.string().trim().min(1).max(200).optional(),
+      categoryCode: CategoryCodeSchema.optional(),
+      categoryType: z.string().trim().min(1).max(160).optional(),
+      specification: z.string().max(400).optional(),
+      unit: z.string().trim().min(1).max(60).optional(),
+      storageLocation: z.string().max(160).optional(),
+      maxStockQty: z.number().nonnegative().nullable().optional(),
+      minStockQty: z.number().nonnegative().optional(),
+      photoDriveFileId: z.string().optional(),
+      photoUrl: z.string().optional(),
+      isArchived: z.boolean().optional(),
+    }),
+  }),
+  z.object({
+    action: z.literal('deleteMaterial'),
+    expectedVersion: z.number().int().nonnegative(),
+    materialId: z.string().min(1),
+    confirmationText: z.string().min(1),
+    reason: z.string().max(400).optional(),
+  }),
 ]);
 
 export async function POST(request: Request) {
@@ -217,6 +250,7 @@ export async function POST(request: Request) {
           receivedDate: cmd.receivedDate,
           sourceType: cmd.sourceType,
           sourceLabel: cmd.sourceLabel,
+          vendorName: cmd.vendorName,
           referenceDocNo: cmd.referenceDocNo,
           unitPrice: cmd.unitPrice,
           initialQty: cmd.initialQty,
@@ -324,6 +358,25 @@ export async function POST(request: Request) {
         nextData = res.state;
         break;
       }
+      case 'updateMaterial': {
+        const res = updateMaterialItem(nextData, cmd.materialId, cmd.patch);
+        nextData = res.state;
+        createdId = res.material.id;
+        break;
+      }
+      case 'deleteMaterial': {
+        const res = executeMaterialDeletion(nextData, cmd.materialId, cmd.confirmationText, cmd.reason);
+        nextData = res.state;
+        createdId = res.material.id;
+        sqliteInventoryRepository.save({...current, data: nextData});
+        if (res.action === 'DELETED' && res.cleanupPhotoDriveFileId) {
+          await deleteInventoryPhoto(res.cleanupPhotoDriveFileId);
+        }
+        return Response.json(
+          {...buildPayload(), createdId, deleteAction: res.action},
+          {headers: PRIVATE_HEADERS},
+        );
+      }
     }
 
     sqliteInventoryRepository.save({...current, data: nextData});
@@ -335,7 +388,8 @@ export async function POST(request: Request) {
     if (
       e instanceof InsufficientStockError ||
       e instanceof InvalidRequisitionTransitionError ||
-      e instanceof DuplicateProcurementImportError
+      e instanceof DuplicateProcurementImportError ||
+      e instanceof MaterialDeletionGuardError
     ) {
       return Response.json({error: e.message}, {status: 400, headers: PRIVATE_HEADERS});
     }

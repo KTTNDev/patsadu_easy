@@ -1,3 +1,5 @@
+import {toThaiDigits} from '../procurement/formatting';
+import {THAI_MONTHS_SHORT} from '../procurement/workspace/tracker';
 import {availableQty, round2, roundQty} from './fifo-engine';
 import type {
   AssetCondition,
@@ -5,16 +7,97 @@ import type {
   FiscalYearSummary,
   InventoryDomainState,
   MaterialFiscalSummary,
+  MaterialItem,
   StockCardReport,
   StockCardSheet,
   StockLedgerEntry,
   StockLot,
 } from './types';
 
+export interface StockCardRowViewModel {
+  id: string;
+  entryDate: string;
+  entryDateTh: string;
+  timestamp?: string;
+  partyDescription: string;
+  lotSplitLabel?: string;
+  isSplitRow: boolean;
+  splitIndex?: number;
+  splitTotal?: number;
+  docNo: string;
+  lotId: string;
+  unitPrice: number;
+  inQty: number;
+  inAmount: number;
+  outQty: number;
+  outAmount: number;
+  balanceQty: number;
+  balanceAmount: number;
+  accountingNote: string;
+  isOpening: boolean;
+}
+
+export interface StockCardTotals {
+  openingQty: number;
+  openingAmount: number;
+  periodInQty: number;
+  periodInAmount: number;
+  totalInQty: number;
+  totalInAmount: number;
+  totalOutQty: number;
+  totalOutAmount: number;
+  closingQty: number;
+  closingAmount: number;
+  lotValuationAmount: number;
+  reconciled: boolean;
+}
+
+export interface MaterialStockCardViewModel {
+  material: MaterialItem;
+  fiscalYearBE?: number;
+  rows: StockCardRowViewModel[];
+  totals: StockCardTotals;
+}
+
+function formatCompactThaiDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return toThaiDigits(iso);
+  const yearShort = String(y + 543).slice(-2);
+  return toThaiDigits(`${d} ${THAI_MONTHS_SHORT[m - 1]} ${yearShort}`);
+}
+
 function isOpeningEntry(entry: StockLedgerEntry, lotsById: ReadonlyMap<string, StockLot>): boolean {
+  if (entry.sourceType) {
+    return entry.sourceType === 'OPENING_BALANCE';
+  }
   const lot = lotsById.get(entry.lotId);
-  if (lot) return lot.sourceType === 'OPENING_BALANCE';
+  if (lot) {
+    if (lot.sourceProcurementCaseId) return false;
+    return lot.sourceType === 'OPENING_BALANCE';
+  }
   return entry.partyDescription === 'ยอดยกมา';
+}
+
+function resolveStockCardPartyDescription(
+  entry: StockLedgerEntry,
+  lotsById: ReadonlyMap<string, StockLot>,
+  isOpening: boolean,
+): string {
+  if (isOpening) return 'ยอดยกมา';
+  if (entry.inQty > 0) {
+    const lot = lotsById.get(entry.lotId);
+    const sourceType = entry.sourceType ?? lot?.sourceType ?? 'PURCHASE';
+    const vendor = entry.vendorName?.trim() || lot?.vendorName?.trim();
+    if (sourceType === 'PURCHASE' || sourceType === 'PROCUREMENT_PO') {
+      if (vendor) return `ซื้อจาก ${vendor}`;
+      const raw = entry.partyDescription.trim();
+      if (!raw || raw === 'รับเข้าพัสดุ' || raw === 'รับพัสดุเข้าคลัง (มือถือ)') {
+        return 'ซื้อ';
+      }
+      return raw;
+    }
+  }
+  return entry.partyDescription;
 }
 
 export function getThaiFiscalQuarterRange(
@@ -112,6 +195,149 @@ export function buildStockCard(
     totalOutAmount,
     closingQty,
     closingAmount,
+  };
+}
+
+/**
+ * Phase 13: Builds an exact per-transaction FIFO valuation stock card with
+ * multi-lot split annotations, per-row remaining Qty & Baht valuation,
+ * and a mandatory reconciled summary footer (`StockCardTotals`).
+ */
+export function buildMaterialStockCard(
+  state: InventoryDomainState,
+  materialId: string,
+  options: {fiscalYearBE?: number} = {},
+): MaterialStockCardViewModel {
+  const material = state.materials.find(m => m.id === materialId);
+  if (!material) throw new Error(`ไม่พบรายการวัสดุรหัส ${materialId}`);
+
+  const lotsById = new Map(state.lots.map(lot => [lot.id, lot]));
+  const rawEntries = state.ledger.filter(
+    e =>
+      e.materialId === materialId &&
+      (options.fiscalYearBE === undefined || e.fiscalYearBE === options.fiscalYearBE),
+  );
+
+  // Identify multi-lot FIFO split groups (same issue docNo & entryDate with >= 2 rows)
+  const splitGroupCounts = new Map<string, number>();
+  for (const entry of rawEntries) {
+    if (entry.outQty > 0 && entry.docNo.trim()) {
+      const key = `${entry.entryDate}|${entry.docNo.trim()}`;
+      splitGroupCounts.set(key, (splitGroupCounts.get(key) ?? 0) + 1);
+    }
+  }
+  const splitGroupSeen = new Map<string, number>();
+
+  let runningQty = 0;
+  let runningAmount = 0;
+  let openingQty = 0;
+  let openingAmount = 0;
+  let periodInQty = 0;
+  let periodInAmount = 0;
+  let totalInQty = 0;
+  let totalInAmount = 0;
+  let totalOutQty = 0;
+  let totalOutAmount = 0;
+
+  const rows: StockCardRowViewModel[] = rawEntries.map(entry => {
+    const isOpening = entry.inQty > 0 && isOpeningEntry(entry, lotsById);
+    const inQty = roundQty(entry.inQty);
+    const inAmount = inQty > 0 ? round2(entry.inAmount || inQty * entry.unitPrice) : 0;
+    const outQty = roundQty(entry.outQty);
+    const outAmount = outQty > 0 ? round2(entry.outAmount || outQty * entry.unitPrice) : 0;
+
+    runningQty = roundQty(runningQty + inQty - outQty);
+    runningAmount = round2(runningAmount + inAmount - outAmount);
+
+    if (inQty > 0) {
+      totalInQty = roundQty(totalInQty + inQty);
+      totalInAmount = round2(totalInAmount + inAmount);
+      if (isOpening) {
+        openingQty = roundQty(openingQty + inQty);
+        openingAmount = round2(openingAmount + inAmount);
+      } else {
+        periodInQty = roundQty(periodInQty + inQty);
+        periodInAmount = round2(periodInAmount + inAmount);
+      }
+    }
+    if (outQty > 0) {
+      totalOutQty = roundQty(totalOutQty + outQty);
+      totalOutAmount = round2(totalOutAmount + outAmount);
+    }
+
+    let isSplitRow = false;
+    let splitIndex: number | undefined;
+    let splitTotal: number | undefined;
+    let lotSplitLabel: string | undefined;
+
+    if (outQty > 0 && entry.docNo.trim()) {
+      const key = `${entry.entryDate}|${entry.docNo.trim()}`;
+      const total = splitGroupCounts.get(key) ?? 1;
+      if (total >= 2) {
+        const idx = splitGroupSeen.get(key) ?? 0;
+        splitGroupSeen.set(key, idx + 1);
+        isSplitRow = true;
+        splitIndex = idx;
+        splitTotal = total;
+        lotSplitLabel = idx === 0 ? '(ตัด Lot เดิมหมด)' : '(ต่อ Lot ใหม่)';
+      }
+    }
+
+    return {
+      id: entry.id,
+      entryDate: entry.entryDate,
+      entryDateTh: formatCompactThaiDate(entry.entryDate),
+      timestamp: entry.createdAt,
+      partyDescription: resolveStockCardPartyDescription(entry, lotsById, isOpening),
+      lotSplitLabel,
+      isSplitRow,
+      splitIndex,
+      splitTotal,
+      docNo: entry.docNo,
+      lotId: entry.lotId,
+      unitPrice: round2(entry.unitPrice),
+      inQty,
+      inAmount,
+      outQty,
+      outAmount,
+      balanceQty: runningQty,
+      balanceAmount: runningAmount,
+      accountingNote: entry.accountingNote,
+      isOpening,
+    };
+  });
+
+  const closingQty = roundQty(totalInQty - totalOutQty);
+  const closingAmount = round2(totalInAmount - totalOutAmount);
+
+  const activeLots = state.lots.filter(
+    l =>
+      l.materialId === materialId &&
+      l.remainingQty > 0 &&
+      (options.fiscalYearBE === undefined || l.fiscalYearBE <= options.fiscalYearBE),
+  );
+  const lotValuationAmount = round2(
+    activeLots.reduce((sum, lot) => sum + round2(lot.remainingQty * lot.unitPrice), 0),
+  );
+
+  return {
+    material,
+    fiscalYearBE: options.fiscalYearBE,
+    rows,
+    totals: {
+      openingQty,
+      openingAmount,
+      periodInQty,
+      periodInAmount,
+      totalInQty,
+      totalInAmount,
+      totalOutQty,
+      totalOutAmount,
+      closingQty,
+      closingAmount,
+      lotValuationAmount,
+      reconciled: Math.abs(closingAmount - lotValuationAmount) < 0.005,
+    },
   };
 }
 

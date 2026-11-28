@@ -1,211 +1,220 @@
-import {
-  HOLIDAY_COVERAGE,
-  isWorkingDay,
-  nextWorkingDay,
-  THAI_PUBLIC_HOLIDAYS,
-  type HolidayCalendar,
-} from '../procurement/holidays';
-import {
-  extractAllItemCrossRefs,
-  formatOfficialNumber,
-} from './resolver';
-import type {
-  CaseFolder,
-  CaseItem,
-  CaseValidationIssue,
-  LinkedModuleSummary,
-} from './types';
+import type {Draft, SavedDraft} from '../document';
+import {THAI_PUBLIC_HOLIDAYS} from '../procurement/holidays';
+import {extractCrossRefTokens} from './resolver';
+import type {CaseFolder, CaseValidationIssue, LinkedModuleSummary} from './types';
 
-function toArabicDigits(input: string): string {
-  return input.replace(/[๐-๙]/g, ch => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(ch)));
+function collectDraftStrings(draft: Draft): string[] {
+  return [
+    draft.subject,
+    draft.headerSubtitle,
+    draft.reference,
+    draft.attachments,
+    draft.body,
+    draft.background,
+    draft.facts,
+    draft.legalBasis,
+    draft.consideration,
+    draft.proposal,
+    draft.closing,
+    ...draft.opinions.map(o => o.comment),
+    ...draft.appendixPages.map(p => p.body),
+  ].filter(Boolean);
 }
 
-function parseNumericRunningNo(raw: string): bigint | null {
-  const cleaned = toArabicDigits(raw).trim();
-  if (!cleaned) return null;
-  // Extract primary running number (e.g. "ภก 52906/1510" -> 1510, "1510/2569" -> 1510, "1510" -> 1510)
-  const slashParts = cleaned.split('/');
-  const candidate =
-    slashParts.length === 2
-      ? /^\d{4}$/.test(slashParts[1]) && Number(slashParts[1]) >= 2400
-        ? slashParts[0]
-        : slashParts[1]
-      : cleaned;
-  const digits = candidate.replace(/\D/g, '');
-  return digits ? BigInt(digits) : null;
+function extractTrailingInt(docNumber: string): number | null {
+  const normalized = docNumber.replace(/[๐-๙]/g, d => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(d)));
+  const slashMatch = normalized.match(/\/(\d+)\s*$/);
+  if (slashMatch) return Number(slashMatch[1]);
+  const leadingMatch = normalized.match(/^(\d+)\//);
+  if (leadingMatch) return Number(leadingMatch[1]);
+  const bareMatch = normalized.match(/(\d+)\s*$/);
+  return bareMatch ? Number(bareMatch[1]) : null;
 }
 
-function getItemIsoDate(
-  item: CaseItem,
-  linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>,
-): string {
-  if (item.kind === 'GENERATED_DOC') return item.date || '';
-  if (item.kind === 'EXTERNAL_FILE_SLOT') return item.externalDate || '';
-  return linkedSummaries?.get(item.id)?.date || '';
-}
-
-function getOrderedItems(folder: CaseFolder): CaseItem[] {
-  const stageOrder = new Map(folder.stages.map(s => [s.id, s.order]));
-  return [...folder.items].sort((a, b) => {
-    const sa = stageOrder.get(a.stageId) ?? 9999;
-    const sb = stageOrder.get(b.stageId) ?? 9999;
-    if (sa !== sb) return sa - sb;
-    return a.order - b.order;
-  });
-}
-
-export interface ValidateCaseFolderOptions {
-  calendar?: HolidayCalendar;
+export interface ValidateCaseOptions {
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>;
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>;
 }
 
 /**
- * Validates a CaseFolder across all 5 Phase 7 rules, reusing Phase 1 holiday & 5-track logic.
+ * Validates a Core-Native CaseFolder against live Core `SavedDraft`s:
+ * 1. Missing/soft-deleted Core document pointers (`MISSING_CORE_DOCUMENT`)
+ * 2. Cross-document `@ref` chronology (`REF_CHRONOLOGY_ERROR`) & unresolved refs (`UNRESOLVED_REFERENCE`)
+ * 3. Thai weekend/public holiday dates (`DATE_ON_HOLIDAY`)
+ * 4. Same-type running number ordering & duplicates (`SAME_TRACK_NUMBER_ORDER`)
+ * 5. Linked Procurement/Inventory completeness (`LINKED_MODULE_INCOMPLETE`)
  */
 export function validateCaseFolder(
   folder: CaseFolder,
-  options: ValidateCaseFolderOptions = {},
+  options: ValidateCaseOptions,
 ): CaseValidationIssue[] {
-  const calendar = options.calendar ?? THAI_PUBLIC_HOLIDAYS;
-  const linkedSummaries = options.linkedSummaries;
   const issues: CaseValidationIssue[] = [];
-  const itemById = new Map(folder.items.map(it => [it.id, it]));
-  const ordered = getOrderedItems(folder);
+  const {draftsById, linkedSummaries} = options;
+  const itemById = new Map(folder.items.map(i => [i.id, i]));
+  const itemByDocId = new Map<string, string>();
 
-  // 1. Cross-reference chronology & unresolved references
-  for (const item of ordered) {
-    if (item.kind !== 'GENERATED_DOC') continue;
-    const refs = extractAllItemCrossRefs(item);
-    const seenRefIds = new Set<string>();
+  for (const item of folder.items) {
+    if (item.kind === 'CORE_DOCUMENT') {
+      itemByDocId.set(item.documentId, item.id);
+    }
+  }
 
-    for (const ref of refs) {
-      if (seenRefIds.has(ref.itemId)) continue;
-      seenRefIds.add(ref.itemId);
+  // Group Core docs by (type + year) to verify running number chronology
+  const trackGroups = new Map<
+    string,
+    Array<{itemId: string; title: string; date: string; num: number; rawNum: string}>
+  >();
 
-      const target = itemById.get(ref.itemId);
-      if (!target) {
+  for (const item of folder.items) {
+    if (item.kind === 'CORE_DOCUMENT') {
+      const draft = draftsById.get(item.documentId);
+      if (!draft) {
         issues.push({
-          code: 'UNRESOLVED_REFERENCE',
+          code: 'MISSING_CORE_DOCUMENT',
           severity: 'WARNING',
           itemIds: [item.id],
-          messageTh: `เอกสาร "${item.title}" อ้างอิงถึงรายการ "${ref.itemId}" ซึ่งไม่พบในแฟ้ม (อาจถูกลบไปแล้ว)`,
+          messageTh: `เอกสารในแฟ้ม (รหัส ${item.documentId}) ถูกลบหรืออยู่ในถังขยะของระบบหลัก`,
+          suggestedFix: 'กู้คืนเอกสารจากถังขยะในแดชบอร์ดเอกสาร หรือนำรายการนี้ออกจากลายแทง',
         });
         continue;
       }
 
-      const sourceDate = getItemIsoDate(item, linkedSummaries);
-      const targetDate = getItemIsoDate(target, linkedSummaries);
+      // Check holiday / weekend date
+      if (draft.date && /^\d{4}-\d{2}-\d{2}$/.test(draft.date)) {
+        const day = new Date(`${draft.date}T00:00:00Z`).getUTCDay();
+        const holiday =
+          THAI_PUBLIC_HOLIDAYS[draft.date] ??
+          (day === 0 || day === 6 ? 'วันหยุดสุดสัปดาห์' : undefined);
+        if (holiday) {
+          issues.push({
+            code: 'DATE_ON_HOLIDAY',
+            severity: 'WARNING',
+            itemIds: [item.id],
+            messageTh: `เอกสาร "${draft.subject}" ลงวันที่ตรงกับวันหยุดราชการ (${holiday} · ${draft.date})`,
+            suggestedFix: 'พิจารณาเลื่อนวันที่หนังสือไปยังวันทำการถัดไป',
+          });
+        }
+      }
 
-      if (sourceDate && targetDate && sourceDate < targetDate) {
+      // Check same-track running number monotonicity (for numbered types: internal, external, order)
+      if (
+        ['internal', 'external', 'order'].includes(draft.type) &&
+        draft.number.trim() &&
+        draft.date &&
+        /^\d{4}-\d{2}-\d{2}$/.test(draft.date)
+      ) {
+        const num = extractTrailingInt(draft.number);
+        if (num !== null) {
+          const trackKey = `${draft.type}:${draft.date.slice(0, 4)}`;
+          const arr = trackGroups.get(trackKey) ?? [];
+          arr.push({
+            itemId: item.id,
+            title: draft.subject,
+            date: draft.date,
+            num,
+            rawNum: draft.number,
+          });
+          trackGroups.set(trackKey, arr);
+        }
+      }
+
+      // Check @ref tokens inside this Core draft
+      const allText = collectDraftStrings(draft).join('\n');
+      const refs = extractCrossRefTokens(allText);
+      for (const ref of refs) {
+        let targetDate = '';
+        let targetTitle = '';
+        let found = false;
+
+        const directDraft = draftsById.get(ref.targetId);
+        const refItem = itemById.get(ref.targetId);
+        if (directDraft) {
+          found = true;
+          targetDate = directDraft.date;
+          targetTitle = directDraft.subject;
+        } else if (refItem?.kind === 'CORE_DOCUMENT') {
+          const d = draftsById.get(refItem.documentId);
+          if (d) {
+            found = true;
+            targetDate = d.date;
+            targetTitle = d.subject;
+          }
+        } else if (refItem?.kind === 'EXTERNAL_FILE_SLOT') {
+          found = true;
+          targetDate = refItem.externalDate || '';
+          targetTitle = refItem.title;
+        } else if (refItem?.kind === 'LINKED_MODULE_REF') {
+          const sum = linkedSummaries?.get(refItem.id);
+          if (sum?.found) {
+            found = true;
+            targetDate = sum.date;
+            targetTitle = sum.title;
+          }
+        }
+
+        if (!found) {
+          issues.push({
+            code: 'UNRESOLVED_REFERENCE',
+            severity: 'ERROR',
+            itemIds: [item.id],
+            messageTh: `เอกสาร "${draft.subject}" อ้างอิง ${ref.raw} แต่ไม่พบเอกสารปลายทางในระบบ`,
+            suggestedFix: 'ตรวจสอบหรือเลือกเอกสารอ้างอิงใหม่ผ่านปุ่ม "@ อ้างอิงเอกสารในแฟ้ม"',
+          });
+        } else if (
+          draft.date &&
+          targetDate &&
+          /^\d{4}-\d{2}-\d{2}$/.test(draft.date) &&
+          /^\d{4}-\d{2}-\d{2}$/.test(targetDate) &&
+          draft.date < targetDate
+        ) {
+          const targetItemId = itemByDocId.get(ref.targetId) ?? ref.targetId;
+          issues.push({
+            code: 'REF_CHRONOLOGY_ERROR',
+            severity: 'ERROR',
+            itemIds: [item.id, targetItemId],
+            messageTh: `ลำดับวันที่ขัดแย้ง: "${draft.subject}" (${draft.date}) อ้างถึง "${targetTitle}" ซึ่งลงวันที่ทีหลัง (${targetDate})`,
+            suggestedFix: 'ปรับวันที่ของเอกสารที่อ้างถึงให้มาก่อน หรือปรับวันที่เอกสารฉบับนี้ให้ไม่น้อยกว่าวันที่เอกสารที่อ้างถึง',
+          });
+        }
+      }
+    } else if (item.kind === 'LINKED_MODULE_REF') {
+      const sum = linkedSummaries?.get(item.id);
+      if (sum && (!sum.found || sum.isIncomplete)) {
         issues.push({
-          code: 'REF_CHRONOLOGY_ERROR',
-          severity: 'ERROR',
-          itemIds: [target.id, item.id],
-          messageTh: `วันที่ย้อนลำดับการอ้างอิง: "${item.title}" (${sourceDate}) อ้างถึง "${target.title}" (${targetDate}) แต่ลงวันที่ก่อนเอกสารที่อ้างถึง`,
-          suggestedFix: targetDate,
+          code: 'LINKED_MODULE_INCOMPLETE',
+          severity: 'WARNING',
+          itemIds: [item.id],
+          messageTh: `งานที่เชื่อมโยง "${sum.title}": ${sum.incompleteReasons.join(', ') || 'ข้อมูลยังไม่ครบถ้วน'}`,
+          suggestedFix: 'เปิดโมดูลต้นทางเพื่อตรวจสอบหรืออัปเดตข้อมูลให้ครบถ้วน',
         });
       }
+    }
+  }
 
-      // Check if referenced target still lacks a running number or date
-      if (target.kind === 'GENERATED_DOC') {
-        const needsNumber =
-          target.docType === 'INTERNAL_MEMO' ||
-          target.docType === 'EXTERNAL_LETTER' ||
-          target.docType === 'MUNICIPAL_ORDER' ||
-          target.docType === 'CERTIFICATE_OR_INVITATION';
-        const formattedNo = formatOfficialNumber(folder, target);
-        if ((needsNumber && !formattedNo) || !target.date) {
-          issues.push({
-            code: 'UNRESOLVED_REFERENCE',
-            severity: 'WARNING',
-            itemIds: [item.id, target.id],
-            messageTh: `เอกสาร "${item.title}" อ้างถึง "${target.title}" ที่ยังไม่มี${needsNumber && !formattedNo ? 'เลขที่หนังสือ' : 'วันที่'}ครบถ้วนก่อนส่งออก`,
-          });
-        }
-      } else if (target.kind === 'EXTERNAL_FILE_SLOT') {
-        if (!target.externalDocNo.trim() || !target.externalDate) {
-          issues.push({
-            code: 'UNRESOLVED_REFERENCE',
-            severity: 'WARNING',
-            itemIds: [item.id, target.id],
-            messageTh: `เอกสาร "${item.title}" อ้างถึงเอกสารภายนอก "${target.title}" ที่ยังกรอกเลขที่หรือวันที่ไม่ครบ`,
-          });
-        }
-      } else if (target.kind === 'LINKED_MODULE_REF') {
-        const summary = linkedSummaries?.get(target.id);
-        if (!summary || !summary.found || !summary.referenceNo) {
-          issues.push({
-            code: 'UNRESOLVED_REFERENCE',
-            severity: 'WARNING',
-            itemIds: [item.id, target.id],
-            messageTh: `เอกสาร "${item.title}" อ้างถึงงานที่เชื่อมโยง "${target.title}" ซึ่งยังไม่มีเลขที่อ้างอิง`,
-          });
-        }
+  // Evaluate same-track number ordering
+  for (const entries of trackGroups.values()) {
+    if (entries.length < 2) continue;
+    const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1];
+      const curr = sorted[i];
+      if (curr.num === prev.num) {
+        issues.push({
+          code: 'SAME_TRACK_NUMBER_ORDER',
+          severity: 'ERROR',
+          itemIds: [prev.itemId, curr.itemId],
+          messageTh: `เลขที่หนังสือซ้ำกันในแฟ้ม: "${prev.title}" และ "${curr.title}" ใช้เลข ${curr.rawNum} เหมือนกัน`,
+          suggestedFix: 'ตรวจสอบเลขทะเบียนหนังสือให้ไม่ซ้ำกัน',
+        });
+      } else if (curr.date > prev.date && curr.num < prev.num) {
+        issues.push({
+          code: 'SAME_TRACK_NUMBER_ORDER',
+          severity: 'WARNING',
+          itemIds: [prev.itemId, curr.itemId],
+          messageTh: `ลำดับเลขทะเบียนย้อนกลับ: "${curr.title}" (${curr.date}) ใช้เลข ${curr.rawNum} ซึ่งน้อยกว่า "${prev.title}" (${prev.date}, เลข ${prev.rawNum})`,
+          suggestedFix: 'ตรวจสอบลำดับเลขที่หนังสือให้เรียงตามวันที่ออกหนังสือ',
+        });
       }
-    }
-  }
-
-  // 2. Same-track running number monotonicity (within same track + yearBE)
-  const lastByTrackYear = new Map<string, {itemId: string; title: string; num: bigint}>();
-  for (const item of ordered) {
-    if (item.kind !== 'GENERATED_DOC' || item.track === 'NONE') continue;
-    const rawNo =
-      item.docType === 'ANNOUNCEMENT' && item.payload.docType === 'ANNOUNCEMENT'
-        ? item.payload.registryLogNo || item.runningNo
-        : item.runningNo;
-    const num = parseNumericRunningNo(rawNo || '');
-    if (num === null) continue;
-    const yearBE = item.date ? Number(item.date.slice(0, 4)) + 543 : folder.fiscalYearBE;
-    const bucket = `${item.track}::${yearBE}`;
-    const prev = lastByTrackYear.get(bucket);
-    if (prev && num <= prev.num) {
-      issues.push({
-        code: 'SAME_TRACK_NUMBER_ORDER',
-        severity: 'ERROR',
-        itemIds: [prev.itemId, item.id],
-        messageTh: `เลขทะเบียนในสายงานเดียวกันซ้ำหรือย้อนลำดับ: "${item.title}" (${num.toString()}) ไม่มากกว่า "${prev.title}" (${prev.num.toString()})`,
-      });
-    }
-    lastByTrackYear.set(bucket, {itemId: item.id, title: item.title, num});
-  }
-
-  // 3. Holiday / weekend check (reusing Phase 1 Thai public holiday calendar)
-  for (const item of ordered) {
-    const isoDate = getItemIsoDate(item, linkedSummaries);
-    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) continue;
-    if (isoDate < HOLIDAY_COVERAGE.from || isoDate > HOLIDAY_COVERAGE.to) continue;
-    if (!isWorkingDay(isoDate, calendar)) {
-      const holidayName =
-        calendar[isoDate] ||
-        THAI_PUBLIC_HOLIDAYS[isoDate] ||
-        ([0, 6].includes(new Date(`${isoDate}T00:00:00Z`).getUTCDay())
-          ? 'วันเสาร์/อาทิตย์'
-          : 'วันหยุดราชการ');
-      const suggested = nextWorkingDay(isoDate, calendar);
-      issues.push({
-        code: 'DATE_ON_HOLIDAY',
-        severity: 'WARNING',
-        itemIds: [item.id],
-        messageTh: `เอกสาร "${item.title}" ลงวันที่ ${isoDate} ซึ่งตรงกับ${holidayName}`,
-        suggestedFix: suggested,
-      });
-    }
-  }
-
-  // 4. Linked module incomplete alerts
-  for (const item of ordered) {
-    if (item.kind !== 'LINKED_MODULE_REF') continue;
-    const summary = linkedSummaries?.get(item.id);
-    if (!summary) continue;
-    if (!summary.found || summary.isIncomplete) {
-      issues.push({
-        code: 'LINKED_MODULE_INCOMPLETE',
-        severity: !summary.found ? 'WARNING' : 'INFO',
-        itemIds: [item.id],
-        messageTh:
-          summary.incompleteReasons.join(' · ') ||
-          `งานที่เชื่อมโยง "${item.title}" ยังดำเนินการไม่เสร็จสมบูรณ์`,
-      });
     }
   }
 

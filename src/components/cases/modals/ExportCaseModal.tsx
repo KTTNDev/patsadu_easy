@@ -58,7 +58,7 @@ export function ExportCaseModal({
           includeCoverChecklist,
           highlightBlanks: false,
         },
-        `${folder.name}_แฟ้มพร้อมพิมพ์.pdf`,
+        `${folder.title}_แฟ้มพร้อมพิมพ์.pdf`,
       );
       setStatusMsg(`ดาวน์โหลด ${res.fileName} เรียบร้อยแล้ว`);
       onNotice?.(`ส่งออก PDF แฟ้มพร้อมพิมพ์แล้ว (${res.fileName})`);
@@ -82,7 +82,7 @@ export function ExportCaseModal({
           includeRoadmapFiles,
           includeAttachmentsAndLinked,
         },
-        `${folder.name}_ชุดส่งต่อWord.zip`,
+        `${folder.title}_ชุดส่งต่อWord.zip`,
       );
       setStatusMsg(`ดาวน์โหลด ${res.fileName} เรียบร้อยแล้ว`);
       onNotice?.(`ส่งออกชุดส่งต่อ Word (.zip) แล้ว (${res.fileName})`);
@@ -101,7 +101,7 @@ export function ExportCaseModal({
       const res = await downloadCaseExport(
         '/api/cases/export/portable',
         {folder, includeBlueprints: false},
-        `${folder.name}.sarabun-case.json`,
+        `${folder.title}.sarabun-case.json`,
       );
       setStatusMsg(`ดาวน์โหลดไฟล์สำรอง ${res.fileName} เรียบร้อยแล้ว`);
       onNotice?.(`ดาวน์โหลดไฟล์สำรอง ${res.fileName} แล้ว`);
@@ -153,7 +153,7 @@ export function ExportCaseModal({
     <div className="cf-modal-backdrop" role="dialog" aria-modal="true" aria-label="ส่งออกและสำรองแฟ้มงาน">
       <div className="cf-modal">
         <div className="cf-modal-head">
-          <h2>ส่งออก &amp; สำรองแฟ้มงาน — {folder.name}</h2>
+          <h2>ส่งออก &amp; สำรองแฟ้มงาน — {folder.title}</h2>
           <button type="button" className="cf-btn cf-btn-sm" onClick={onClose} aria-label="ปิดหน้าต่าง">
             <X size={16} />
           </button>
@@ -221,7 +221,7 @@ export function ExportCaseModal({
                     >
                       {folder.stages.map(s => (
                         <option key={s.id} value={s.id}>
-                          {s.name}
+                          {s.title}
                         </option>
                       ))}
                     </select>

@@ -126,7 +126,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
     );
   }
 
-  const state = payload?.record.data ?? {materials: [], lots: [], requisitions: [], ledger: [], assets: [], assetLoans: []};
+  const state = payload?.record.data ?? {materials: [], lots: [], requisitions: [], ledger: [], assets: [], assetLoans: [], staffDirectory: []};
 
   return (
     <div className="inv-shell" data-testid="inventory-fifo-workspace">
@@ -190,6 +190,18 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
             await runAction(
               {action: 'transitionRequisition', requisitionId: req.id, transition: 'CANCEL'},
               `ยกเลิกใบเบิก ${req.requisitionRunningNo}/${req.fiscalYearBE} และคืนยอดจองแล้ว`,
+            );
+          }}
+          onUpdateMaterial={async (materialId, patch) => {
+            await runAction(
+              {action: 'updateMaterial', materialId, patch},
+              'บันทึกการแก้ไขข้อมูลวัสดุเรียบร้อยแล้ว',
+            );
+          }}
+          onDeleteMaterial={async (materialId, confirmationText, reason) => {
+            await runAction(
+              {action: 'deleteMaterial', materialId, confirmationText, reason},
+              'ดำเนินการลบ/ปิดใช้งานรายการพัสดุเรียบร้อยแล้ว',
             );
           }}
           onExport={handleExport}

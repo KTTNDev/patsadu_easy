@@ -1,6 +1,5 @@
 import {
   AlignmentType,
-  BorderStyle,
   Document,
   Packer,
   Paragraph,
@@ -11,15 +10,22 @@ import {
   TextRun,
   WidthType,
 } from 'docx';
+import {statusLabels, type Draft, type SavedDraft} from '../document';
+import {template} from '../templates';
 import {formatThaiDate, toThaiDigits, toThaiOfficialText} from '../procurement/formatting';
 import {A4_TWIPS, blackBorders, cmToTwip, fontAttributes, ptToHalfPt} from '../procurement/exporters/docx/styles';
-import {DOC_TYPE_THAI_NAMES, formatOfficialNumber, resolveCaseText} from './resolver';
+import {resolveCaseText} from './resolver';
 import type {CaseFolder, LinkedModuleSummary, RoadmapRow} from './types';
 
 const FONT = 'TH SarabunIT๙';
 
+/**
+ * Builds the live "ลายแทงประจำแฟ้ม" dynamically by joining lightweight CaseItem pointers
+ * against Core `documents` (supporting all 13 Core templates), Procurement, and Inventory.
+ */
 export function buildCaseRoadmap(
   folder: CaseFolder,
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>,
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>,
 ): RoadmapRow[] {
   const stageMap = new Map(folder.stages.map(s => [s.id, s]));
@@ -30,50 +36,85 @@ export function buildCaseRoadmap(
     return a.order - b.order;
   });
 
-  return ordered.map((item, index) => {
-    const stage = stageMap.get(item.stageId);
-    const stageName = stage?.name ?? 'เอกสารทั่วไป';
+  return ordered.map((item, index): RoadmapRow => {
+    const stageTitle = stageMap.get(item.stageId)?.title ?? 'เอกสารทั่วไป';
 
-    if (item.kind === 'GENERATED_DOC') {
-      const resolvedTitle = resolveCaseText(folder, item.title, {
+    if (item.kind === 'CORE_DOCUMENT') {
+      const draft = draftsById.get(item.documentId);
+      if (!draft) {
+        return {
+          sequence: index + 1,
+          stageId: item.stageId,
+          stageTitle,
+          itemId: item.id,
+          kind: item.kind,
+          documentId: item.documentId,
+          docTypeLabel: 'เอกสารในระบบหลัก',
+          title: `[เอกสารอยู่ในถังขยะหรือถูกลบ · ${item.documentId}]`,
+          referenceNo: '-',
+          dateIso: '',
+          dateThai: '-',
+          copies: item.copies,
+          statusBadge: 'อยู่ในถังขยะ',
+          isMissingCoreDraft: true,
+          isExternalOverride: Boolean(item.externalOverrideAttachmentId),
+          overrideNote: item.externalOverrideNote,
+        };
+      }
+
+      const resolvedTitle = resolveCaseText(folder, draft.subject, draftsById, {
         highlightBlanks: false,
         linkedSummaries,
       }).text;
+      const tpl = template(draft.type);
       const refNo =
-        item.docType === 'ANNOUNCEMENT' && item.payload.docType === 'ANNOUNCEMENT'
-          ? item.payload.registryLogNo
-            ? `ทะเบียนประกาศ ${toThaiDigits(item.payload.registryLogNo)}`
-            : 'ไม่พิมพ์เลข'
-          : formatOfficialNumber(folder, item) || 'รอจองเลข';
-      const dateIso = item.date || '';
-      const dateThai = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'รอลงวันที่';
-      const isOverride = Boolean(item.externalOverride);
+        draft.type === 'announcement'
+          ? 'ไม่พิมพ์เลข'
+          : draft.number.trim()
+            ? toThaiOfficialText(draft.number.trim())
+            : 'รอจองเลข';
+      const dateIso = draft.date || '';
+      const dateThai =
+        dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'รอลงวันที่';
+      const signedScanCount = 'signedScanCount' in draft ? draft.signedScanCount : 0;
+      const isOverride = Boolean(item.externalOverrideAttachmentId);
+      const statusBadge = isOverride
+        ? 'ใช้ฉบับแก้ไขภายนอก'
+        : signedScanCount > 0
+          ? 'เซ็นแล้ว (มีสแกน)'
+          : statusLabels[draft.status] || 'ฉบับร่าง';
+
       return {
         sequence: index + 1,
         stageId: item.stageId,
-        stageName,
+        stageTitle,
         itemId: item.id,
         kind: item.kind,
-        docTypeLabel: DOC_TYPE_THAI_NAMES[item.docType],
+        documentId: item.documentId,
+        coreTemplateId: draft.type,
+        docTypeLabel: tpl.name,
         title: resolvedTitle,
         referenceNo: refNo,
         dateIso,
         dateThai,
         copies: item.copies,
-        statusBadge: isOverride ? 'ใช้ฉบับแก้ไขภายนอก' : 'ระบบสร้าง',
+        statusBadge,
+        isMissingCoreDraft: false,
         isExternalOverride: isOverride,
-        overrideNote: item.externalOverride?.note,
+        overrideNote: item.externalOverrideNote,
+        signedScanCount,
       };
     }
 
     if (item.kind === 'EXTERNAL_FILE_SLOT') {
       const dateIso = item.externalDate || '';
-      const dateThai = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
-      const hasFile = Boolean(item.uploadedFilePath);
+      const dateThai =
+        dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
+      const hasFile = Boolean(item.attachmentId);
       return {
         sequence: index + 1,
         stageId: item.stageId,
-        stageName,
+        stageTitle,
         itemId: item.id,
         kind: item.kind,
         docTypeLabel: 'เอกสารภายนอก',
@@ -83,44 +124,43 @@ export function buildCaseRoadmap(
         dateThai,
         copies: item.copies,
         statusBadge: hasFile
-          ? item.exportBehavior === 'EMBED_UPLOADED_FILE'
+          ? item.binderBehavior === 'EMBED_UPLOADED_FILE'
             ? 'แนบไฟล์แล้ว (รวมเล่ม)'
             : 'แนบไฟล์แล้ว (พิมพ์แผ่นคั่น)'
           : 'แทรกเอกสารต้นฉบับ',
         isExternalOverride: false,
-        stampReminderNote: item.stampReminderNote || undefined,
+        stampReminderNote: item.stampReminderNote,
       };
     }
 
-    // LINKED_MODULE_REF
     const summary = linkedSummaries?.get(item.id);
-    const dateIso = summary?.date || '';
-    const dateThai = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'รอวันที่';
-    const moduleLabel =
+    const modLabel =
       item.targetModule === 'PROCUREMENT'
-        ? 'เชื่อมจัดซื้อจัดจ้าง'
+        ? 'ผูกจัดซื้อจัดจ้าง'
         : item.targetModule === 'INVENTORY_REQUISITION'
-          ? 'เชื่อมใบเบิกวัสดุ'
-          : 'เชื่อมใบยืมครุภัณฑ์';
+          ? 'ผูกใบเบิกพัสดุ'
+          : 'ผูกใบยืมครุภัณฑ์';
+    const dateIso = summary?.date || '';
+    const dateThai =
+      dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
+
     return {
       sequence: index + 1,
       stageId: item.stageId,
-      stageName,
+      stageTitle,
       itemId: item.id,
       kind: item.kind,
-      docTypeLabel: moduleLabel,
-      title: toThaiOfficialText(summary?.title || item.title),
-      referenceNo: summary?.referenceNo ? toThaiOfficialText(summary.referenceNo) : 'ยังไม่ระบุเลข',
+      docTypeLabel: modLabel,
+      title: summary?.title || item.title || modLabel,
+      referenceNo: summary?.referenceNo ? toThaiOfficialText(summary.referenceNo) : 'ยังไม่ผูก',
       dateIso,
       dateThai,
-      copies: item.copies,
-      statusBadge: summary
-        ? summary.found
-          ? summary.isIncomplete
-            ? `เชื่อมโยง (${summary.status} · ยังไม่ครบ)`
-            : `เชื่อมโยง (${summary.status})`
-          : 'ไม่พบต้นทาง'
-        : 'เชื่อมโยงโมดูล',
+      copies: 1,
+      statusBadge: summary?.found
+        ? summary.isIncomplete
+          ? 'ข้อมูลยังไม่ครบ'
+          : 'เชื่อมโยงสด'
+        : 'ยังไม่ผูกข้อมูล',
       isExternalOverride: false,
       totalAmount: summary?.totalAmount,
     };
@@ -129,160 +169,128 @@ export function buildCaseRoadmap(
 
 export function buildRoadmapChecklistText(
   folder: CaseFolder,
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>,
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>,
 ): string {
-  const rows = buildCaseRoadmap(folder, linkedSummaries);
+  const rows = buildCaseRoadmap(folder, draftsById, linkedSummaries);
   const lines: string[] = [
-    `ลายแทงเรียงแฟ้มงานสารบรรณ: ${toThaiOfficialText(folder.name)}`,
-    `ปีงบประมาณ พ.ศ. ${toThaiDigits(folder.fiscalYearBE)} · ${toThaiOfficialText(folder.agency.divisionName)} ${toThaiOfficialText(folder.agency.municipalityName)}`,
+    `ลายแทงและเช็กลิสต์แฟ้มงาน: ${toThaiOfficialText(folder.title)}`,
+    `ปีงบประมาณ พ.ศ. ${toThaiDigits(String(folder.fiscalYearBE))} · ทั้งหมด ${toThaiDigits(String(rows.length))} รายการ`,
     '='.repeat(72),
   ];
 
   let currentStage = '';
-  for (const row of rows) {
-    if (row.stageName !== currentStage) {
-      currentStage = row.stageName;
+  for (const r of rows) {
+    if (r.stageTitle !== currentStage) {
+      currentStage = r.stageTitle;
       lines.push('', `[${toThaiOfficialText(currentStage)}]`);
     }
     const amt =
-      row.totalAmount !== undefined
-        ? ` · วงเงิน ${toThaiDigits(row.totalAmount.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}))} บาท`
+      r.totalAmount !== undefined && r.totalAmount > 0
+        ? ` · ยอด ${toThaiDigits(r.totalAmount.toLocaleString('en-US', {minimumFractionDigits: 2}))} บาท`
         : '';
-    const overrideInfo = row.overrideNote ? ` (${row.overrideNote})` : '';
-    const stampInfo = row.stampReminderNote ? ` [เตือน: ${row.stampReminderNote}]` : '';
     lines.push(
-      `☐ ${toThaiDigits(row.sequence)}. ${row.title} | ${row.docTypeLabel} | เลขที่: ${row.referenceNo} | วันที่: ${row.dateThai} | ${toThaiDigits(row.copies)} ชุด | ${row.statusBadge}${amt}${overrideInfo}${stampInfo}`,
+      `  ${toThaiDigits(String(r.sequence))}. [${r.docTypeLabel}] ${r.title} | เลขที่: ${r.referenceNo} | วันที่: ${r.dateThai} | ${toThaiDigits(String(r.copies))} ชุด | ${r.statusBadge}${amt}`,
     );
+    if (r.stampReminderNote) {
+      lines.push(`     หมายเหตุ: ${toThaiOfficialText(r.stampReminderNote)}`);
+    }
   }
-
-  return lines.join('\r\n');
+  return lines.join('\n');
 }
 
 export async function renderRoadmapChecklistDocx(
   folder: CaseFolder,
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>,
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>,
 ): Promise<Buffer> {
-  const rows = buildCaseRoadmap(folder, linkedSummaries);
-  const contentWidth = A4_TWIPS.width - cmToTwip(2.0) - cmToTwip(2.0);
-  const colWidths = [
-    Math.round(contentWidth * 0.08),
-    Math.round(contentWidth * 0.34),
-    Math.round(contentWidth * 0.18),
-    Math.round(contentWidth * 0.16),
-    Math.round(contentWidth * 0.14),
-    contentWidth -
-      Math.round(contentWidth * 0.08) -
-      Math.round(contentWidth * 0.34) -
-      Math.round(contentWidth * 0.18) -
-      Math.round(contentWidth * 0.16) -
-      Math.round(contentWidth * 0.14),
-  ];
-
-  const makeRun = (text: string, bold = false, sizePt = 14) =>
+  const rows = buildCaseRoadmap(folder, draftsById, linkedSummaries);
+  const run = (text: string, bold = false, sizePt = 15) =>
     new TextRun({
       text,
-      font: fontAttributes(FONT),
       bold,
-      boldComplexScript: bold,
       size: ptToHalfPt(sizePt),
-      sizeComplexScript: ptToHalfPt(sizePt),
-      color: '000000',
-      language: {value: 'th-TH', eastAsia: 'th-TH', bidirectional: 'th-TH'},
+      font: fontAttributes(FONT),
     });
 
-  const cell = (
-    text: string,
-    width: number,
-    bold = false,
-    align: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT,
-  ) =>
-    new TableCell({
-      width: {size: width, type: WidthType.DXA},
-      borders: blackBorders,
-      margins: {top: 50, bottom: 50, left: 70, right: 70},
-      children: [
-        new Paragraph({
-          alignment: align,
-          spacing: {before: 0, after: 0},
-          children: [makeRun(text, bold, 14)],
-        }),
-      ],
-    });
-
+  const colWidths = [800, 1800, 3200, 1500, 1300, 900];
   const headerRow = new TableRow({
     tableHeader: true,
-    cantSplit: true,
-    children: [
-      cell('ลำดับ', colWidths[0], true, AlignmentType.CENTER),
-      cell('รายการเอกสาร / รอบเสนอแฟ้ม', colWidths[1], true, AlignmentType.CENTER),
-      cell('เลขที่อ้างอิง', colWidths[2], true, AlignmentType.CENTER),
-      cell('วันที่', colWidths[3], true, AlignmentType.CENTER),
-      cell('สถานะ / แหล่งที่มา', colWidths[4], true, AlignmentType.CENTER),
-      cell('ตรวจ', colWidths[5], true, AlignmentType.CENTER),
-    ],
+    children: ['ลำดับ', 'รอบเสนอเซ็น', 'รายการเอกสาร', 'เลขที่', 'วันที่', 'จำนวน/สถานะ'].map(
+      (label, i) =>
+        new TableCell({
+          width: {size: colWidths[i], type: WidthType.DXA},
+          borders: blackBorders,
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [run(label, true, 14)],
+            }),
+          ],
+        }),
+    ),
   });
 
-  const bodyRows = rows.map(
-    row =>
+  const dataRows = rows.map(
+    r =>
       new TableRow({
-        cantSplit: true,
         children: [
-          cell(toThaiDigits(row.sequence), colWidths[0], false, AlignmentType.CENTER),
-          cell(`${row.title}\n(${toThaiOfficialText(row.stageName)})`, colWidths[1]),
-          cell(row.referenceNo, colWidths[2], false, AlignmentType.CENTER),
-          cell(row.dateThai, colWidths[3], false, AlignmentType.CENTER),
-          cell(`${row.statusBadge} · ${toThaiDigits(row.copies)} ชุด`, colWidths[4]),
-          cell('☐', colWidths[5], false, AlignmentType.CENTER),
-        ],
+          toThaiDigits(String(r.sequence)),
+          toThaiOfficialText(r.stageTitle),
+          `${r.title} (${r.docTypeLabel})`,
+          r.referenceNo,
+          r.dateThai,
+          `${toThaiDigits(String(r.copies))} ชุด · ${r.statusBadge}`,
+        ].map(
+          (val, i) =>
+            new TableCell({
+              width: {size: colWidths[i], type: WidthType.DXA},
+              borders: blackBorders,
+              children: [
+                new Paragraph({
+                  alignment: i === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
+                  children: [run(val, false, 14)],
+                }),
+              ],
+            }),
+        ),
       }),
   );
 
   const doc = new Document({
-    creator: 'sarabun-cases',
-    title: `ใบปะหน้าลายแทงเรียงแฟ้ม — ${folder.name}`,
     sections: [
       {
         properties: {
           page: {
-            size: A4_TWIPS,
+            size: {width: A4_TWIPS.width, height: A4_TWIPS.height},
             margin: {
-              top: cmToTwip(2.0),
-              bottom: cmToTwip(2.0),
-              left: cmToTwip(2.0),
-              right: cmToTwip(2.0),
+              top: cmToTwip(2),
+              bottom: cmToTwip(2),
+              left: cmToTwip(2.2),
+              right: cmToTwip(2),
             },
           },
         },
         children: [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: {before: 0, after: 80},
-            children: [makeRun('ใบปะหน้าลายแทงเรียงแฟ้มงานสารบรรณ', true, 20)],
+            children: [run('ใบปะหน้าลายแทงและเช็กลิสต์ประจำแฟ้มงานสารบรรณ', true, 18)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: {before: 0, after: 120},
+            spacing: {after: 160},
             children: [
-              makeRun(
-                `${toThaiOfficialText(folder.name)} · ปีงบประมาณ พ.ศ. ${toThaiDigits(folder.fiscalYearBE)}`,
+              run(
+                `${toThaiOfficialText(folder.title)} · ปีงบประมาณ พ.ศ. ${toThaiDigits(String(folder.fiscalYearBE))}`,
                 false,
                 16,
               ),
             ],
           }),
           new Table({
-            width: {size: contentWidth, type: WidthType.DXA},
-            columnWidths: colWidths,
+            width: {size: 9500, type: WidthType.DXA},
             layout: TableLayoutType.FIXED,
-            borders: {
-              top: {style: BorderStyle.SINGLE, size: 4, color: '000000'},
-              bottom: {style: BorderStyle.SINGLE, size: 4, color: '000000'},
-              left: {style: BorderStyle.SINGLE, size: 4, color: '000000'},
-              right: {style: BorderStyle.SINGLE, size: 4, color: '000000'},
-              insideHorizontal: {style: BorderStyle.SINGLE, size: 4, color: '000000'},
-              insideVertical: {style: BorderStyle.SINGLE, size: 4, color: '000000'},
-            },
-            rows: [headerRow, ...bodyRows],
+            rows: [headerRow, ...dataRows],
           }),
         ],
       },

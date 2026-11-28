@@ -10,6 +10,7 @@ import { listDrafts, writeDraft, removeDraft, readDraft, auditHistory, getSettin
 import { syncToDrive } from "@/lib/drive";
 import { validateAttachments } from "@/lib/attachments";
 import { validateAppendixImages } from "@/lib/appendix";
+import { ensureCasesMigrated, sqliteCaseRepository } from "@/lib/cases/server-context";
 const uuid = z.string().uuid();
 const versionSchema = z.number().int().positive();
 export async function saveDocument(input: unknown, id?: string, version?: number) {
@@ -18,7 +19,23 @@ export async function saveDocument(input: unknown, id?: string, version?: number
     validateAttachments(draft); validateAppendixImages(draft);
     if (id) { uuid.parse(id); versionSchema.parse(version); }
     if (draft.status === "reviewed" && reviewIssues(draft).length) throw new Error("ข้อมูลที่จำเป็นยังไม่ครบ: " + reviewIssues(draft).join(" · "));
-    const saved = writeDraft(draft,id,version); revalidatePath("/"); return {ok:true as const, data:saved};
+    const saved = writeDraft(draft,id,version);
+    try {
+      await ensureCasesMigrated();
+      if (saved.caseFolderSource?.caseId) {
+        sqliteCaseRepository.attachCoreDocument(
+          saved.caseFolderSource.caseId,
+          saved.caseFolderSource.stageId || "",
+          saved.id,
+          { itemId: saved.caseFolderSource.itemId },
+        );
+      } else if (id) {
+        sqliteCaseRepository.detachCoreDocument(saved.id);
+      }
+    } catch {
+      // Non-fatal if case folder does not exist
+    }
+    revalidatePath("/"); return {ok:true as const, data:saved};
   } catch (e) { return {ok:false as const,error:e instanceof z.ZodError ? e.issues[0].message : e instanceof Error ? e.message : "บันทึกไม่สำเร็จ"}; }
 }
 export async function getDocuments() { await requireUser(); return listDrafts(); }

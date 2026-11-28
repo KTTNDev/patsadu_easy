@@ -1,21 +1,18 @@
 'use client';
-import type {SavedDraft} from '@/lib/document';
-import {formatThaiDate, toThaiDigits, toThaiOfficialText} from '@/lib/procurement/formatting';
-import type {AgencyConfig, SignatoryChain} from '@/lib/procurement/types';
-import {DOC_TYPE_THAI_NAMES, formatOfficialNumber, resolveCaseText} from '@/lib/cases/resolver';
+import {statusLabels, type SavedDraft} from '@/lib/document';
+import {template, type DocumentType} from '@/lib/templates';
+import {formatThaiDate, toThaiOfficialText} from '@/lib/procurement/formatting';
+import {resolveCaseText} from '@/lib/cases/resolver';
 import type {
   CaseBlueprint,
-  CaseDocType,
   CaseDomainState,
   CaseFolder,
   CaseItem,
   CaseValidationIssue,
   ExternalFileSlotItem,
-  GeneratedDocItem,
   LinkedModuleRefItem,
   LinkedModuleSummary,
   LinkedModuleTarget,
-  MemoApprovalChain,
   RoadmapRow,
 } from '@/lib/cases/types';
 
@@ -51,16 +48,35 @@ export interface AvailableAssetLoanLink {
   status: string;
 }
 
+export interface AvailableCoreDraftLink {
+  id: string;
+  type: DocumentType;
+  typeName: string;
+  subject: string;
+  number: string;
+  date: string;
+  status: string;
+  updatedAt: string;
+  caseId?: string;
+}
+
 export interface CaseDomainPayload {
   record: {
     data: CaseDomainState;
     version: number;
     updatedAt: string;
   };
-  defaults: {
-    agency: AgencyConfig;
-    signatories: SignatoryChain;
+  orgDefaults: {
+    name: string;
+    department: string;
+    address: string;
+    phone: string;
+    prefix: string;
+    signerName: string;
+    signerPosition: string;
   };
+  draftsById: Record<string, SavedDraft>;
+  availableCoreDrafts: AvailableCoreDraftLink[];
   linkedSummariesByFolder: Record<string, Record<string, LinkedModuleSummary>>;
   availableProcurement: AvailableProcurementLink[];
   availableRequisitions: AvailableInventoryReqLink[];
@@ -71,7 +87,7 @@ export interface CaseDomainPayload {
     email: string;
   };
   createdId?: string;
-  reservedRunningNo?: string;
+  createdDocument?: SavedDraft;
 }
 
 export interface UploadedCaseFile {
@@ -79,32 +95,17 @@ export interface UploadedCaseFile {
   path: string;
   originalName: string;
   fileType: 'PDF' | 'DOCX' | 'IMAGE';
-  mime: string;
   pages: number;
-  bytesLength: number;
   uploadedAt: string;
-}
-
-export interface LinkedCaseCoreDraft {
-  id: string;
-  folder_id: string;
-  item_id: string;
-  draft_id: string;
-  copies: number;
-  source_version: number;
-  synced_at: string;
-  draft: SavedDraft | null;
-  localFileWarning?: string | null;
 }
 
 export interface PreviewHtmlResponse {
   html: string;
-  docType: CaseDocType;
-  coreType?: string;
+  coreType: DocumentType;
   title: string;
+  documentId: string;
   validationIssues: CaseValidationIssue[];
   linkedSummaries: Record<string, LinkedModuleSummary>;
-  boundCoreDraft?: {id: string; version: number; type: string} | null;
 }
 
 async function parseError(res: Response, fallback: string): Promise<string> {
@@ -139,7 +140,7 @@ export async function postCaseAction(body: Record<string, unknown>): Promise<Cas
   return (await res.json()) as CaseDomainPayload;
 }
 
-export async function uploadCaseExternalFile(file: File): Promise<UploadedCaseFile> {
+export async function uploadCaseAttachmentFile(file: File): Promise<UploadedCaseFile> {
   const form = new FormData();
   form.set('file', file);
   const res = await fetch('/api/cases/domain', {
@@ -154,8 +155,6 @@ export async function fetchCasePreviewHtml(input: {
   folder: CaseFolder;
   itemId: string;
   highlightBlanks?: boolean;
-  copyNumber?: number;
-  preferBound?: boolean;
 }): Promise<PreviewHtmlResponse> {
   const res = await fetch('/api/cases/preview-html', {
     method: 'POST',
@@ -164,28 +163,6 @@ export async function fetchCasePreviewHtml(input: {
   });
   if (!res.ok) throw new Error(await parseError(res, 'สร้างตัวอย่างเอกสาร A4 ไม่สำเร็จ'));
   return (await res.json()) as PreviewHtmlResponse;
-}
-
-export async function fetchCaseCoreDrafts(folderId: string): Promise<LinkedCaseCoreDraft[]> {
-  const res = await fetch(`/api/cases/core-drafts?folderId=${encodeURIComponent(folderId)}`, {
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(await parseError(res, 'โหลดรายการร่างในระบบหลัก (Core) ไม่สำเร็จ'));
-  return (await res.json()) as LinkedCaseCoreDraft[];
-}
-
-export async function bindCaseCoreDraftsApi(
-  folderId: string,
-  mode: 'create' | 'sync',
-  itemIds?: string[],
-): Promise<LinkedCaseCoreDraft[]> {
-  const res = await fetch('/api/cases/core-drafts', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({folderId, mode, itemIds}),
-  });
-  if (!res.ok) throw new Error(await parseError(res, 'เชื่อมร่างหนังสือในระบบหลัก (Core) ไม่สำเร็จ'));
-  return (await res.json()) as LinkedCaseCoreDraft[];
 }
 
 function filenameFromDisposition(header: string | null, fallback: string): string {
@@ -271,182 +248,36 @@ export function currentFiscalYearBE(): number {
   return now.getFullYear() + 543 + (now.getMonth() >= 9 ? 1 : 0);
 }
 
-export function todayIsoDate(): string {
-  return new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Bangkok'});
-}
-
 export function createBlankCaseFolder(input: {
-  name: string;
+  title: string;
   fiscalYearBE: number;
   category: string;
   description?: string;
-  agency: AgencyConfig;
-  signatories: SignatoryChain;
 }): CaseFolder {
   const now = new Date().toISOString();
   const stage1Id = `stage-${crypto.randomUUID().slice(0, 8)}`;
   const stage2Id = `stage-${crypto.randomUUID().slice(0, 8)}`;
   return {
     id: crypto.randomUUID(),
-    name: input.name.trim(),
+    title: input.title.trim(),
     fiscalYearBE: input.fiscalYearBE,
     category: input.category.trim() || 'โครงการทั่วไป',
-    status: 'DRAFT',
+    status: 'ACTIVE',
     description: input.description?.trim() ?? '',
-    agency: structuredClone(input.agency),
-    signatories: structuredClone(input.signatories),
     variables: [
-      {key: 'projectName', label: 'ชื่อโครงการ', value: input.name.trim(), kind: 'text'},
+      {key: 'projectName', label: 'ชื่อโครงการ', value: input.title.trim(), kind: 'text'},
       {key: 'eventDate', label: 'วันจัดงาน', value: '', kind: 'date'},
       {key: 'eventLocation', label: 'สถานที่', value: '', kind: 'text'},
       {key: 'budgetAmount', label: 'งบประมาณ (บาท)', value: '', kind: 'money'},
     ],
     stages: [
-      {id: stage1Id, name: 'รอบที่ 1 ขออนุมัติโครงการและคำสั่ง', order: 0},
-      {id: stage2Id, name: 'รอบที่ 2 ดำเนินงาน จัดซื้อ และเบิกจ่าย', order: 1},
+      {id: stage1Id, title: 'รอบที่ 1 ขออนุมัติโครงการและคำสั่ง', order: 0},
+      {id: stage2Id, title: 'รอบที่ 2 ดำเนินงาน จัดซื้อ และเบิกจ่าย', order: 1},
     ],
     items: [],
     createdAt: now,
     updatedAt: now,
   };
-}
-
-export function createDefaultGeneratedDocItem(
-  docType: CaseDocType,
-  stageId: string,
-  order: number,
-  agency: AgencyConfig,
-  options?: {title?: string; approvalChain?: MemoApprovalChain},
-): GeneratedDocItem {
-  const id = `doc-${crypto.randomUUID().slice(0, 8)}`;
-  const base = {
-    id,
-    order,
-    stageId,
-    copies: 1,
-    kind: 'GENERATED_DOC' as const,
-    docType,
-    runningNo: '',
-    date: todayIsoDate(),
-  };
-
-  switch (docType) {
-    case 'INTERNAL_MEMO':
-      return {
-        ...base,
-        track: 'INTERNAL_MEMO',
-        title: options?.title || 'ขออนุมัติดำเนินการ{{var.projectName}}',
-        payload: {
-          docType: 'INTERNAL_MEMO',
-          recipient: `นายก${agency.municipalityName}`,
-          useStructuredSections: true,
-          sections: {
-            background: 'ด้วย{{var.projectName}} มีกำหนดดำเนินการในวันที่ {{var.eventDate}} ณ {{var.eventLocation}}',
-            facts: '',
-            legalBasis: '',
-            proposal: 'จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ',
-          },
-          bodyParagraphs: [],
-          tables: [],
-          closing: 'จึงเรียนมาเพื่อโปรดพิจารณา',
-          approvalChain: options?.approvalChain ?? '3_TIER',
-        },
-      };
-    case 'EXTERNAL_LETTER':
-      return {
-        ...base,
-        track: 'EXTERNAL_LETTER',
-        title: options?.title || 'ขอความอนุเคราะห์ดำเนินการตาม{{var.projectName}}',
-        payload: {
-          docType: 'EXTERNAL_LETTER',
-          recipient: '',
-          references: [],
-          enclosures: [],
-          bodyParagraphs: [
-            'ด้วยเทศบาลตำบลฉลองกำหนดจัด{{var.projectName}} ในวันที่ {{var.eventDate}} ณ {{var.eventLocation}}',
-          ],
-          tables: [],
-          closing: 'ขอแสดงความนับถือ',
-        },
-      };
-    case 'MUNICIPAL_ORDER':
-      return {
-        ...base,
-        track: 'MUNICIPAL_ORDER',
-        title: options?.title || 'แต่งตั้งคณะกรรมการดำเนินงาน{{var.projectName}}',
-        payload: {
-          docType: 'MUNICIPAL_ORDER',
-          preambleParagraphs: ['เพื่อให้การดำเนินงาน{{var.projectName}} เป็นไปด้วยความเรียบร้อยและมีประสิทธิภาพ'],
-          appointees: [{fullName: '', position: '', role: 'ประธานกรรมการ'}],
-          dutiesParagraphs: ['มีหน้าที่ควบคุม กำกับ ดูแลการดำเนินงานให้เป็นไปตามวัตถุประสงค์ของโครงการ'],
-          effectiveNote: 'ทั้งนี้ ตั้งแต่บัดนี้เป็นต้นไป',
-          routingStripMode: 'FIRST_COPY_ONLY',
-        },
-      };
-    case 'ANNOUNCEMENT':
-      return {
-        ...base,
-        track: 'ANNOUNCEMENT',
-        title: options?.title || 'ประกาศ{{var.projectName}}',
-        payload: {
-          docType: 'ANNOUNCEMENT',
-          registryLogNo: '',
-          bodyParagraphs: ['ด้วยเทศบาลตำบลฉลองได้กำหนดจัด{{var.projectName}} ในวันที่ {{var.eventDate}}'],
-          tables: [],
-          closingNote: 'จึงประกาศให้ทราบโดยทั่วกัน',
-          routingStripMode: 'FIRST_COPY_ONLY',
-        },
-      };
-    case 'CERTIFICATE_OR_INVITATION':
-      return {
-        ...base,
-        track: 'EXTERNAL_LETTER',
-        title: options?.title || 'ขอเชิญเป็นวิทยากร/เข้าร่วม{{var.projectName}}',
-        payload: {
-          docType: 'CERTIFICATE_OR_INVITATION',
-          variant: 'INVITATION',
-          certificateNo: '',
-          recipient: '',
-          references: [],
-          enclosures: ['กำหนดการ จำนวน ๑ ชุด'],
-          eventDate: '{{var.eventDate}}',
-          eventTime: '๐๙.๐๐ - ๑๖.๐๐ น.',
-          eventLocation: '{{var.eventLocation}}',
-          bodyParagraphs: ['ด้วยเทศบาลตำบลฉลองกำหนดจัด{{var.projectName}} จึงขอเรียนเชิญท่านเข้าร่วมตามวัน เวลา และสถานที่ดังกล่าว'],
-          closing: 'ขอแสดงความนับถือ',
-        },
-      };
-    case 'PROJECT_PROPOSAL_OR_ATTACHMENT':
-      return {
-        ...base,
-        track: 'NONE',
-        title: options?.title || 'ร่างโครงการ {{var.projectName}}',
-        payload: {
-          docType: 'PROJECT_PROPOSAL_OR_ATTACHMENT',
-          subtitle: `ประจำปีงบประมาณ พ.ศ. ${currentFiscalYearBE()}`,
-          projectName: '{{var.projectName}}',
-          rationale: '',
-          objectives: ['เพื่อพัฒนาศักยภาพกลุ่มเป้าหมายตามแผนพัฒนาท้องถิ่น'],
-          targets: ['กลุ่มเป้าหมายในเขตเทศบาลตำบลฉลอง'],
-          scheduleAndLocation: 'วันที่ {{var.eventDate}} ณ {{var.eventLocation}}',
-          budgetSummary: 'งบประมาณทั้งสิ้น {{var.budgetAmount}} บาท',
-          extraSections: [],
-        },
-      };
-    case 'PHOTO_SHEET':
-      return {
-        ...base,
-        track: 'NONE',
-        title: options?.title || 'ภาพถ่ายกิจกรรม {{var.projectName}}',
-        payload: {
-          docType: 'PHOTO_SHEET',
-          subtitle: 'วันที่ {{var.eventDate}} ณ {{var.eventLocation}}',
-          layout: '2_PER_PAGE',
-          photos: [],
-          certificationText: 'ขอรับรองว่าเป็นเอกสารที่ถูกต้อง',
-        },
-      };
-  }
 }
 
 export function createExternalSlotItem(
@@ -463,7 +294,7 @@ export function createExternalSlotItem(
     title,
     externalDocNo: '',
     externalDate: '',
-    exportBehavior: 'PRINT_DIVIDER_CHECKLIST',
+    binderBehavior: 'PRINT_DIVIDER_CHECKLIST',
     stampReminderNote: 'รับรองสำเนาถูกต้อง',
   };
 }
@@ -480,7 +311,6 @@ export function createLinkedModuleItem(input: {
     id: `link-${crypto.randomUUID().slice(0, 8)}`,
     order: input.order,
     stageId: input.stageId,
-    copies: 1,
     kind: 'LINKED_MODULE_REF',
     targetModule: input.targetModule,
     targetId: input.targetId,
@@ -491,6 +321,7 @@ export function createLinkedModuleItem(input: {
 
 export function buildClientRoadmap(
   folder: CaseFolder,
+  draftsById: ReadonlyMap<string, SavedDraft>,
   linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>,
 ): RoadmapRow[] {
   const stageMap = new Map(folder.stages.map(s => [s.id, s]));
@@ -502,48 +333,80 @@ export function buildClientRoadmap(
   });
 
   return ordered.map((item: CaseItem, index: number): RoadmapRow => {
-    const stageName = stageMap.get(item.stageId)?.name ?? 'เอกสารทั่วไป';
+    const stageTitle = stageMap.get(item.stageId)?.title ?? 'เอกสารทั่วไป';
 
-    if (item.kind === 'GENERATED_DOC') {
-      const resolvedTitle = resolveCaseText(folder, item.title, {
+    if (item.kind === 'CORE_DOCUMENT') {
+      const draft = draftsById.get(item.documentId);
+      if (!draft) {
+        return {
+          sequence: index + 1,
+          stageId: item.stageId,
+          stageTitle,
+          itemId: item.id,
+          kind: item.kind,
+          documentId: item.documentId,
+          docTypeLabel: 'เอกสาร Core',
+          title: '[เอกสารอยู่ในถังขยะหรือถูกลบ]',
+          referenceNo: '-',
+          dateIso: '',
+          dateThai: '-',
+          copies: item.copies,
+          statusBadge: 'ไม่พบในระบบ Core',
+          isExternalOverride: false,
+          isMissingCoreDraft: true,
+        };
+      }
+
+      const tpl = template(draft.type);
+      const resolvedTitle = resolveCaseText(folder, draft.subject || tpl.name, draftsById, {
         highlightBlanks: false,
         linkedSummaries,
       }).text;
-      const refNo =
-        item.docType === 'ANNOUNCEMENT' && item.payload.docType === 'ANNOUNCEMENT'
-          ? item.payload.registryLogNo
-            ? `ทะเบียนประกาศ ${toThaiDigits(item.payload.registryLogNo)}`
-            : 'ไม่พิมพ์เลข'
-          : formatOfficialNumber(folder, item) || 'รอจองเลข';
-      const dateIso = item.date || '';
-      const dateThai = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'รอลงวันที่';
-      const isOverride = Boolean(item.externalOverride);
+      const refNo = draft.number?.trim()
+        ? toThaiOfficialText(draft.number.trim())
+        : draft.type === 'announcement'
+          ? 'ไม่พิมพ์เลข'
+          : 'รอจองเลข';
+      const dateIso = draft.date || '';
+      const dateThai =
+        dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'รอลงวันที่';
+      const isOverride = Boolean(item.externalOverrideAttachmentId);
+      const signedScanCount = draft.signedScanCount ?? 0;
+
       return {
         sequence: index + 1,
         stageId: item.stageId,
-        stageName,
+        stageTitle,
         itemId: item.id,
         kind: item.kind,
-        docTypeLabel: DOC_TYPE_THAI_NAMES[item.docType],
+        documentId: draft.id,
+        docTypeLabel: tpl.name,
         title: resolvedTitle,
         referenceNo: refNo,
         dateIso,
         dateThai,
         copies: item.copies,
-        statusBadge: isOverride ? 'ใช้ฉบับแก้ไขภายนอก' : 'ระบบสร้าง',
+        statusBadge: isOverride
+          ? 'ใช้ฉบับแก้ไขภายนอก'
+          : signedScanCount > 0
+            ? `สแกนลงนามแล้ว (${signedScanCount})`
+            : statusLabels[draft.status] ?? 'ร่าง',
         isExternalOverride: isOverride,
-        overrideNote: item.externalOverride?.note,
+        overrideNote: item.externalOverrideNote,
       };
     }
 
     if (item.kind === 'EXTERNAL_FILE_SLOT') {
       const dateIso = item.externalDate || '';
-      const dateThai = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
-      const hasFile = Boolean(item.uploadedFilePath);
+      const dateThai =
+        dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)
+          ? formatThaiDate(dateIso)
+          : 'ยังไม่ระบุวันที่';
+      const hasFile = Boolean(item.attachmentId);
       return {
         sequence: index + 1,
         stageId: item.stageId,
-        stageName,
+        stageTitle,
         itemId: item.id,
         kind: item.kind,
         docTypeLabel: 'เอกสารภายนอก',
@@ -553,7 +416,7 @@ export function buildClientRoadmap(
         dateThai,
         copies: item.copies,
         statusBadge: hasFile
-          ? item.exportBehavior === 'EMBED_UPLOADED_FILE'
+          ? item.binderBehavior === 'EMBED_UPLOADED_FILE'
             ? 'แนบไฟล์แล้ว (รวมเล่ม)'
             : 'แนบไฟล์แล้ว (พิมพ์แผ่นคั่น)'
           : 'แทรกเอกสารต้นฉบับ',
@@ -570,20 +433,21 @@ export function buildClientRoadmap(
           ? 'ผูกใบเบิกพัสดุ'
           : 'ผูกใบยืมครุภัณฑ์';
     const dateIso = summary?.date || '';
-    const dateThai = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
+    const dateThai =
+      dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
 
     return {
       sequence: index + 1,
       stageId: item.stageId,
-      stageName,
+      stageTitle,
       itemId: item.id,
       kind: item.kind,
       docTypeLabel: modLabel,
-      title: summary?.title || item.title,
+      title: summary?.title || item.title || modLabel,
       referenceNo: summary?.referenceNo ? toThaiOfficialText(summary.referenceNo) : 'ยังไม่ผูก',
       dateIso,
       dateThai,
-      copies: item.copies,
+      copies: 1,
       statusBadge: summary?.found
         ? summary.isIncomplete
           ? 'ข้อมูลยังไม่ครบ'

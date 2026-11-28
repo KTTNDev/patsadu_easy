@@ -1,8 +1,30 @@
+const isInventoryOnly =
+  process.env.NEXT_PUBLIC_APP_MODE === "INVENTORY_ONLY" || process.env.VERCEL === "1";
+
 const config = {
-  distDir: process.env.SARABUN_BUILD === "desktop" ? ".next-desktop" : process.env.SARABUN_BUILD === "procurement-lab" ? ".next-procurement-lab" : process.env.SARABUN_BUILD === "procurement-main-demo" ? ".next-procurement-main" : ".next-workspace",
+  distDir:
+    process.env.VERCEL === "1"
+      ? ".next"
+      : process.env.SARABUN_BUILD === "desktop"
+        ? ".next-desktop"
+        : process.env.SARABUN_BUILD === "procurement-lab"
+          ? ".next-procurement-lab"
+          : process.env.SARABUN_BUILD === "procurement-main-demo"
+            ? ".next-procurement-main"
+            : ".next-workspace",
   output: process.env.SARABUN_BUILD === "desktop" ? "standalone" : undefined,
-  serverExternalPackages: ["playwright"],
-  outputFileTracingIncludes: { "/*": ["node_modules/playwright/**/*", "node_modules/playwright-core/**/*"] },
+  serverExternalPackages: ["playwright", "playwright-core"],
+  ...(isInventoryOnly
+    ? {
+        outputFileTracingExcludes: {
+          "/*": ["node_modules/playwright/**/*", "node_modules/playwright-core/**/*"],
+        },
+      }
+    : {
+        outputFileTracingIncludes: {
+          "/*": ["node_modules/playwright/**/*", "node_modules/playwright-core/**/*"],
+        },
+      }),
   experimental: {
     cpus: 1,
     serverActions: { bodySizeLimit: "12mb" },

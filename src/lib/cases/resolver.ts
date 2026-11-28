@@ -1,367 +1,289 @@
-import {
-  formatThaiDate,
-  toThaiDigits,
-  toThaiOfficialText,
-} from '../procurement/formatting';
+import type {Draft, SavedDraft} from '../document';
+import {template} from '../templates';
+import {formatThaiDate, toThaiOfficialText} from '../procurement/formatting';
 import type {
-  CaseDocType,
   CaseFolder,
-  CaseItem,
   CrossRefToken,
-  GeneratedDocItem,
   LinkedModuleSummary,
   ResolveOptions,
   ResolvedTextResult,
   TextRunSegment,
 } from './types';
 
-const TOKEN_REGEX = /\{\{\s*(var\.([A-Za-z_][A-Za-z0-9_]*)|ref:([^:}\s]+)(?::(full|short))?)\s*\}\}/g;
+const TOKEN_REGEX =
+  /\{\{\s*(var\.([A-Za-z_][A-Za-z0-9_]*)|ref:([^:}\s]+)(?::(full|short))?)\s*\}\}/g;
 const BLANK_DOTTED = '...........';
 
-export const DOC_TYPE_THAI_NAMES: Record<CaseDocType, string> = {
-  INTERNAL_MEMO: 'บันทึกข้อความ',
-  EXTERNAL_LETTER: 'หนังสือภายนอก',
-  MUNICIPAL_ORDER: 'คำสั่ง',
-  ANNOUNCEMENT: 'ประกาศ',
-  CERTIFICATE_OR_INVITATION: 'หนังสือรับรอง/เชิญ',
-  PROJECT_PROPOSAL_OR_ATTACHMENT: 'เอกสารประกอบ/โครงการ',
-  PHOTO_SHEET: 'หน้ารูปภาพประกอบ',
-};
-
-export function extractCrossRefTokens(text: string): CrossRefToken[] {
-  const results: CrossRefToken[] = [];
-  for (const match of text.matchAll(TOKEN_REGEX)) {
-    const refId = match[3];
-    if (!refId) continue;
-    const mode = (match[4] === 'short' ? 'short' : 'full') as 'full' | 'short';
-    results.push({raw: match[0], itemId: refId, mode});
-  }
-  return results;
-}
-
-export function extractAllItemCrossRefs(item: CaseItem): CrossRefToken[] {
-  if (item.kind !== 'GENERATED_DOC') return [];
-  const raw = JSON.stringify(item.payload) + ' ' + item.title;
-  return extractCrossRefTokens(raw);
-}
-
-export function formatOfficialNumber(
-  folder: CaseFolder,
-  item: GeneratedDocItem,
-): string {
-  const raw = item.runningNo?.trim() || '';
-  if (item.docType === 'ANNOUNCEMENT') {
-    return ''; // Track 3 announcements never print their registry log number on the document
-  }
-  if (!raw) return '';
-  const digits = toThaiDigits(raw);
-  switch (item.docType) {
-    case 'INTERNAL_MEMO':
-      return raw.includes('/')
-        ? toThaiOfficialText(raw)
-        : toThaiOfficialText(`${folder.agency.codes.internalMemoPrefix}/${digits}`);
-    case 'EXTERNAL_LETTER':
-      return raw.includes('/')
-        ? toThaiOfficialText(raw)
-        : toThaiOfficialText(`${folder.agency.codes.externalLetterPrefix}/${digits}`);
-    case 'MUNICIPAL_ORDER': {
-      const yearBE =
-        item.payload.docType === 'MUNICIPAL_ORDER' && item.payload.orderYearBE
-          ? item.payload.orderYearBE
-          : item.date
-            ? Number(item.date.slice(0, 4)) + 543
-            : folder.fiscalYearBE;
-      return raw.includes('/')
-        ? toThaiDigits(raw)
-        : toThaiDigits(`${digits}/${yearBE}`);
+export function extractCrossRefTokens(raw: string): CrossRefToken[] {
+  const tokens: CrossRefToken[] = [];
+  if (!raw || !raw.includes('{{')) return tokens;
+  let match: RegExpExecArray | null;
+  const re = new RegExp(TOKEN_REGEX.source, 'g');
+  while ((match = re.exec(raw)) !== null) {
+    if (match[3]) {
+      tokens.push({
+        raw: match[0],
+        targetId: match[3],
+        mode: (match[4] as 'full' | 'short' | undefined) ?? 'full',
+      });
     }
-    case 'CERTIFICATE_OR_INVITATION':
-      if (item.payload.docType === 'CERTIFICATE_OR_INVITATION' && item.payload.variant === 'INVITATION') {
-        return raw.includes('/')
-          ? toThaiOfficialText(raw)
-          : toThaiOfficialText(`${folder.agency.codes.externalLetterPrefix}/${digits}`);
-      }
-      return toThaiOfficialText(raw);
-    default:
-      return toThaiOfficialText(raw);
   }
+  return tokens;
 }
 
-export function formatVariableValue(
-  folder: CaseFolder,
-  key: string,
-): {found: boolean; resolved: string; isBlank: boolean} {
-  const entry = folder.variables.find(v => v.key === key);
-  if (!entry) return {found: false, resolved: '', isBlank: true};
-  const trimmed = entry.value.trim();
-  if (!trimmed) return {found: true, resolved: '', isBlank: true};
-  if (entry.kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return {found: true, resolved: formatThaiDate(trimmed), isBlank: false};
-  }
-  if (entry.kind === 'money') {
-    const num = Number(trimmed.replace(/,/g, ''));
-    if (Number.isFinite(num)) {
+export function formatCoreDraftCitation(
+  draft: Pick<Draft, 'type' | 'department' | 'organization' | 'number' | 'date' | 'subject'>,
+  mode: 'full' | 'short',
+  highlightBlanks = false,
+): {text: string; hasBlank: boolean} {
+  const num = draft.number.trim() ? toThaiOfficialText(draft.number.trim()) : '';
+  const dateThai =
+    draft.date && /^\d{4}-\d{2}-\d{2}$/.test(draft.date) ? formatThaiDate(draft.date) : '';
+
+  if (mode === 'short') {
+    if (!num) {
       return {
-        found: true,
-        resolved: toThaiDigits(
-          num.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}),
-        ),
-        isBlank: false,
+        text: highlightBlanks ? '[รอเลขหนังสือ]' : BLANK_DOTTED,
+        hasBlank: true,
       };
     }
+    return {text: num, hasBlank: false};
   }
-  if (entry.kind === 'number') {
-    return {found: true, resolved: toThaiDigits(trimmed), isBlank: false};
-  }
-  return {found: true, resolved: toThaiOfficialText(trimmed), isBlank: false};
+
+  const tplName =
+    draft.type === 'internal'
+      ? 'บันทึกข้อความ'
+      : draft.type === 'order'
+        ? `คำสั่ง${draft.organization || ''}`
+        : draft.type === 'announcement'
+          ? `ประกาศ${draft.organization || ''}`
+          : template(draft.type).name;
+  const issuer =
+    draft.type === 'internal'
+      ? draft.department || draft.organization || ''
+      : draft.type === 'order' || draft.type === 'announcement'
+        ? ''
+        : draft.organization || draft.department || '';
+
+  const numPart =
+    draft.type === 'announcement'
+      ? ''
+      : ` ที่ ${num || (highlightBlanks ? '[รอเลขที่]' : BLANK_DOTTED)}`;
+  const datePart = ` ลงวันที่ ${dateThai || (highlightBlanks ? '[รอลงวันที่]' : BLANK_DOTTED)}`;
+  const subjectPart = draft.subject.trim() ? ` เรื่อง ${toThaiOfficialText(draft.subject.trim())}` : '';
+  const hasBlank = (draft.type !== 'announcement' && !num) || !dateThai;
+
+  return {
+    text: toThaiOfficialText(`${tplName}${issuer ? ` ${issuer}` : ''}${numPart}${datePart}${subjectPart}`),
+    hasBlank,
+  };
 }
 
-function buildCitationSegments(
-  folder: CaseFolder,
-  item: CaseItem | undefined,
-  mode: 'full' | 'short',
-  linkedSummaries: ReadonlyMap<string, LinkedModuleSummary> | undefined,
-  highlightBlanks: boolean,
-  refId: string,
-): {segments: TextRunSegment[]; unresolved: boolean} {
-  if (!item) {
-    return {
-      segments: [
-        {
-          text: highlightBlanks ? `[ไม่พบเอกสารอ้างอิง:${refId}]` : BLANK_DOTTED,
-          highlightBlank: highlightBlanks,
-          tokenKind: 'ref',
-          tokenKey: refId,
-        },
-      ],
-      unresolved: true,
-    };
+function formatVariableValue(value: string, kind: string | undefined): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatThaiDate(trimmed);
   }
-
-  const pushPlain = (arr: TextRunSegment[], text: string) => {
-    if (!text) return;
-    const prev = arr.at(-1);
-    if (prev && !prev.highlightBlank) prev.text += text;
-    else arr.push({text, highlightBlank: false});
-  };
-  const pushBlank = (arr: TextRunSegment[], label: string) => {
-    arr.push({
-      text: highlightBlanks ? `[${label}]` : BLANK_DOTTED,
-      highlightBlank: highlightBlanks,
-      tokenKind: 'ref',
-      tokenKey: refId,
-    });
-  };
-
-  if (item.kind === 'LINKED_MODULE_REF') {
-    const summary = linkedSummaries?.get(item.id);
-    const title = toThaiOfficialText(summary?.title || item.title);
-    const refNo = summary?.referenceNo ? toThaiOfficialText(summary.referenceNo) : '';
-    const dateStr = summary?.date && /^\d{4}-\d{2}-\d{2}$/.test(summary.date) ? formatThaiDate(summary.date) : '';
-    const segments: TextRunSegment[] = [];
-    let unresolved = !summary || !summary.found;
-
-    pushPlain(segments, `${title} เลขที่ `);
-    if (refNo) pushPlain(segments, refNo);
-    else {
-      unresolved = true;
-      pushBlank(segments, 'รอเลขที่อ้างอิง');
-    }
-    pushPlain(segments, ' ลงวันที่ ');
-    if (dateStr) pushPlain(segments, dateStr);
-    else {
-      unresolved = true;
-      pushBlank(segments, 'รอวันที่');
-    }
-    return {segments, unresolved};
-  }
-
-  if (item.kind === 'EXTERNAL_FILE_SLOT') {
-    const title = toThaiOfficialText(item.title);
-    const segments: TextRunSegment[] = [];
-    let unresolved = false;
-    pushPlain(segments, `${title} เลขที่ `);
-    if (item.externalDocNo.trim()) pushPlain(segments, toThaiOfficialText(item.externalDocNo.trim()));
-    else {
-      unresolved = true;
-      pushBlank(segments, 'รอเลขที่เอกสาร');
-    }
-    pushPlain(segments, ' ลงวันที่ ');
-    if (item.externalDate && /^\d{4}-\d{2}-\d{2}$/.test(item.externalDate)) {
-      pushPlain(segments, formatThaiDate(item.externalDate));
-    } else {
-      unresolved = true;
-      pushBlank(segments, 'รอวันที่เอกสาร');
-    }
-    return {segments, unresolved};
-  }
-
-  // GENERATED_DOC
-  const docTitle = resolveRawString(folder, item.title, {highlightBlanks: false, linkedSummaries}).text;
-  const formattedNo = formatOfficialNumber(folder, item);
-  const formattedDate =
-    item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? formatThaiDate(item.date) : '';
-  const segments: TextRunSegment[] = [];
-  let unresolved = false;
-
-  const prefixByType = (): string => {
-    switch (item.docType) {
-      case 'INTERNAL_MEMO':
-        return `บันทึกข้อความ ${toThaiOfficialText(folder.agency.divisionName)}`;
-      case 'EXTERNAL_LETTER':
-        return `หนังสือ${toThaiOfficialText(folder.agency.municipalityName)}`;
-      case 'MUNICIPAL_ORDER':
-        return `คำสั่ง${toThaiOfficialText(folder.agency.municipalityName)}`;
-      case 'ANNOUNCEMENT':
-        return `ประกาศ${toThaiOfficialText(folder.agency.municipalityName)}`;
-      case 'CERTIFICATE_OR_INVITATION':
-        return item.payload.docType === 'CERTIFICATE_OR_INVITATION' && item.payload.variant === 'CERTIFICATE'
-          ? 'หนังสือรับรอง'
-          : `หนังสือ${toThaiOfficialText(folder.agency.municipalityName)}`;
-      default:
-        return DOC_TYPE_THAI_NAMES[item.docType];
-    }
-  };
-
-  pushPlain(segments, prefixByType());
-
-  const usesNumber =
-    item.docType === 'INTERNAL_MEMO' ||
-    item.docType === 'EXTERNAL_LETTER' ||
-    item.docType === 'MUNICIPAL_ORDER' ||
-    item.docType === 'CERTIFICATE_OR_INVITATION';
-
-  if (usesNumber) {
-    pushPlain(segments, ' ที่ ');
-    if (formattedNo) {
-      pushPlain(segments, formattedNo);
-    } else {
-      unresolved = true;
-      pushBlank(segments, 'รอเลขที่หนังสือ');
-    }
-  }
-
-  pushPlain(segments, ' ลงวันที่ ');
-  if (formattedDate) {
-    pushPlain(segments, formattedDate);
-  } else {
-    unresolved = true;
-    pushBlank(segments, 'รอลงวันที่');
-  }
-
-  if (mode === 'full') {
-    pushPlain(segments, ` เรื่อง ${docTitle}`);
-  }
-
-  return {segments, unresolved};
+  return toThaiOfficialText(trimmed);
 }
 
-function resolveRawString(
+/**
+ * Resolves `{{var.<key>}}` and live `{{ref:<documentId|itemId>:full|short}}` tokens
+ * directly against Core `SavedDraft`s and linked modules.
+ */
+export function resolveCaseText(
   folder: CaseFolder,
-  input: string,
+  raw: string,
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>,
   options: ResolveOptions = {},
 ): ResolvedTextResult {
-  const highlightBlanks = options.highlightBlanks === true;
+  const hl = options.highlightBlanks === true;
+  if (!raw) {
+    return {text: '', segments: [], unresolvedVars: [], unresolvedRefs: []};
+  }
+
+  const varMap = new Map(folder.variables.map(v => [v.key, v]));
+  const itemById = new Map(folder.items.map(i => [i.id, i]));
   const segments: TextRunSegment[] = [];
   const unresolvedVars: string[] = [];
   const unresolvedRefs: string[] = [];
 
-  const pushPlain = (raw: string) => {
-    if (!raw) return;
-    const formatted = toThaiOfficialText(raw);
-    const prev = segments.at(-1);
-    if (prev && !prev.highlightBlank) prev.text += formatted;
-    else segments.push({text: formatted, highlightBlank: false});
-  };
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  const re = new RegExp(TOKEN_REGEX.source, 'g');
 
-  let cursor = 0;
-  for (const match of input.matchAll(TOKEN_REGEX)) {
-    const start = match.index ?? 0;
-    if (start > cursor) {
-      pushPlain(input.slice(cursor, start));
+  while ((match = re.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({
+        text: toThaiOfficialText(raw.slice(lastIndex, match.index)),
+        highlightBlank: false,
+      });
     }
 
     const varKey = match[2];
-    const refId = match[3];
-    const refMode = (match[4] === 'short' ? 'short' : 'full') as 'full' | 'short';
+    const refTarget = match[3];
+    const refMode = (match[4] as 'full' | 'short' | undefined) ?? 'full';
 
     if (varKey) {
-      const resolved = formatVariableValue(folder, varKey);
-      if (!resolved.found || resolved.isBlank) {
-        unresolvedVars.push(varKey);
-        const label = folder.variables.find(v => v.key === varKey)?.label || varKey;
+      const v = varMap.get(varKey);
+      const formatted = v ? formatVariableValue(v.value, v.kind) : '';
+      if (formatted) {
         segments.push({
-          text: highlightBlanks ? `[กรอก:${label}]` : BLANK_DOTTED,
-          highlightBlank: highlightBlanks,
+          text: formatted,
+          highlightBlank: false,
           tokenKind: 'var',
           tokenKey: varKey,
         });
       } else {
-        pushPlain(resolved.resolved);
+        unresolvedVars.push(varKey);
+        const label = v?.label || varKey;
+        segments.push({
+          text: hl ? `[รอเติม ${label}]` : BLANK_DOTTED,
+          highlightBlank: hl,
+          tokenKind: 'blank',
+          tokenKey: varKey,
+        });
       }
-    } else if (refId) {
-      const target = folder.items.find(it => it.id === refId);
-      const citation = buildCitationSegments(
-        folder,
-        target,
-        refMode,
-        options.linkedSummaries,
-        highlightBlanks,
-        refId,
-      );
-      if (citation.unresolved) unresolvedRefs.push(refId);
-      for (const seg of citation.segments) {
-        const prev = segments.at(-1);
-        if (!seg.highlightBlank && prev && !prev.highlightBlank) prev.text += seg.text;
-        else segments.push(seg);
+    } else if (refTarget) {
+      // 1. Direct Core documentId lookup
+      let targetDraft = draftsById.get(refTarget);
+      // 2. Fallback: lookup via CaseItem.id -> CORE_DOCUMENT.documentId
+      const targetItem = itemById.get(refTarget);
+      if (!targetDraft && targetItem?.kind === 'CORE_DOCUMENT') {
+        targetDraft = draftsById.get(targetItem.documentId);
+      }
+
+      if (targetDraft) {
+        const cited = formatCoreDraftCitation(targetDraft, refMode, hl);
+        segments.push({
+          text: cited.text,
+          highlightBlank: hl && cited.hasBlank,
+          tokenKind: 'ref',
+          tokenKey: refTarget,
+        });
+      } else if (targetItem?.kind === 'EXTERNAL_FILE_SLOT') {
+        const num = targetItem.externalDocNo ? toThaiOfficialText(targetItem.externalDocNo) : '';
+        const dt =
+          targetItem.externalDate && /^\d{4}-\d{2}-\d{2}$/.test(targetItem.externalDate)
+            ? formatThaiDate(targetItem.externalDate)
+            : '';
+        const text =
+          refMode === 'short'
+            ? num || (hl ? '[รอเลขเอกสารภายนอก]' : BLANK_DOTTED)
+            : toThaiOfficialText(
+                `${targetItem.title}${num ? ` ที่ ${num}` : ''}${dt ? ` ลงวันที่ ${dt}` : ''}`,
+              );
+        segments.push({
+          text,
+          highlightBlank: hl && !num && refMode === 'short',
+          tokenKind: 'ref',
+          tokenKey: refTarget,
+        });
+      } else if (targetItem?.kind === 'LINKED_MODULE_REF') {
+        const summary: LinkedModuleSummary | undefined = options.linkedSummaries?.get(targetItem.id);
+        if (summary?.found) {
+          const refNo = summary.referenceNo ? toThaiOfficialText(summary.referenceNo) : '';
+          const dt =
+            summary.date && /^\d{4}-\d{2}-\d{2}$/.test(summary.date)
+              ? formatThaiDate(summary.date)
+              : '';
+          const text =
+            refMode === 'short'
+              ? refNo || (hl ? '[รอเลขที่งานเชื่อมโยง]' : BLANK_DOTTED)
+              : toThaiOfficialText(
+                  `${summary.title}${refNo ? ` ที่ ${refNo}` : ''}${dt ? ` ลงวันที่ ${dt}` : ''}`,
+                );
+          segments.push({
+            text,
+            highlightBlank: false,
+            tokenKind: 'ref',
+            tokenKey: refTarget,
+          });
+        } else {
+          unresolvedRefs.push(refTarget);
+          segments.push({
+            text: hl ? `[ไม่พบงานเชื่อมโยง ${refTarget}]` : BLANK_DOTTED,
+            highlightBlank: hl,
+            tokenKind: 'blank',
+            tokenKey: refTarget,
+          });
+        }
+      } else {
+        unresolvedRefs.push(refTarget);
+        segments.push({
+          text: hl ? `[ไม่พบเอกสารอ้างอิง ${refTarget}]` : BLANK_DOTTED,
+          highlightBlank: hl,
+          tokenKind: 'blank',
+          tokenKey: refTarget,
+        });
       }
     }
 
-    cursor = start + match[0].length;
+    lastIndex = match.index + match[0].length;
   }
 
-  if (cursor < input.length) {
-    pushPlain(input.slice(cursor));
+  if (lastIndex < raw.length) {
+    segments.push({
+      text: toThaiOfficialText(raw.slice(lastIndex)),
+      highlightBlank: false,
+    });
   }
 
   return {
     text: segments.map(s => s.text).join(''),
     segments,
-    unresolvedVars: [...new Set(unresolvedVars)],
-    unresolvedRefs: [...new Set(unresolvedRefs)],
+    unresolvedVars,
+    unresolvedRefs,
   };
 }
 
 /**
- * Resolves `{{var.key}}` shared case variables and live `{{ref:<itemId>:full|short}}` citations,
- * applying 100% Thai official numeral formatting and optional `highlightBlanks` segmentation.
+ * Pure Core-Native Token Resolver:
+ * Resolves `{{var.*}}` and `{{ref:<documentId>:full|short}}` across every text field
+ * of a Core `Draft` right before Core rendering (`documentHtml`, `renderPdf`, `renderWord`).
  */
-export function resolveCaseText(
+export function resolveCaseTokensForDraft<T extends Draft>(
+  draft: T,
   folder: CaseFolder,
-  input: string,
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>,
   options: ResolveOptions = {},
-): ResolvedTextResult {
-  return resolveRawString(folder, input, options);
-}
+): T {
+  const r = (value: string) =>
+    value && value.includes('{{')
+      ? resolveCaseText(folder, value, draftsById, options).text
+      : value;
 
-/**
- * Helper to segment an already-rendered string containing `[...]` placeholder prompts
- * into normal vs yellow-highlighted runs when `highlightBlanks: true`.
- */
-export function splitHighlightPrompts(
-  text: string,
-  highlightBlanks: boolean,
-): TextRunSegment[] {
-  if (!highlightBlanks) return [{text, highlightBlank: false}];
-  const parts: TextRunSegment[] = [];
-  const regex = /(\[[^\[\]\n]{1,120}\])/g;
-  let last = 0;
-  for (const m of text.matchAll(regex)) {
-    const idx = m.index ?? 0;
-    if (idx > last) parts.push({text: text.slice(last, idx), highlightBlank: false});
-    parts.push({text: m[1], highlightBlank: true, tokenKind: 'blank'});
-    last = idx + m[0].length;
-  }
-  if (last < text.length) parts.push({text: text.slice(last), highlightBlank: false});
-  return parts.length ? parts : [{text, highlightBlank: false}];
+  return {
+    ...draft,
+    subject: r(draft.subject),
+    headerSubtitle: r(draft.headerSubtitle),
+    number: r(draft.number),
+    recipient: r(draft.recipient),
+    reference: r(draft.reference),
+    attachments: r(draft.attachments),
+    additionalEnclosures: r(draft.additionalEnclosures),
+    body: r(draft.body),
+    background: r(draft.background),
+    facts: r(draft.facts),
+    legalBasis: r(draft.legalBasis),
+    consideration: r(draft.consideration),
+    proposal: r(draft.proposal),
+    closing: r(draft.closing),
+    appendixTitle: r(draft.appendixTitle),
+    certificateRecipient: r(draft.certificateRecipient),
+    appendixPages: draft.appendixPages.map(page => ({
+      ...page,
+      title: r(page.title),
+      body: r(page.body),
+    })),
+    opinions: draft.opinions.map(op => ({
+      ...op,
+      title: r(op.title),
+      comment: r(op.comment),
+    })),
+    floatingItems: draft.floatingItems.map(item =>
+      item.kind === 'text' ? {...item, text: r(item.text)} : item,
+    ),
+  };
 }

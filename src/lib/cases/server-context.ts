@@ -2,78 +2,306 @@ import 'server-only';
 import {randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {PDFDocument, PDFName} from 'pdf-lib';
-import sharp from 'sharp';
-import {readAttachment} from '../attachments';
-import {db} from '../db';
+import {PDFDocument} from 'pdf-lib';
+import {
+  attachmentTable,
+  createProcurementExternalAttachment,
+  readAttachment,
+} from '../attachments';
+import {db, getSetting, listDrafts, readDraft} from '../db';
+import {documentSchema, newDraft, type Draft, type SavedDraft} from '../document';
 import {storageConfig} from '../storage';
+import {template, type DocumentType} from '../templates';
 import {sqliteInventoryRepository} from '../inventory/server-context';
 import type {InventoryDomainState} from '../inventory/types';
+import {computeProcurementCase} from '../procurement/calculations';
+import {formatDocumentNumbers} from '../procurement/numbering';
 import {defaultAgency} from '../procurement/presets/default-agency';
 import {ProcurementCaseInputSchema} from '../procurement/schema';
 import {sqliteRepository as procurementRepo} from '../procurement/storage/sqlite';
-import type {AgencyConfig, ProcurementCaseInput, SignatoryChain} from '../procurement/types';
+import type {AgencyConfig, ProcurementCaseInput} from '../procurement/types';
 import {cleanForExport, type StoredCase} from '../procurement/workspace/model';
-import {computeProcurementCase} from '../procurement/calculations';
-import {formatDocumentNumbers} from '../procurement/numbering';
-import {createSqliteCaseRepository} from './repository';
 import {resolveAllLinkedModules, type CrossModuleSources} from './cross-module-linker';
+import {migrateLegacyCasesToCore, type MigrationSqliteLike} from './migrate-to-core';
+import {createSqliteCaseRepository, type CaseSqliteLike} from './repository';
+import {resolveCaseTokensForDraft} from './resolver';
 import type {CaseFolder, LinkedModuleSummary} from './types';
 
-type CaseSqliteGetter = Parameters<typeof createSqliteCaseRepository>[0];
+const migratedDbs = new WeakSet<object>();
 
-export const sqliteCaseRepository = createSqliteCaseRepository(
-  (() => db()) as unknown as CaseSqliteGetter,
-);
+function getMigratedDb(): CaseSqliteLike {
+  const conn = db();
+  if (!migratedDbs.has(conn)) {
+    migratedDbs.add(conn);
+    // Run idempotent migration synchronously for non-DOCX rows (or fire-and-forget safe fallback)
+    void migrateLegacyCasesToCore(conn as unknown as MigrationSqliteLike).catch(() => {
+      // Non-fatal if DB is read-only or empty
+    });
+  }
+  return conn as unknown as CaseSqliteLike;
+}
 
-const DEFAULT_SIGNATORIES: SignatoryChain = {
-  procurementOfficer: {
-    id: 'officer',
-    fullName: 'นายกิตตินันท์ พลรบ',
-    position: 'เจ้าพนักงานธุรการปฏิบัติงาน',
-  },
-  divisionDirector: {
-    id: 'director',
-    fullName: 'นางกุลวดี ส่งแสง',
-    position: 'ผู้อำนวยการกองสวัสดิการสังคม',
-  },
-  municipalClerk: {
-    id: 'clerk',
-    fullName: 'นายชัยณิวัฒน์ สายสุวรรณ์',
-    position: 'รองปลัดเทศบาล',
-    actingLine: 'รักษาราชการแทน',
-    actingTarget: 'ปลัดเทศบาลตำบลฉลอง',
-  },
-  mayor: {
-    id: 'mayor',
-    fullName: 'นายธนพร องค์สันติภาพ',
-    position: 'นายกเทศมนตรีตำบลฉลอง',
-  },
-};
+export async function ensureCasesMigrated(): Promise<void> {
+  const conn = db();
+  await migrateLegacyCasesToCore(conn as unknown as MigrationSqliteLike);
+  migratedDbs.add(conn);
+}
 
-export function resolveCaseDefaults(): {agency: AgencyConfig; signatories: SignatoryChain} {
+export const sqliteCaseRepository = createSqliteCaseRepository(getMigratedDb);
+
+export interface CoreOrganizationDefaults {
+  name: string;
+  department: string;
+  address: string;
+  phone: string;
+  prefix: string;
+  signerName: string;
+  signerPosition: string;
+}
+
+/**
+ * Reads live agency & signatory defaults directly from Core `settings` (no duplicate snapshots!).
+ */
+export function readCoreOrganizationDefaults(): CoreOrganizationDefaults {
+  let savedOrg: Partial<CoreOrganizationDefaults> = {};
+  try {
+    const raw = getSetting('organization');
+    if (raw) savedOrg = JSON.parse(raw) as Partial<CoreOrganizationDefaults>;
+  } catch {
+    // ignore invalid JSON
+  }
+
+  let signerName = '';
+  let signerPosition = '';
   try {
     const master = procurementRepo.getMasterData().data;
-    const agency: AgencyConfig = master.agency ?? defaultAgency;
-    const byId = new Map(master.people.map(p => [p.id, p]));
-    const pick = (key: keyof SignatoryChain) => {
-      const person = byId.get(master.signatories[key]);
-      if (person && person.fullName.trim()) return person;
-      return DEFAULT_SIGNATORIES[key];
-    };
+    const mayor = master.people.find(p => p.id === master.signatories.mayor);
+    if (mayor) {
+      signerName = mayor.fullName;
+      signerPosition = mayor.position;
+    }
+  } catch {
+    // optional
+  }
+
+  return {
+    name: savedOrg.name?.trim() || defaultAgency.municipalityName,
+    department: savedOrg.department?.trim() || defaultAgency.divisionName,
+    address: savedOrg.address?.trim() || defaultAgency.externalAddressLine,
+    phone: savedOrg.phone?.trim() || defaultAgency.phoneDisplay,
+    prefix: savedOrg.prefix?.trim() || defaultAgency.codes.externalLetterPrefix,
+    signerName,
+    signerPosition,
+  };
+}
+
+export function loadAllCoreDraftsMap(): Map<string, SavedDraft> {
+  const map = new Map<string, SavedDraft>();
+  for (const d of listDrafts()) {
+    map.set(d.id, d);
+  }
+  return map;
+}
+
+export function loadCoreDraftsForFolder(folder: CaseFolder): Map<string, SavedDraft> {
+  const map = new Map<string, SavedDraft>();
+  for (const item of folder.items) {
+    if (item.kind !== 'CORE_DOCUMENT') continue;
+    try {
+      map.set(item.documentId, readDraft(item.documentId));
+    } catch {
+      // Soft-deleted or missing Core draft: handled gracefully in roadmap & validator
+    }
+  }
+  return map;
+}
+
+/**
+ * Builds a Quick Blank Core Draft for ANY of Core's 13 official templates (`templates.ts`),
+ * pre-populated with Core's live agency settings ready for Core `renderWord()`.
+ */
+export function buildQuickBlankCoreDraft(
+  templateId: DocumentType,
+  options: {
+    title?: string;
+    highlightBlanks?: boolean;
+  } = {},
+): Draft {
+  const hl = options.highlightBlanks ?? true;
+  const org = readCoreOrganizationDefaults();
+  const base = newDraft(templateId);
+  const tpl = template(templateId);
+  const placeholder = (label: string) =>
+    hl ? `[${label}]` : '....................................................';
+
+  const prefix =
+    templateId === 'internal'
+      ? defaultAgency.codes.internalMemoPrefix
+      : org.prefix || defaultAgency.codes.externalLetterPrefix;
+
+  const number =
+    templateId === 'announcement'
+      ? ''
+      : templateId === 'internal' || templateId === 'external'
+        ? `${prefix}/${hl ? '[เลขที่]' : ''}`
+        : '';
+
+  return documentSchema.parse({
+    ...base,
+    type: templateId,
+    subject: options.title?.trim() || placeholder(`พิมพ์ชื่อเรื่อง${tpl.name}ที่นี่`),
+    number,
+    date: '',
+    organization: templateId === 'external' ? defaultAgency.officeTitle : org.name,
+    department: org.department,
+    address: org.address,
+    phone: org.phone,
+    recipient:
+      templateId === 'internal'
+        ? `นายก${org.name}`
+        : templateId === 'external'
+          ? placeholder('พิมพ์ตำแหน่งผู้รับหนังสือ')
+          : '',
+    bodyMode: templateId === 'internal' ? 'structured' : 'free',
+    background: templateId === 'internal' ? placeholder('พิมพ์เนื้อหาเรื่องเดิมที่นี่') : '',
+    facts: templateId === 'internal' ? placeholder('พิมพ์ข้อเท็จจริงที่นี่') : '',
+    legalBasis: templateId === 'internal' ? placeholder('พิมพ์ข้อระเบียบ/กฎหมายที่เกี่ยวข้องที่นี่') : '',
+    proposal: templateId === 'internal' ? placeholder('พิมพ์ข้อพิจารณาและข้อเสนอที่นี่') : '',
+    body:
+      templateId === 'internal'
+        ? ''
+        : `${placeholder(`พิมพ์เนื้อหา${tpl.name}ย่อหน้าที่ ๑ ที่นี่`)}\n${placeholder('พิมพ์เนื้อหาย่อหน้าที่ ๒ ที่นี่')}`,
+    closing:
+      templateId === 'internal'
+        ? 'จึงเรียนมาเพื่อโปรดพิจารณา'
+        : templateId === 'external'
+          ? 'ขอแสดงความนับถือ'
+          : '',
+    signer: org.signerName,
+    position: org.signerPosition,
+    numeralStyle: 'thai',
+  });
+}
+
+/**
+ * Stores an external file (PDF, image, or Word `.docx` override) directly into Core's
+ * `document_attachments` table (zero duplicate `case_external_files` table!).
+ */
+export async function saveCaseAttachmentToCore(file: File): Promise<{
+  id: string;
+  path: string;
+  originalName: string;
+  fileType: 'PDF' | 'DOCX' | 'IMAGE';
+  pages: number;
+  uploadedAt: string;
+}> {
+  const lower = (file.name || '').toLowerCase();
+  const isDocx =
+    lower.endsWith('.docx') ||
+    file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  if (!isDocx) {
+    const saved = await createProcurementExternalAttachment(file);
+    const fileType = lower.endsWith('.pdf') ? 'PDF' : 'IMAGE';
     return {
-      agency,
-      signatories: {
-        procurementOfficer: pick('procurementOfficer'),
-        divisionDirector: pick('divisionDirector'),
-        municipalClerk: pick('municipalClerk'),
-        mayor: pick('mayor'),
-      },
+      id: saved.id,
+      path: `/api/attachments/${saved.id}`,
+      originalName: saved.originalName,
+      fileType,
+      pages: saved.pages,
+      uploadedAt: saved.uploadedAt,
+    };
+  }
+
+  if (!file.size || file.size > 25 * 1024 * 1024) {
+    throw new Error('รองรับไฟล์ Word (.docx) ขนาดไม่เกิน 25 MB');
+  }
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (raw.length < 4 || raw[0] !== 0x50 || raw[1] !== 0x4b) {
+    throw new Error('ไฟล์ Word (.docx) ไม่ถูกต้อง');
+  }
+
+  const placeholder = await PDFDocument.create();
+  placeholder.addPage([595.28, 841.89]);
+  const placeholderPdf = Buffer.from(await placeholder.save());
+
+  const id = randomUUID();
+  const originalName = (file.name || 'override.docx').replace(/[\\/\x00-\x1f]/g, '_').slice(0, 230);
+  const name = originalName.replace(/\.[^.]+$/, '') + '.pdf';
+  const uploadedAt = new Date().toISOString();
+
+  attachmentTable();
+  db()
+    .prepare(
+      'INSERT INTO document_attachments(id, name, pages, file, created_at, original, original_name) VALUES(?,?,?,?,?,?,?)',
+    )
+    .run(id, name, 1, placeholderPdf, uploadedAt, raw, originalName);
+
+  try {
+    const folder = path.join(storageConfig().localFolder, 'เอกสารแนบ');
+    fs.mkdirSync(folder, {recursive: true});
+    fs.writeFileSync(path.join(folder, `${id}-original`), raw);
+  } catch {
+    // non-fatal
+  }
+
+  return {
+    id,
+    path: `/api/attachments/${id}`,
+    originalName,
+    fileType: 'DOCX',
+    pages: 1,
+    uploadedAt,
+  };
+}
+
+export function readCoreAttachmentSafe(attachmentId: string | undefined): {
+  id: string;
+  originalName: string;
+  pdfBytes: Buffer;
+  originalBytes: Buffer;
+  isDocx: boolean;
+} | null {
+  if (!attachmentId) return null;
+  try {
+    const att = readAttachment(attachmentId);
+    const originalName = att.originalName || att.name;
+    const isDocx = originalName.toLowerCase().endsWith('.docx');
+    return {
+      id: att.id,
+      originalName,
+      pdfBytes: att.file,
+      originalBytes: att.original ?? att.file,
+      isDocx,
     };
   } catch {
-    return {agency: defaultAgency, signatories: DEFAULT_SIGNATORIES};
+    return null;
   }
 }
+
+export function resolveDraftTokensWithLiveCase(
+  draft: Draft,
+  options: {highlightBlanks?: boolean} = {},
+): Draft {
+  if (!draft.caseFolderSource?.caseId) return draft;
+  try {
+    const state = sqliteCaseRepository.load().data;
+    const folder = state.folders.find(f => f.id === draft.caseFolderSource!.caseId);
+    if (!folder) return draft;
+    const draftsById = loadCoreDraftsForFolder(folder);
+    const linkedSummaries = resolveLinkedSummariesForFolder(folder);
+    return resolveCaseTokensForDraft(draft, folder, draftsById, {
+      highlightBlanks: options.highlightBlanks,
+      linkedSummaries,
+    });
+  } catch {
+    return draft;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cross-Module Picker Loaders (Procurement + Inventory)
+// ---------------------------------------------------------------------------
 
 export interface AvailableProcurementLink {
   id: string;
@@ -179,7 +407,7 @@ export function loadCrossModuleContext(): LoadedCrossModuleContext {
       });
     }
   } catch {
-    // Graceful degradation if procurement table has no records yet
+    // graceful
   }
 
   let inventoryState: InventoryDomainState | undefined;
@@ -217,7 +445,7 @@ export function loadCrossModuleContext(): LoadedCrossModuleContext {
       });
     }
   } catch {
-    // Graceful degradation
+    // graceful
   }
 
   return {
@@ -236,231 +464,4 @@ export function resolveLinkedSummariesForFolder(
 ): Map<string, LinkedModuleSummary> {
   const ctxSources = sources ?? loadCrossModuleContext().sources;
   return resolveAllLinkedModules(folder, ctxSources);
-}
-
-// ---------------------------------------------------------------------------
-// Case External Files Storage (PDF, PNG, JPG, WebP, DOCX)
-// ---------------------------------------------------------------------------
-
-function ensureCaseExternalFileTable(): void {
-  db().exec(
-    `CREATE TABLE IF NOT EXISTS case_external_files (
-      id TEXT PRIMARY KEY,
-      original_name TEXT NOT NULL,
-      mime TEXT NOT NULL,
-      file_type TEXT NOT NULL,
-      pages INTEGER NOT NULL,
-      bytes BLOB NOT NULL,
-      pdf_bytes BLOB,
-      created_at TEXT NOT NULL
-    )`,
-  );
-}
-
-const isPng = (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-const isJpeg = (b: Buffer) => b.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
-const isWebp = (b: Buffer) =>
-  b.length >= 12 &&
-  b.subarray(0, 4).toString('ascii') === 'RIFF' &&
-  b.subarray(8, 12).toString('ascii') === 'WEBP';
-const isPdf = (b: Buffer) => b.subarray(0, 5).toString('ascii') === '%PDF-';
-const isZipMagic = (b: Buffer) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
-
-export interface SavedCaseExternalFile {
-  id: string;
-  path: string;
-  originalName: string;
-  fileType: 'PDF' | 'DOCX' | 'IMAGE';
-  mime: string;
-  pages: number;
-  bytesLength: number;
-  uploadedAt: string;
-}
-
-export async function saveCaseExternalFile(file: File): Promise<SavedCaseExternalFile> {
-  if (!file.size || file.size > 25 * 1024 * 1024) {
-    throw new Error('รองรับไฟล์ PDF, DOCX, PNG, JPG และ WebP ขนาดไม่เกิน 25 MB ต่อไฟล์');
-  }
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const originalName = (file.name || 'document').replace(/[\\/\x00-\x1f]/g, '_').slice(0, 220);
-  const lower = originalName.toLowerCase();
-
-  let fileType: 'PDF' | 'DOCX' | 'IMAGE';
-  let mime: string;
-  let pdfBytes: Buffer | null = null;
-  let pages = 1;
-
-  if (isPdf(bytes)) {
-    fileType = 'PDF';
-    mime = 'application/pdf';
-    let source: PDFDocument;
-    try {
-      source = await PDFDocument.load(bytes);
-    } catch {
-      try {
-        source = await PDFDocument.load(bytes, {ignoreEncryption: true});
-      } catch {
-        throw new Error('ไม่สามารถเปิดไฟล์ PDF นี้ได้ (อาจเสียหายหรือติดรหัสผ่าน)');
-      }
-    }
-    pages = source.getPageCount();
-    if (pages < 1 || pages > 200) throw new Error('ไฟล์ PDF ต้องมี 1–200 หน้า');
-    const clean = await PDFDocument.create();
-    const copied = await clean.copyPages(source, source.getPageIndices());
-    for (const page of copied) {
-      page.node.delete(PDFName.of('Annots'));
-      page.node.delete(PDFName.of('AA'));
-      clean.addPage(page);
-    }
-    pdfBytes = Buffer.from(await clean.save());
-  } else if (isPng(bytes) || isJpeg(bytes) || isWebp(bytes)) {
-    fileType = 'IMAGE';
-    mime = isPng(bytes) ? 'image/png' : isWebp(bytes) ? 'image/webp' : 'image/jpeg';
-    const base = sharp(bytes, {limitInputPixels: 64_000_000})
-      .rotate()
-      .resize({width: 2400, height: 2400, fit: 'inside', withoutEnlargement:true})
-      .flatten({background: '#ffffff'});
-    const usePng = isPng(bytes) && bytes.length <= 3 * 1024 * 1024;
-    const normalized = usePng
-      ? await base.png({compressionLevel: 7}).toBuffer()
-      : await base.jpeg({quality: 88, mozjpeg: true}).toBuffer();
-    const out = await PDFDocument.create();
-    const img = usePng ? await out.embedPng(normalized) : await out.embedJpg(normalized);
-    const page = out.addPage([595.28, 841.89]);
-    const size = img.scale(Math.min(555.28 / img.width, 801.89 / img.height));
-    page.drawImage(img, {x: (595.28 - size.width) / 2, y: (841.89 - size.height) / 2, ...size});
-    pdfBytes = Buffer.from(await out.save());
-    pages = 1;
-  } else if (
-    isZipMagic(bytes) &&
-    (lower.endsWith('.docx') ||
-      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-  ) {
-    fileType = 'DOCX';
-    mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    pages = 1;
-  } else {
-    throw new Error('รองรับเฉพาะไฟล์ PDF, Word (.docx), PNG, JPG และ WebP เท่านั้น');
-  }
-
-  const id = randomUUID();
-  const uploadedAt = new Date().toISOString();
-  ensureCaseExternalFileTable();
-  db()
-    .prepare(
-      'INSERT INTO case_external_files(id,original_name,mime,file_type,pages,bytes,pdf_bytes,created_at) VALUES(?,?,?,?,?,?,?,?)',
-    )
-    .run(id, originalName, mime, fileType, pages, bytes, pdfBytes, uploadedAt);
-
-  try {
-    const dir = path.join(storageConfig().localFolder, 'แฟ้มงานสารบรรณ', 'ไฟล์แนบ');
-    fs.mkdirSync(dir, {recursive: true});
-    const ext = fileType === 'DOCX' ? '.docx' : fileType === 'PDF' ? '.pdf' : path.extname(originalName) || '.jpg';
-    fs.writeFileSync(path.join(dir, `${id}${ext}`), bytes);
-  } catch {
-    // Non-fatal if local mirror folder is unavailable
-  }
-
-  return {
-    id,
-    path: `/api/cases/files/${id}`,
-    originalName,
-    fileType,
-    mime,
-    pages,
-    bytesLength: bytes.length,
-    uploadedAt,
-  };
-}
-
-export interface StoredCaseFileData {
-  id: string;
-  originalName: string;
-  mime: string;
-  fileType: 'PDF' | 'DOCX' | 'IMAGE';
-  pages: number;
-  bytes: Buffer;
-  pdfBytes: Buffer | null;
-}
-
-export function readCaseExternalFileById(id: string): StoredCaseFileData | null {
-  if (!id || !/^[a-zA-Z0-9-]+$/.test(id)) return null;
-  ensureCaseExternalFileTable();
-  const row = db()
-    .prepare('SELECT id, original_name, mime, file_type, pages, bytes, pdf_bytes FROM case_external_files WHERE id = ?')
-    .get(id) as
-    | {
-        id: string;
-        original_name: string;
-        mime: string;
-        file_type: 'PDF' | 'DOCX' | 'IMAGE';
-        pages: number;
-        bytes: Uint8Array;
-        pdf_bytes: Uint8Array | null;
-      }
-    | undefined;
-  if (!row) return null;
-  return {
-    id: row.id,
-    originalName: row.original_name,
-    mime: row.mime,
-    fileType: row.file_type,
-    pages: Number(row.pages),
-    bytes: Buffer.from(row.bytes),
-    pdfBytes: row.pdf_bytes ? Buffer.from(row.pdf_bytes) : null,
-  };
-}
-
-/**
- * Resolves a stored file reference used in CaseItem (`uploadedFilePath` or `externalOverride.filePath`)
- * without allowing arbitrary filesystem path traversal.
- */
-export function resolveCaseStoredFile(ref: string | undefined): StoredCaseFileData | null {
-  if (!ref) return null;
-
-  const caseFileMatch = ref.match(/^\/api\/cases\/files\/([a-zA-Z0-9-]+)$/);
-  if (caseFileMatch) {
-    return readCaseExternalFileById(caseFileMatch[1]);
-  }
-
-  const attachMatch = ref.match(/^\/api\/attachments\/([a-zA-Z0-9-]+)$/);
-  if (attachMatch) {
-    try {
-      const att = readAttachment(attachMatch[1]);
-      return {
-        id: att.id,
-        originalName: att.originalName || att.name,
-        mime: 'application/pdf',
-        fileType: 'PDF',
-        pages: att.pages,
-        bytes: att.original ?? att.file,
-        pdfBytes: att.file,
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  const dataUriMatch = ref.match(/^data:([^;]+);base64,(.+)$/);
-  if (dataUriMatch) {
-    const mime = dataUriMatch[1];
-    const bytes = Buffer.from(dataUriMatch[2], 'base64');
-    const fileType: 'PDF' | 'DOCX' | 'IMAGE' =
-      mime === 'application/pdf'
-        ? 'PDF'
-        : mime.includes('wordprocessingml')
-          ? 'DOCX'
-          : 'IMAGE';
-    return {
-      id: 'inline-data',
-      originalName: fileType === 'PDF' ? 'attachment.pdf' : fileType === 'DOCX' ? 'override.docx' : 'image.png',
-      mime,
-      fileType,
-      pages: 1,
-      bytes,
-      pdfBytes: fileType === 'PDF' ? bytes : null,
-    };
-  }
-
-  return null;
 }

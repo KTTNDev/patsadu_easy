@@ -2,14 +2,28 @@ import {inlineBody} from './body-typography';
 import {defaultThaiPairs} from './thai-dictionary';
 import {thaiLayoutScript} from './thai-layout';
 import {previewOverlayScript} from "./preview-overlays";
-import { type Draft, thaiDate, documentYear, numerals, bodySections } from "./document";
+import { type Draft, type SavedDraft, thaiDate, documentYear, numerals, bodySections } from "./document";
 import { template } from "./templates";
 import {procurementLayoutStyles} from './procurement/core/layout-styles';
+import { resolveCaseTokensForDraft } from "./cases/resolver";
+import type { CaseFolder, LinkedModuleSummary } from "./cases/types";
+export type DocumentCaseRenderContext = {
+  folder: CaseFolder;
+  draftsById: ReadonlyMap<string, SavedDraft | Draft>;
+  highlightBlanks?: boolean;
+  linkedSummaries?: ReadonlyMap<string, LinkedModuleSummary>;
+};
 export type DocumentAssets = { thaiTerms?:string[]; regular: string; bold: string; italic?:string; boldItalic?:string; garuda: string; routingStamp: string; copyMark: string };
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 const isTableRule=(line:string)=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
 const cells=(line:string)=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\([\\|])/g,'$1'));
-export function documentHtml(d: Draft, assets: DocumentAssets, appendixImages:Record<string,string>={}, options:{wordParagraphs?:boolean;bodyBlocks?:string[]}={}): string {
+export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixImages:Record<string,string>={}, options:{wordParagraphs?:boolean;bodyBlocks?:string[];caseContext?:DocumentCaseRenderContext}={}): string {
+  const d = options.caseContext
+    ? resolveCaseTokensForDraft(rawDraft, options.caseContext.folder, options.caseContext.draftsById, {
+        highlightBlanks: options.caseContext.highlightBlanks,
+        linkedSummaries: options.caseContext.linkedSummaries,
+      })
+    : rawDraft;
   const e=(s:string)=>escapeHtml(numerals(s,d.numeralStyle)), t=template(d.type), date=thaiDate(d.date), blocks:string[]=[];
   const procurement=d.type==='other'&&d.layout.startsWith('procurement-');
   const proposerOnly=!!d.procurementSource;

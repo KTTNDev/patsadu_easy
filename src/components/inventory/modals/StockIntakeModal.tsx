@@ -37,8 +37,8 @@ export function StockIntakeModal({
   const [storageLocation, setStorageLocation] = useState(defaultLocation || 'กองสวัสดิการสังคม');
   const [minStockQty, setMinStockQty] = useState('5');
   const [maxStockQty, setMaxStockQty] = useState('');
-  const [sourceType, setSourceType] = useState<StockLotSourceType>('PROCUREMENT_PO');
-  const [sourceLabel, setSourceLabel] = useState('รับจาก (ร้านดินสอสี)');
+  const [sourceType, setSourceType] = useState<StockLotSourceType>('PURCHASE');
+  const [vendorName, setVendorName] = useState('');
   const [referenceDocNo, setReferenceDocNo] = useState('');
   const [fiscalYearBE, setFiscalYearBE] = useState(String(currentThaiFiscalYear()));
   const [receivedDate, setReceivedDate] = useState(todayIso());
@@ -92,7 +92,8 @@ export function StockIntakeModal({
         fiscalYearBE: fy,
         receivedDate,
         sourceType,
-        sourceLabel: sourceType === 'OPENING_BALANCE' ? 'ยอดยกมา' : sourceLabel.trim() || 'รับเข้าพัสดุ',
+        vendorName: vendorName.trim() || undefined,
+        sourceLabel: vendorName.trim() ? `ซื้อจาก ${vendorName.trim()}` : 'ซื้อ',
         referenceDocNo: referenceDocNo.trim(),
         unitPrice: price,
         initialQty: qty,
@@ -106,7 +107,7 @@ export function StockIntakeModal({
     <div className="inv-modal-backdrop" role="dialog" aria-modal="true" aria-label="รับวัสดุเข้าคลัง">
       <div className="inv-modal">
         <div className="inv-modal-head">
-          <h3>รับวัสดุเข้าคลัง (Stock-In / ยอดยกมา)</h3>
+          <h3>รับพัสดุเข้าคลัง (ซื้อเพิ่ม / รับเข้าใหม่)</h3>
           <button type="button" className="inv-btn inv-btn-sm" onClick={onClose} disabled={busy}>
             ปิด
           </button>
@@ -127,7 +128,7 @@ export function StockIntakeModal({
             aria-pressed={mode === 'manual'}
             onClick={() => setMode('manual')}
           >
-            รับเข้าด้วยตนเอง / ตั้งยอดยกมา
+            ซื้อเพิ่ม / รับเข้าด้วยตนเอง
           </button>
         </div>
 
@@ -297,17 +298,11 @@ export function StockIntakeModal({
                 <span>ประเภทการรับเข้า</span>
                 <select
                   value={sourceType}
-                  onChange={e => {
-                    const next = e.target.value as StockLotSourceType;
-                    setSourceType(next);
-                    if (next === 'OPENING_BALANCE') setSourceLabel('ยอดยกมา');
-                    else if (sourceLabel === 'ยอดยกมา') setSourceLabel('รับจาก (ร้านดินสอสี)');
-                  }}
+                  onChange={e => setSourceType(e.target.value as StockLotSourceType)}
                 >
-                  <option value="PROCUREMENT_PO">รับจากการจัดซื้อ (ใบสั่งซื้อ)</option>
-                  <option value="OPENING_BALANCE">ตั้งยอดยกมาต้นปีงบประมาณ</option>
+                  <option value="PURCHASE">ซื้อ (รับพัสดุเข้าใหม่)</option>
                   <option value="TRANSFER_IN">รับโอนจากหน่วยงานอื่น</option>
-                  <option value="DONATION">รับบริจาค</option>
+                  <option value="DONATION_OR_OTHER">รับบริจาค / อื่นๆ</option>
                 </select>
               </label>
               <label className="inv-field">
@@ -319,12 +314,11 @@ export function StockIntakeModal({
                 <input type="date" required value={receivedDate} onChange={e => setReceivedDate(e.target.value)} />
               </label>
               <label className="inv-field">
-                <span>รับจาก / แหล่งที่มา</span>
+                <span>ชื่อร้านค้า / ผู้ขาย (ไม่บังคับ — เว้นว่างจะพิมพ์ &ldquo;ซื้อ&rdquo;)</span>
                 <input
-                  value={sourceType === 'OPENING_BALANCE' ? 'ยอดยกมา' : sourceLabel}
-                  disabled={sourceType === 'OPENING_BALANCE'}
-                  onChange={e => setSourceLabel(e.target.value)}
-                  placeholder="รับจาก (ชื่อร้านค้า)"
+                  value={vendorName}
+                  onChange={e => setVendorName(e.target.value)}
+                  placeholder="เช่น ร้านดินสอสี (หรือเว้นว่าง)"
                 />
               </label>
               <label className="inv-field">

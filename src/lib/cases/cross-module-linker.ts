@@ -12,9 +12,9 @@ export interface CrossModuleSources {
 }
 
 /**
- * Read-only bridge pulling live title, reference number, date, amount, and status
- * directly from Phase 1–4 Procurement cases and Phase 5–6 Inventory requisitions / asset loans
- * without duplicating data.
+ * Live read-only bridge pulling title, reference number, date, amount, and status
+ * directly from Procurement (`procurement_domain_cases`) and Inventory (`inventory_domain_state`)
+ * without duplicating data inside CaseFolder.
  */
 export function resolveLinkedModuleItem(
   item: LinkedModuleRefItem,
@@ -28,7 +28,7 @@ export function resolveLinkedModuleItem(
         targetModule: item.targetModule,
         targetId: item.targetId,
         found: false,
-        title: item.title,
+        title: item.title || 'งานจัดซื้อจัดจ้าง',
         referenceNo: '',
         date: '',
         status: 'NOT_FOUND',
@@ -41,15 +41,21 @@ export function resolveLinkedModuleItem(
     const cleaned = cleanForExport(record.caseInput);
     const parsed = ProcurementCaseInputSchema.safeParse(cleaned);
     if (!parsed.success) {
+      const rawPo = record.caseInput.docs.doc10_purchaseOrder.runningNo;
+      const fy =
+        record.caseInput.docs.doc10_purchaseOrder.fiscalYearBE ??
+        record.caseInput.budgetLine.fiscalYearBE;
       return {
         itemId: item.id,
         targetModule: item.targetModule,
         targetId: item.targetId,
         found: true,
-        title: record.caseInput.projectTitleShort || record.caseInput.budgetLine.categoryType || item.title,
-        referenceNo: record.caseInput.docs.doc10_purchaseOrder.runningNo
-          ? `${record.agency.codes.poPrefix} ${record.caseInput.docs.doc10_purchaseOrder.runningNo}/${record.caseInput.docs.doc10_purchaseOrder.fiscalYearBE ?? record.caseInput.budgetLine.fiscalYearBE}`
-          : '',
+        title:
+          record.caseInput.projectTitleShort ||
+          record.caseInput.budgetLine.categoryType ||
+          item.title ||
+          'งานจัดซื้อจัดจ้าง',
+        referenceNo: rawPo ? `${record.agency.codes.poPrefix} ${rawPo}/${fy}` : '',
         date:
           record.caseInput.docs.doc10_purchaseOrder.date ||
           record.caseInput.docs.doc1_approvePrinciple.date ||
@@ -62,32 +68,25 @@ export function resolveLinkedModuleItem(
     }
 
     const computed = computeProcurementCase(parsed.data);
-    const numbers = formatDocumentNumbers(computed.docs, record.agency);
-    const blockingErrors = validateProcurementCase(computed).filter(i => i.severity === 'ERROR');
-    const trackerStatus = record.tracker?.status ?? 'DRAFTED';
-    const incompleteReasons: string[] = [];
-    if (blockingErrors.length > 0) {
-      incompleteReasons.push(
-        ...blockingErrors.map(err => `จัดซื้อจัดจ้าง: ${err.messageTh}`),
-      );
-    }
-    if (trackerStatus === 'RESERVING_NUMBERS') {
-      incompleteReasons.push('งานจัดซื้อจัดจ้างยังอยู่ในสถานะจองเลขสมุดคุม / รอข้อมูล');
-    }
+    const numbers = formatDocumentNumbers(parsed.data.docs, record.agency);
+    const issues = validateProcurementCase(computed).filter(i => i.severity === 'ERROR');
 
     return {
       itemId: item.id,
       targetModule: item.targetModule,
       targetId: item.targetId,
       found: true,
-      title: `${computed.terms.action}${computed.projectTitle}`,
+      title: parsed.data.projectTitleShort || parsed.data.budgetLine.categoryType,
       referenceNo: numbers.doc10_purchaseOrder || numbers.doc1_approvePrinciple || '',
-      date: computed.docs.doc10_purchaseOrder.date || computed.docs.doc1_approvePrinciple.date || '',
+      date:
+        parsed.data.docs.doc10_purchaseOrder.date ||
+        parsed.data.docs.doc1_approvePrinciple.date ||
+        '',
       totalAmount: computed.grandTotal,
-      status: trackerStatus,
-      isIncomplete: incompleteReasons.length > 0,
-      incompleteReasons,
-      pdfAvailable: blockingErrors.length === 0,
+      status: record.tracker?.status || (computed.workflowMode === 'EGP_OVER_5000' ? 'e-GP' : '≤ 5,000'),
+      isIncomplete: issues.length > 0,
+      incompleteReasons: issues.map(i => i.messageTh),
+      pdfAvailable: true,
     };
   }
 
@@ -99,47 +98,40 @@ export function resolveLinkedModuleItem(
         targetModule: item.targetModule,
         targetId: item.targetId,
         found: false,
-        title: item.title,
+        title: item.title || 'ใบเบิกพัสดุ',
         referenceNo: '',
         date: '',
         status: 'NOT_FOUND',
         isIncomplete: true,
-        incompleteReasons: [`ไม่พบใบเบิกวัสดุรหัส ${item.targetId}`],
+        incompleteReasons: [`ไม่พบใบเบิกพัสดุรหัส ${item.targetId}`],
         pdfAvailable: false,
       };
     }
 
-    const incompleteReasons: string[] = [];
-    if (req.status === 'PENDING_SIGNATURE') {
-      incompleteReasons.push(`ใบเบิกวัสดุ ${req.requisitionRunningNo} ยังรอลายมือชื่อและยืนยันตัดสต็อก (PENDING_SIGNATURE)`);
-    } else if (req.status === 'DRAFT') {
-      incompleteReasons.push(`ใบเบิกวัสดุ ${req.requisitionRunningNo} ยังเป็นฉบับร่าง (DRAFT)`);
-    } else if (req.status === 'CANCELLED') {
-      incompleteReasons.push(`ใบเบิกวัสดุ ${req.requisitionRunningNo} ถูกยกเลิกแล้ว (CANCELLED)`);
-    }
-
-    const totalCost = req.lines.reduce(
+    const totalAmount = req.lines.reduce(
       (sum, line) => sum + line.allocations.reduce((s, a) => s + a.lineAmount, 0),
       0,
     );
+    const incompleteReasons: string[] = [];
+    if (req.status === 'DRAFT') incompleteReasons.push('ใบเบิกพัสดุยังอยู่ในสถานะฉบับร่าง');
+    if (req.status === 'CANCELLED') incompleteReasons.push('ใบเบิกพัสดุถูกยกเลิกแล้ว');
 
     return {
       itemId: item.id,
       targetModule: item.targetModule,
       targetId: item.targetId,
       found: true,
-      title: `ใบเบิกวัสดุ (${req.requesterName}${req.purpose ? ` — ${req.purpose}` : ''})`,
-      referenceNo: req.requisitionRunningNo,
+      title: req.purpose || `ใบเบิกพัสดุ (${req.requesterName})`,
+      referenceNo: `บว. ${req.requisitionRunningNo}/${req.fiscalYearBE}`,
       date: req.requestDate,
-      totalAmount: Math.round(totalCost * 100) / 100,
+      totalAmount,
       status: req.status,
       isIncomplete: incompleteReasons.length > 0,
       incompleteReasons,
-      pdfAvailable: req.status === 'COMMITTED' || req.status === 'PENDING_SIGNATURE',
+      pdfAvailable: req.status !== 'CANCELLED',
     };
   }
 
-  // INVENTORY_ASSET_LOAN
   const loan = sources.inventoryState?.assetLoans.find(l => l.id === item.targetId);
   if (!loan) {
     return {
@@ -147,7 +139,7 @@ export function resolveLinkedModuleItem(
       targetModule: item.targetModule,
       targetId: item.targetId,
       found: false,
-      title: item.title,
+      title: item.title || 'ใบยืมครุภัณฑ์',
       referenceNo: '',
       date: '',
       status: 'NOT_FOUND',
@@ -158,25 +150,18 @@ export function resolveLinkedModuleItem(
   }
 
   const asset = sources.inventoryState?.assets.find(a => a.id === loan.assetId);
-  const incompleteReasons: string[] = [];
-  if (loan.status === 'PENDING_SIGNATURE') {
-    incompleteReasons.push(`ใบยืมครุภัณฑ์ ${loan.loanRunningNo} ยังรอลายมือชื่อ (PENDING_SIGNATURE)`);
-  } else if (loan.status === 'CANCELLED') {
-    incompleteReasons.push(`ใบยืมครุภัณฑ์ ${loan.loanRunningNo} ถูกยกเลิกแล้ว (CANCELLED)`);
-  }
-
   return {
     itemId: item.id,
     targetModule: item.targetModule,
     targetId: item.targetId,
     found: true,
-    title: `ใบยืมครุภัณฑ์ (${asset?.name ?? loan.assetId} — ${loan.borrowerName})`,
-    referenceNo: loan.loanRunningNo,
+    title: asset ? `${asset.assetCode} ${asset.name}` : loan.purpose,
+    referenceNo: `ยค. ${loan.loanRunningNo}/${loan.fiscalYearBE}`,
     date: loan.loanDate,
-    totalAmount: asset?.acquisitionCost,
     status: loan.status,
-    isIncomplete: incompleteReasons.length > 0,
-    incompleteReasons,
+    isIncomplete: loan.status === 'PENDING_SIGNATURE',
+    incompleteReasons:
+      loan.status === 'PENDING_SIGNATURE' ? ['ใบยืมครุภัณฑ์รอการลงนามอนุมัติ'] : [],
     pdfAvailable: true,
   };
 }
@@ -187,8 +172,9 @@ export function resolveAllLinkedModules(
 ): Map<string, LinkedModuleSummary> {
   const map = new Map<string, LinkedModuleSummary>();
   for (const item of folder.items) {
-    if (item.kind !== 'LINKED_MODULE_REF') continue;
-    map.set(item.id, resolveLinkedModuleItem(item, sources));
+    if (item.kind === 'LINKED_MODULE_REF') {
+      map.set(item.id, resolveLinkedModuleItem(item, sources));
+    }
   }
   return map;
 }

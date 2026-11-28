@@ -6,5 +6,3 @@ export * from './validator';
 export * from './roadmap';
 export * from './blueprint';
 export * from './repository';
-export * from './templates/all-doc-builders';
-export * from './templates/render-case-html';

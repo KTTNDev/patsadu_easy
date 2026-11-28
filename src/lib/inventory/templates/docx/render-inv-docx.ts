@@ -8,6 +8,7 @@ import {
   ImageRun,
   LineRuleType,
   Packer,
+  PageBreak,
   PageOrientation,
   Paragraph,
   Table,
@@ -37,6 +38,7 @@ import type {
   Inv04CutOffSummaryForm,
   Inv05AnnualAudit213Form,
   InventoryFormIR,
+  InvReportCoverPage,
   InvSignaturePerson,
   InvTableCell,
   InvTableModel,
@@ -270,12 +272,54 @@ function buildInv01Children(form: Inv01RequisitionForm, width: number): FileChil
   ];
 }
 
+function buildCoverPageChildren(cover: InvReportCoverPage, width: number): FileChild[] {
+  const half = Math.floor(width / 2);
+  const summaryTable: InvTableModel = {
+    columnWidthsPct: [44, 26, 30],
+    headerRows: [
+      [
+        {text: 'รายการสรุปยอดประจำงวด', align: 'center', bold: true},
+        {text: 'ปริมาณ / จำนวน', align: 'center', bold: true},
+        {text: 'จำนวนเงิน', align: 'center', bold: true},
+      ],
+    ],
+    bodyRows: cover.summaryRows.map(r => ({
+      isGrandTotal: r.isTotal,
+      cells: [
+        {text: r.label, align: 'left', bold: r.isTotal},
+        {text: r.detail || '-', align: 'center', bold: r.isTotal},
+        {text: r.amountDisplay, align: 'right', bold: r.isTotal},
+      ],
+    })),
+    fontPt: 16,
+  };
+
+  return [
+    para('', {spacing: {before: 320, after: 120}}),
+    para(cover.reportTitle, {bold: true, sizePt: 22, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 120}}),
+    para(cover.fiscalYearHeadline, {bold: true, sizePt: 18, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 40}}),
+    para(cover.periodHeadline, {bold: true, sizePt: 18, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 40}}),
+    para(cover.exactDateRangeLine, {sizePt: 16, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 140}}),
+    para(cover.agencyLine, {bold: true, sizePt: 16, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 280}}),
+    buildNativeTable(summaryTable, width),
+    para('', {spacing: {before: 360, after: 120}, keepNext: true}),
+    borderlessGrid(
+      [[sigParagraphs(cover.signatures[0]), sigParagraphs(cover.signatures[1])]],
+      [half, width - half],
+    ),
+    new Paragraph({children: [new PageBreak()]}),
+  ];
+}
+
 function buildInv02Children(form: Inv02StockCardForm, width: number): FileChild[] {
   const side = Math.round(width * 0.25);
   const center = width - side * 2;
   const leftMeta = Math.round(width * 0.52);
   const rightMeta = width - leftMeta;
   const children: FileChild[] = [];
+  if (form.coverPage) {
+    children.push(...buildCoverPageChildren(form.coverPage, width));
+  }
 
   form.cards.forEach((card, idx) => {
     const f = card.headerFields;
@@ -375,10 +419,22 @@ function buildInv03Children(form: Inv03AssetLoanForm, width: number): FileChild[
 function buildInv04Children(form: Inv04CutOffSummaryForm, width: number): FileChild[] {
   const half = Math.floor(width / 2);
   return [
+    ...(form.coverPage ? buildCoverPageChildren(form.coverPage, width) : []),
     para(form.headingLine1, {bold: true, sizePt: 18, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 20}}),
     para(form.headingLine2, {bold: true, sizePt: 16, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 120}}),
     buildNativeTable(form.table, width),
-    para('', {spacing: {after: 120}, keepNext: true}),
+    ...(form.closingGrandTotalText
+      ? [
+          para(`รวมเป็นเงินทั้งสิ้น ${form.closingGrandTotalText}`, {
+            bold: true,
+            sizePt: 14,
+            alignment: AlignmentType.RIGHT,
+            keepNext: true,
+            spacing: {before: 80, after: 80},
+          }),
+        ]
+      : []),
+    para('', {spacing: {after: 80}, keepNext: true}),
     borderlessGrid(
       [[sigParagraphs(form.signatures[0]), sigParagraphs(form.signatures[1])]],
       [half, width - half],
