@@ -62,12 +62,14 @@ export function serializeMaterialRow(m: MaterialItem): string[] {
 
 export function parseMaterialRow(r: string[]): MaterialItem | null {
   if (!r[0]) return null;
+  const rawCat = (r[4] || '01').trim();
+  const normalizedCat = /^\d$/.test(rawCat) ? `0${rawCat}` : rawCat;
   return {
     id: r[0],
     ledgerSeqNo: Math.max(1, Math.trunc(num(r[1], 1))),
     code: r[2] ?? '',
     name: r[3] ?? '',
-    categoryCode: (r[4] || '01') as MaterialItem['categoryCode'],
+    categoryCode: normalizedCat as MaterialItem['categoryCode'],
     categoryType: r[5] || 'วัสดุสำนักงาน',
     specification: r[6] ?? '',
     unit: r[7] || 'ชิ้น',
@@ -154,9 +156,10 @@ export function parseRequisitionRow(r: string[]): Requisition | null {
   } catch {
     lines = [];
   }
+  const rawReqNo = (r[1] || '01').trim();
   return {
     id: r[0],
-    requisitionRunningNo: r[1] || '1',
+    requisitionRunningNo: /^\d$/.test(rawReqNo) ? `0${rawReqNo}` : rawReqNo,
     fiscalYearBE: Math.trunc(num(r[2], 2569)),
     requestDate: r[3] || '2026-01-01',
     requesterName: r[4] || '-',
