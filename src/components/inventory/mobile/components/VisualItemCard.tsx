@@ -1,7 +1,6 @@
 'use client';
 import {useState} from 'react';
 import {Plus} from 'lucide-react';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import {ItemPhotoThumb} from './ItemPhotoThumb';
 
@@ -22,9 +21,10 @@ export function VisualItemCard({item, qtyInCart, onSetCartQty, onQuickEditPhoto}
     : item.isLowStock
       ? 'mi-stock-low'
       : 'mi-stock-ok';
+  const dotClass = outOfStock ? 'is-out' : item.isLowStock ? 'is-low' : 'is-ok';
   const pillText = outOfStock
     ? 'หมดสต๊อก'
-    : `${item.isLowStock ? 'ใกล้หมด' : 'พร้อมเบิก'} ${toThaiDigits(String(item.availableQty))} ${item.unit}`;
+    : `${item.isLowStock ? 'ใกล้หมด' : 'พร้อมเบิก'} ${item.availableQty} ${item.unit}`;
 
   function commitDirectNumber() {
     setEditingNumber(false);
@@ -36,31 +36,41 @@ export function VisualItemCard({item, qtyInCart, onSetCartQty, onQuickEditPhoto}
     onSetCartQty(item.id, Math.min(item.availableQty, Math.floor(parsed)));
   }
 
+  function handleCardTap(e: React.MouseEvent<HTMLElement>) {
+    if (outOfStock || qtyInCart > 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, input, a, label')) return;
+    onSetCartQty(item.id, 1);
+  }
+
   return (
     <article
-      className="mi-card"
+      className={`mi-card ${qtyInCart > 0 ? 'is-selected' : ''} ${outOfStock ? 'is-out' : 'is-clickable'}`}
       data-mobile-material-id={item.id}
-      style={
-        qtyInCart > 0
-          ? {borderColor: '#2563eb', boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.16)'}
-          : undefined
-      }
+      onClick={handleCardTap}
     >
-      <ItemPhotoThumb
-        src={item.photoUrl}
-        alt={item.name}
-        categoryCode={item.categoryCode}
-        size="full"
-        zoomable
-        onQuickAddPhoto={onQuickEditPhoto ? () => onQuickEditPhoto(item) : undefined}
-      />
+      <div className="mi-card-photo-wrap">
+        <span className={`mi-photo-badge ${pillClass}`}>
+          <span className={`mi-status-dot ${dotClass}`} />
+          {pillText}
+        </span>
+        <ItemPhotoThumb
+          src={item.photoUrl}
+          alt={item.name}
+          categoryCode={item.categoryCode}
+          size="full"
+          zoomable
+          onQuickAddPhoto={onQuickEditPhoto ? () => onQuickEditPhoto(item) : undefined}
+        />
+      </div>
 
       <div className="mi-card-body">
-        <h2 className="mi-card-title">{item.name}</h2>
-        {item.specification && <div className="mi-card-spec">{item.specification}</div>}
-        <span className={`mi-stock-pill ${pillClass}`}>{pillText}</span>
+        <h2 className="mi-card-title" title={item.name}>
+          {item.name}
+        </h2>
+        <div className="mi-card-spec">{item.specification || item.unit}</div>
 
-        <div style={{marginTop: 'auto', paddingTop: 4}}>
+        <div style={{marginTop: 'auto', paddingTop: 6}}>
           {qtyInCart > 0 ? (
             <div className="mi-stepper" aria-label={`จำนวนเบิก ${item.name}`}>
               <button
@@ -85,20 +95,22 @@ export function VisualItemCard({item, qtyInCart, onSetCartQty, onQuickEditPhoto}
                     if (e.key === 'Enter') commitDirectNumber();
                   }}
                   style={{
-                    width: 48,
+                    width: 44,
                     textAlign: 'center',
                     border: 'none',
-                    background: '#fff',
+                    background: '#ffffff',
+                    color: '#18181b',
                     borderRadius: 6,
-                    fontWeight: 800,
-                    fontSize: '0.95rem',
-                    padding: '4px 2px',
+                    fontWeight: 700,
+                    fontSize: '0.9rem',
+                    fontVariantNumeric: 'tabular-nums',
+                    padding: '3px 2px',
                   }}
                 />
               ) : (
                 <button
                   type="button"
-                  style={{minWidth: 36, fontSize: '0.95rem'}}
+                  style={{minWidth: 34, fontSize: '0.9rem'}}
                   aria-label={`แก้ไขจำนวน ${item.name}`}
                   onClick={() => {
                     setDraftNum(String(qtyInCart));
@@ -120,12 +132,18 @@ export function VisualItemCard({item, qtyInCart, onSetCartQty, onQuickEditPhoto}
           ) : (
             <button
               type="button"
-              className="mi-btn mi-btn-primary"
+              className="mi-btn mi-btn-subtle"
               disabled={outOfStock}
               onClick={() => onSetCartQty(item.id, 1)}
             >
-              <Plus size={16} />
-              เบิก
+              {outOfStock ? (
+                'หมดสต๊อก'
+              ) : (
+                <>
+                  <Plus size={15} strokeWidth={2} />
+                  เบิก
+                </>
+              )}
             </button>
           )}
         </div>

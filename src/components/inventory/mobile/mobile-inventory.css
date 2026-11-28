@@ -4,11 +4,12 @@
   max-width: 540px;
   min-height: 100dvh;
   margin: 0 auto;
-  background: #f8fafc;
-  color: #0f172a;
+  background: #fafafa;
+  color: #18181b;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 .mi-app *,
@@ -17,14 +18,20 @@
   box-sizing: border-box;
 }
 
+.mi-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Edge-to-Edge 56px Glass Header */
 .mi-header {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid #e2e8f0;
-  padding: 10px 12px 8px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(228, 228, 231, 0.85);
+  padding: 8px 12px 8px;
 }
 
 .mi-header-top {
@@ -32,6 +39,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 40px;
 }
 
 .mi-brand {
@@ -43,9 +51,10 @@
 
 .mi-brand h1 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 800;
-  color: #0f172a;
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #18181b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -55,30 +64,56 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 600;
   padding: 3px 8px;
-  border-radius: 999px;
-  background: #ecfdf5;
-  color: #047857;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  color: #3f3f46;
+  border: 1px solid rgba(228, 228, 231, 0.85);
   white-space: nowrap;
 }
 
-.mi-sync-badge.is-syncing {
-  background: #eff6ff;
-  color: #1d4ed8;
+.mi-sync-badge .mi-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #10b981;
+  flex-shrink: 0;
 }
 
-.mi-sync-badge.is-offline {
-  background: #fef2f2;
-  color: #b91c1c;
+.mi-sync-badge.is-syncing .mi-dot {
+  background: #f59e0b;
+  animation: mi-pulse 1.2s ease-in-out infinite;
 }
 
-.mi-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
+.mi-sync-badge.is-offline .mi-dot {
+  background: #a1a1aa;
+}
+
+@keyframes mi-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.mi-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.mi-status-dot.is-ok {
+  background: #10b981;
+}
+
+.mi-status-dot.is-low {
+  background: #f59e0b;
+}
+
+.mi-status-dot.is-out {
+  background: #a1a1aa;
 }
 
 .mi-header-actions {
@@ -89,21 +124,26 @@
 }
 
 .mi-icon-btn {
-  min-width: 38px;
-  min-height: 38px;
+  min-width: 36px;
+  min-height: 36px;
   border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #334155;
+  border: 1px solid rgba(228, 228, 231, 0.9);
+  background: #ffffff;
+  color: #3f3f46;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   text-decoration: none;
-  padding: 0 8px;
-  font-size: 0.75rem;
+  padding: 0 9px;
+  font-size: 0.74rem;
   font-weight: 600;
   gap: 4px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.mi-icon-btn:hover {
+  background: #f4f4f5;
 }
 
 .mi-search-row {
@@ -113,21 +153,28 @@
 
 .mi-search-input {
   width: 100%;
-  min-height: 42px;
-  padding: 8px 12px 8px 36px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  font-size: 0.92rem;
-  color: #0f172a;
+  height: 40px;
+  padding: 0 14px 0 36px;
+  border-radius: 9999px;
+  border: 1px solid rgba(228, 228, 231, 0.9);
+  background: #f4f4f5;
+  font-size: 0.88rem;
+  color: #18181b;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mi-search-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #18181b;
 }
 
 .mi-search-icon {
   position: absolute;
-  left: 11px;
+  left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #64748b;
+  color: #71717a;
   pointer-events: none;
 }
 
@@ -135,6 +182,7 @@
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  scroll-snap-type: x proximity;
   padding: 8px 0 2px;
   scrollbar-width: none;
 }
@@ -145,22 +193,24 @@
 
 .mi-cat-pill {
   flex: 0 0 auto;
-  min-height: 34px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #334155;
-  font-size: 0.78rem;
+  scroll-snap-align: start;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(228, 228, 231, 0.9);
+  background: #ffffff;
+  color: #52525b;
+  font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition: all 0.12s ease;
 }
 
 .mi-cat-pill.is-active {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #fff;
+  background: #18181b;
+  border-color: #18181b;
+  color: #ffffff;
 }
 
 .mi-main {
@@ -171,9 +221,9 @@
 }
 
 .mi-toast {
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 0.84rem;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.82rem;
   font-weight: 600;
   display: flex;
   justify-content: space-between;
@@ -183,16 +233,17 @@
 
 .mi-toast-ok {
   background: #ecfdf5;
-  border: 1px solid #86efac;
-  color: #166534;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #065f46;
 }
 
 .mi-toast-err {
   background: #fef2f2;
-  border: 1px solid #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
   color: #991b1b;
 }
 
+/* Shopify-POS 2-Column Visual Grid */
 .mi-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -200,19 +251,39 @@
 }
 
 .mi-card {
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border: 1px solid rgba(228, 228, 231, 0.85);
   border-radius: 14px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  transition: box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.mi-card.is-clickable {
+  cursor: pointer;
+}
+
+.mi-card.is-selected {
+  border-color: #059669;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.22);
+}
+
+.mi-card.is-out {
+  opacity: 0.56;
+}
+
+.mi-card-photo-wrap {
+  position: relative;
+  width: 100%;
+  background: #f4f4f5;
 }
 
 .mi-card-photo {
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: #f1f5f9;
+  background: #f4f4f5;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -227,29 +298,64 @@
   display: block;
 }
 
+.mi-photo-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.mi-photo-badge.mi-stock-ok {
+  background: rgba(236, 253, 245, 0.92);
+  color: #065f46;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.mi-photo-badge.mi-stock-low {
+  background: rgba(255, 251, 235, 0.94);
+  color: #92400e;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.mi-photo-badge.mi-stock-empty {
+  background: rgba(244, 244, 245, 0.92);
+  color: #52525b;
+  border: 1px solid rgba(212, 212, 216, 0.6);
+}
+
 .mi-card-body {
-  padding: 9px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
 }
 
 .mi-card-title {
   margin: 0;
-  font-size: 0.88rem;
-  font-weight: 700;
-  line-height: 1.28;
-  color: #0f172a;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #18181b;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mi-card-spec {
   font-size: 0.75rem;
-  color: #64748b;
+  color: #71717a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -258,36 +364,38 @@
 .mi-stock-pill {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   align-self: flex-start;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .mi-stock-ok {
-  background: #dcfce7;
-  color: #166534;
+  background: #ecfdf5;
+  color: #065f46;
 }
 
 .mi-stock-low {
-  background: #fef3c7;
+  background: #fffbeb;
   color: #92400e;
 }
 
 .mi-stock-empty {
-  background: #f1f5f9;
-  color: #64748b;
+  background: #f4f4f5;
+  color: #71717a;
 }
 
 .mi-btn {
-  min-height: 44px;
-  border-radius: 11px;
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #0f172a;
-  font-size: 0.88rem;
-  font-weight: 700;
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1px solid rgba(228, 228, 231, 0.9);
+  background: #ffffff;
+  color: #18181b;
+  font-size: 0.84rem;
+  font-weight: 600;
   padding: 8px 12px;
   display: inline-flex;
   align-items: center;
@@ -295,91 +403,143 @@
   gap: 6px;
   cursor: pointer;
   width: 100%;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.mi-btn:hover:not(:disabled) {
+  background: #f4f4f5;
 }
 
 .mi-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .mi-btn-primary {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #fff;
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
+}
+
+.mi-btn-primary:hover:not(:disabled) {
+  background: #065f46;
+  border-color: #065f46;
+}
+
+.mi-btn-subtle {
+  min-height: 38px;
+  background: #f4f4f5;
+  border-color: transparent;
+  color: #18181b;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+.mi-btn-subtle:hover:not(:disabled) {
+  background: #e4e4e7;
 }
 
 .mi-btn-success {
-  background: #15803d;
-  border-color: #15803d;
-  color: #fff;
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
+}
+
+.mi-btn-success:hover:not(:disabled) {
+  background: #065f46;
 }
 
 .mi-btn-danger {
-  background: #fff;
-  border-color: #fca5a5;
+  background: #ffffff;
+  border-color: rgba(239, 68, 68, 0.35);
   color: #b91c1c;
 }
 
+.mi-btn-danger:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+/* Integrated 38px Emerald POS Stepper */
 .mi-stepper {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 1.5px solid #1d4ed8;
-  border-radius: 11px;
-  background: #eff6ff;
-  min-height: 44px;
+  border: 1px solid #047857;
+  border-radius: 10px;
+  background: #047857;
+  color: #ffffff;
+  min-height: 38px;
   overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
 
 .mi-stepper button {
-  min-width: 40px;
-  min-height: 42px;
+  min-width: 38px;
+  min-height: 36px;
   border: none;
   background: transparent;
-  color: #1d4ed8;
-  font-size: 1.15rem;
-  font-weight: 800;
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 700;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mi-stepper button:disabled {
+  opacity: 0.4;
 }
 
 .mi-stepper span {
-  font-weight: 800;
-  font-size: 0.95rem;
-  color: #1e3a8a;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
 }
 
+/* Floating Dynamic-Island Cart Pill */
 .mi-cart-bar {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-  width: calc(100% - 20px);
-  max-width: 516px;
+  width: calc(100% - 24px);
+  max-width: 508px;
   z-index: 42;
-  background: #0f172a;
-  color: #fff;
-  border-radius: 14px;
-  padding: 10px 12px;
+  background: #18181b;
+  color: #ffffff;
+  border-radius: 9999px;
+  padding: 8px 8px 8px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 12px 30px rgba(24, 24, 27, 0.28);
+  font-variant-numeric: tabular-nums;
 }
 
 .mi-cart-bar button {
-  min-height: 40px;
-  padding: 6px 14px;
-  border-radius: 10px;
+  min-height: 38px;
+  padding: 6px 16px;
+  border-radius: 9999px;
   border: none;
-  background: #2563eb;
-  color: #fff;
+  background: #059669;
+  color: #ffffff;
   font-weight: 700;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
+.mi-cart-bar button:hover {
+  background: #047857;
+}
+
+/* 5-Column Bottom Navigation */
 .mi-nav {
   position: fixed;
   left: 50%;
@@ -388,53 +548,68 @@
   width: 100%;
   max-width: 540px;
   z-index: 40;
-  background: #fff;
-  border-top: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(228, 228, 231, 0.85);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
 }
 
 .mi-nav-btn {
   min-height: 54px;
+  min-width: 0;
+  padding: 4px 2px;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: #71717a;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.64rem;
+  line-height: 1.15;
+  font-weight: 600;
   cursor: pointer;
   position: relative;
+  text-align: center;
+}
+
+.mi-nav-btn span:not(.mi-badge) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mi-nav-btn.is-active {
-  color: #1d4ed8;
+  color: #18181b;
+  font-weight: 700;
 }
 
 .mi-badge {
   position: absolute;
   top: 4px;
-  right: 16%;
-  min-width: 18px;
-  height: 18px;
+  right: 12%;
+  min-width: 17px;
+  height: 17px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: #dc2626;
-  color: #fff;
-  font-size: 0.7rem;
-  font-weight: 800;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .mi-list-card {
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border: 1px solid rgba(228, 228, 231, 0.85);
   border-radius: 14px;
   padding: 12px;
   display: flex;
@@ -442,11 +617,13 @@
   gap: 10px;
 }
 
+/* Vaul-Style Bottom Sheet */
 .mi-sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(24, 24, 27, 0.46);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -455,17 +632,27 @@
 .mi-sheet {
   width: 100%;
   max-width: 540px;
-  max-height: 90dvh;
-  background: #fff;
-  border-radius: 18px 18px 0 0;
+  max-height: 92dvh;
+  background: #ffffff;
+  border-radius: 20px 20px 0 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  box-shadow: 0 -10px 36px rgba(24, 24, 27, 0.16);
+}
+
+.mi-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #d4d4d8;
+  margin: 10px auto 2px;
+  flex-shrink: 0;
 }
 
 .mi-sheet-head {
-  padding: 14px 16px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 10px 16px 12px;
+  border-bottom: 1px solid rgba(228, 228, 231, 0.85);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -474,8 +661,9 @@
 
 .mi-sheet-head h2 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 800;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #18181b;
 }
 
 .mi-sheet-body {
@@ -488,10 +676,11 @@
 
 .mi-sheet-foot {
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid rgba(228, 228, 231, 0.85);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  background: #ffffff;
 }
 
 .mi-field {
@@ -501,22 +690,29 @@
 }
 
 .mi-field label {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #52525b;
 }
 
 .mi-field input,
 .mi-field select,
 .mi-field textarea {
   width: 100%;
-  min-height: 44px;
-  padding: 9px 11px;
+  min-height: 42px;
+  padding: 8px 11px;
   border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  font-size: 0.92rem;
-  background: #fff;
-  color: #0f172a;
+  border: 1px solid rgba(228, 228, 231, 0.95);
+  font-size: 0.9rem;
+  background: #ffffff;
+  color: #18181b;
+}
+
+.mi-field input:focus,
+.mi-field select:focus,
+.mi-field textarea:focus {
+  outline: none;
+  border-color: #18181b;
 }
 
 .mi-chip-row {
@@ -527,26 +723,49 @@
 
 .mi-chip {
   min-height: 34px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #1e293b;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid rgba(228, 228, 231, 0.95);
+  background: #ffffff;
+  color: #27272a;
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.12s ease;
 }
 
 .mi-chip.is-selected {
-  background: #dbeafe;
-  border-color: #2563eb;
-  color: #1d4ed8;
+  background: #18181b;
+  border-color: #18181b;
+  color: #ffffff;
+}
+
+.mi-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  color: #3f3f46;
+  font-size: 0.66rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mi-chip.is-selected .mi-avatar {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 .mi-camera-box {
-  border: 2px dashed #93c5fd;
-  background: #eff6ff;
-  border-radius: 14px;
+  border: 1.5px dashed #d4d4d8;
+  background: #fafafa;
+  border-radius: 12px;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -555,16 +774,22 @@
   gap: 8px;
   cursor: pointer;
   text-align: center;
-  color: #1d4ed8;
-  font-weight: 700;
-  font-size: 0.88rem;
+  color: #27272a;
+  font-weight: 600;
+  font-size: 0.84rem;
 }
 
 .mi-empty {
   text-align: center;
   padding: 36px 16px;
-  color: #64748b;
-  background: #fff;
-  border: 1px dashed #cbd5e1;
+  color: #71717a;
+  background: #ffffff;
+  border: 1px solid rgba(228, 228, 231, 0.85);
   border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
 }

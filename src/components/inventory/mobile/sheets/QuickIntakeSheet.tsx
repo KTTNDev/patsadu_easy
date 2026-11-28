@@ -74,8 +74,12 @@ export function QuickIntakeSheet({
       role="dialog"
       aria-modal="true"
       aria-label="รับพัสดุเข้าคลัง"
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <form className="mi-sheet" onSubmit={handleSubmit}>
+        <div className="mi-sheet-handle" aria-hidden="true" />
         <div className="mi-sheet-head">
           <h2>รับพัสดุเข้าคลัง (สร้างล็อต FIFO)</h2>
           <button type="button" className="mi-icon-btn" onClick={onClose} aria-label="ปิด">

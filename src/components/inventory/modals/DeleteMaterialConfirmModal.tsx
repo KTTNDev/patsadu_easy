@@ -1,7 +1,6 @@
 'use client';
 import {useState} from 'react';
 import {AlertTriangle, ShieldAlert, Trash2, X} from 'lucide-react';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import {
   DELETE_CONFIRM_KEYWORD,
   isValidDeleteConfirmation,
@@ -128,7 +127,7 @@ export function DeleteMaterialConfirmModal({
             <div style={{flex: 1, minWidth: 0}}>
               <div style={{fontWeight: 800, fontSize: 14.5, color: '#0f172a'}}>{material.name}</div>
               <div style={{fontSize: 12.5, color: '#475569', marginTop: 2}}>
-                คงเหลือปัจจุบัน: <b>{toThaiDigits(String(remainingQty))} {material.unit}</b>
+                คงเหลือปัจจุบัน: <b>{(String(remainingQty))} {material.unit}</b>
               </div>
               <div style={{marginTop: 6}}>
                 {mode === 'BLOCKED_BY_PENDING' ? (

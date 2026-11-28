@@ -1,7 +1,6 @@
 'use client';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {MATERIAL_CATEGORIES} from '@/lib/inventory/catalog/standard-units';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import {
   effectiveReceiverName,
   getMaterialStockTotals,
@@ -46,7 +45,7 @@ const VIEW_TABS: Array<{key: InventoryViewTab; label: string}> = [
 const TIMEFRAME_CHIPS: Array<{key: TimeframeFilter; label: string}> = [
   {key: 'ALL', label: 'ทั้งหมด'},
   {key: 'TODAY', label: 'วันนี้'},
-  {key: '7D', label: '๗ วันล่าสุด'},
+  {key: '7D', label: '7 วันล่าสุด'},
   {key: 'MONTH', label: 'เดือนนี้'},
   {key: 'FY', label: 'ปีงบปัจจุบัน'},
 ];
@@ -70,6 +69,27 @@ export function MaterialFifoTab({
   const [drawerMaterialId, setDrawerMaterialId] = useState<string | null>(null);
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [stockCardFy, setStockCardFy] = useState<number>(currentThaiFiscalYear());
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    function handleSlashShortcut(e: KeyboardEvent) {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    }
+    window.addEventListener('keydown', handleSlashShortcut);
+    return () => window.removeEventListener('keydown', handleSlashShortcut);
+  }, []);
 
   const materialById = useMemo(() => new Map(state.materials.map(m => [m.id, m])), [state.materials]);
 
@@ -204,7 +224,7 @@ export function MaterialFifoTab({
       <div className="inv-grid-4">
         <div className="inv-stat-card">
           <span>รายการวัสดุในคลัง</span>
-          <strong>{toThaiDigits(String(kpis.totalMaterials))} รายการ</strong>
+          <strong>{(String(kpis.totalMaterials))} รายการ</strong>
         </div>
         <div className="inv-stat-card">
           <span>มูลค่าคงเหลือจริง (FIFO)</span>
@@ -213,13 +233,13 @@ export function MaterialFifoTab({
         <div className="inv-stat-card">
           <span>รอเซ็นรับของจริง (INV-01)</span>
           <strong style={{color: kpis.pendingCount > 0 ? '#925406' : '#11463a'}}>
-            {toThaiDigits(String(kpis.pendingCount))} ใบ
+            {(String(kpis.pendingCount))} ใบ
           </strong>
         </div>
         <div className="inv-stat-card">
           <span>ใกล้หมด / หมด</span>
           <strong style={{color: kpis.lowCount > 0 ? '#a02026' : '#11463a'}}>
-            {toThaiDigits(String(kpis.lowCount))} รายการ
+            {(String(kpis.lowCount))} รายการ
           </strong>
         </div>
       </div>
@@ -289,7 +309,7 @@ export function MaterialFifoTab({
                         color: '#991b1b',
                       }}
                     >
-                      {toThaiDigits(String(kpis.lowCount))}
+                      {(String(kpis.lowCount))}
                     </span>
                   )}
                 </button>
@@ -300,21 +320,34 @@ export function MaterialFifoTab({
 
         {/* Compact Filter Bar: Search + Timeframe Chips + Category Pills + Archived Toggle */}
         <div style={{display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between'}}>
-          <input
-            type="search"
-            aria-label="ค้นหาวัสดุในคลัง FIFO"
-            placeholder="ค้นชื่อวัสดุ รหัส ขนาด หรือเลขที่เอกสาร…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            style={{
-              border: '1px solid #d3dfdb',
-              borderRadius: 8,
-              padding: '6px 11px',
-              fontSize: 12.5,
-              minHeight: 34,
-              width: 'min(290px, 100%)',
-            }}
-          />
+          <div style={{position: 'relative', width: 'min(300px, 100%)'}}>
+            <input
+              ref={searchInputRef}
+              type="search"
+              aria-label="ค้นหาวัสดุในคลัง FIFO"
+              placeholder="ค้นหาวัสดุ รหัส หรือเลขเอกสาร…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              style={{
+                border: '1px solid rgba(228,228,231,0.95)',
+                borderRadius: 8,
+                padding: '6px 32px 6px 11px',
+                fontSize: 12.5,
+                minHeight: 36,
+                width: '100%',
+                background: '#fafafa',
+              }}
+            />
+            {!search && (
+              <kbd
+                className="inv-kbd"
+                aria-hidden="true"
+                style={{position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none'}}
+              >
+                /
+              </kbd>
+            )}
+          </div>
 
           <div style={{display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center'}}>
             {TIMEFRAME_CHIPS.map(chip => (
@@ -397,7 +430,7 @@ export function MaterialFifoTab({
                   cursor: 'pointer',
                 }}
               >
-                {toThaiDigits(c.code)} {c.categoryName.replace(/^วัสดุ/, '')}
+                {(c.code)} {c.categoryName.replace(/^วัสดุ/, '')}
               </button>
             ))}
           </div>
@@ -512,7 +545,7 @@ export function MaterialFifoTab({
           <div className="inv-between" style={{marginBottom: 10}}>
             <h3 style={{margin: 0}}>ประวัติเบิก-รับเข้า (เรียงตามเวลาล่าสุด)</h3>
             <small style={{color: '#5a726c'}}>
-              แสดง {toThaiDigits(String(filteredTimeline.length))} รายการ
+              แสดง {(String(filteredTimeline.length))} รายการ
             </small>
           </div>
 
@@ -576,18 +609,18 @@ export function MaterialFifoTab({
                         color: ev.kind === 'IN' ? '#047857' : '#b45309',
                       }}
                     >
-                      {ev.kind === 'IN' ? '+' : '-'} {toThaiDigits(String(ev.deltaQty))} {ev.materialUnit}
+                      {ev.kind === 'IN' ? '+' : '-'} {(String(ev.deltaQty))} {ev.materialUnit}
                       {ev.amountBaht > 0 && (
                         <span style={{marginLeft: 6, fontSize: 12, fontWeight: 700}}>
-                          ({ev.kind === 'IN' ? '+' : '-'} {toThaiDigits(formatBaht(ev.amountBaht))} บ.)
+                          ({ev.kind === 'IN' ? '+' : '-'} {(formatBaht(ev.amountBaht))} บ.)
                         </span>
                       )}
                     </div>
                     {ev.balanceAfter !== undefined && (
                       <div style={{fontSize: 11.5, color: '#475569'}}>
-                        คงเหลือ {toThaiDigits(String(ev.balanceAfter))} {ev.materialUnit}
+                        คงเหลือ {(String(ev.balanceAfter))} {ev.materialUnit}
                         {ev.balanceAmountAfter !== undefined && (
-                          <> · {toThaiDigits(formatBaht(ev.balanceAmountAfter))} บ.</>
+                          <> · {(formatBaht(ev.balanceAmountAfter))} บ.</>
                         )}
                       </div>
                     )}
@@ -623,7 +656,7 @@ export function MaterialFifoTab({
                   : 'รายการพัสดุทั้งหมดของกอง'}
             </h3>
             <small style={{color: '#5a726c'}}>
-              แสดง {toThaiDigits(String(enrichedMaterials.length))} รายการ · คลิกรายการเพื่อดู Lot ราคา, ประวัติ หรือแก้ไข/ลบ
+              แสดง {(String(enrichedMaterials.length))} รายการ · คลิกรายการเพื่อดู Lot ราคา, ประวัติ หรือแก้ไข/ลบ
             </small>
           </div>
 
@@ -656,7 +689,7 @@ export function MaterialFifoTab({
                 </thead>
                 <tbody>
                   {enrichedMaterials.map(({material, totals, latest, status}) => {
-                    const dot = status === 'OUT' ? '🔴' : status === 'LOW' ? '🟡' : '🟢';
+                    const dotClass = status === 'OUT' ? 'is-out' : status === 'LOW' ? 'is-low' : 'is-ok';
                     const lastActionLabel = latest
                       ? `${latest.formattedTime} · ${latest.kind === 'IN' ? 'รับเข้า' : 'เบิกออก'}`
                       : material.updatedAt
@@ -675,10 +708,10 @@ export function MaterialFifoTab({
                               src={material.photoUrl}
                               alt={material.name}
                               categoryCode={material.categoryCode}
-                              size={44}
+                              size={36}
                             />
                             <div style={{minWidth: 0}}>
-                              <div style={{fontWeight: 700, color: '#0f172a'}}>
+                              <div style={{fontWeight: 600, color: '#18181b'}}>
                                 {material.name}
                                 {material.isArchived && (
                                   <span
@@ -687,8 +720,8 @@ export function MaterialFifoTab({
                                       fontSize: 10.5,
                                       padding: '1px 6px',
                                       borderRadius: 999,
-                                      background: '#e2e8f0',
-                                      color: '#475569',
+                                      background: '#f4f4f5',
+                                      color: '#71717a',
                                     }}
                                   >
                                     ปิดใช้งาน
@@ -699,7 +732,7 @@ export function MaterialFifoTab({
                                 <div
                                   style={{
                                     fontSize: 11.5,
-                                    color: '#5b726c',
+                                    color: '#71717a',
                                     whiteSpace: 'nowrap',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
@@ -714,19 +747,27 @@ export function MaterialFifoTab({
                         </td>
                         <td>
                           <span className="inv-pill inv-pill-muted">
-                            {toThaiDigits(material.categoryCode)} {material.categoryType.replace(/^วัสดุ/, '')}
+                            {(material.categoryCode)} {material.categoryType.replace(/^วัสดุ/, '')}
                           </span>
                         </td>
                         <td className="inv-num" data-testid={`mat-available-${material.id}`}>
-                          <div style={{fontWeight: 800, color: status === 'OUT' ? '#a02026' : '#0b664b'}}>
-                            {dot}{' '}
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontWeight: 700,
+                              color: status === 'OUT' ? '#71717a' : status === 'LOW' ? '#b45309' : '#047857',
+                            }}
+                          >
+                            <span className={`inv-status-dot ${dotClass}`} />
                             {status === 'OUT'
                               ? 'หมด'
-                              : `${toThaiDigits(String(totals.availableQty))} ${material.unit}`}
+                              : `${(String(totals.availableQty))} ${material.unit}`}
                           </div>
                           {totals.reservedQty > 0 && (
                             <div style={{fontSize: 11, color: '#925406'}}>
-                              จองรอเซ็น {toThaiDigits(String(totals.reservedQty))}
+                              จองรอเซ็น {(String(totals.reservedQty))}
                             </div>
                           )}
                         </td>
@@ -900,7 +941,7 @@ export function MaterialFifoTab({
                       <td className="inv-num">
                         {selectedCardValuation.totals.closingQty} / {formatBaht(selectedCardValuation.totals.closingAmount)}
                       </td>
-                      <td>{selectedCardValuation.totals.reconciled ? 'ตรงกัน ✓' : ''}</td>
+                      <td>{selectedCardValuation.totals.reconciled ? 'ตรงกัน' : ''}</td>
                     </tr>
                   </>
                 )}

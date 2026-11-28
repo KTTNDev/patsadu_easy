@@ -1,7 +1,6 @@
 'use client';
 import {useMemo, useState} from 'react';
 import {Info, Package, PackagePlus, PlusCircle} from 'lucide-react';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import {
   formatThaiDateTime,
@@ -34,7 +33,7 @@ const VIEW_TABS: Array<{key: InventoryViewTab; label: string}> = [
 const TIMEFRAME_CHIPS: Array<{key: TimeframeFilter; label: string}> = [
   {key: 'ALL', label: 'ทั้งหมด'},
   {key: 'TODAY', label: 'วันนี้'},
-  {key: '7D', label: '๗ วันล่าสุด'},
+  {key: '7D', label: '7 วันล่าสุด'},
   {key: 'MONTH', label: 'เดือนนี้'},
   {key: 'FY', label: 'ปีงบปัจจุบัน'},
 ];
@@ -269,7 +268,7 @@ export function StockManageView({
                           color: ev.kind === 'IN' ? '#047857' : '#b45309',
                         }}
                       >
-                        {ev.kind === 'IN' ? '+' : '-'} {toThaiDigits(String(ev.deltaQty))} {ev.materialUnit}
+                        {ev.kind === 'IN' ? '+' : '-'} {(String(ev.deltaQty))} {ev.materialUnit}
                       </div>
                       <div
                         style={{
@@ -290,19 +289,15 @@ export function StockManageView({
         )
       ) : visibleMaterials.length === 0 ? (
         <div className="mi-empty">
-          <Package size={30} style={{marginBottom: 6}} />
-          <div>
-            {materials.length === 0
-              ? 'ยังไม่มีรายการวัสดุในคลัง กด "+ เพิ่มรายการวัสดุใหม่" ด้านบน'
-              : 'ไม่พบรายการวัสดุในแท็บที่เลือก'}
-          </div>
+          <Package size={24} strokeWidth={1.75} />
+          <div>{materials.length === 0 ? 'ยังไม่มีรายการวัสดุ' : 'ไม่พบรายการวัสดุ'}</div>
         </div>
       ) : (
         visibleMaterials.map(item => {
           const latest = latestByMaterial.get(item.id);
           const status: 'OUT' | 'LOW' | 'OK' =
             item.availableQty <= 0 ? 'OUT' : item.availableQty <= item.minStockQty ? 'LOW' : 'OK';
-          const dot = status === 'OUT' ? '🔴' : status === 'LOW' ? '🟡' : '🟢';
+          const dotClass = status === 'OUT' ? 'is-out' : status === 'LOW' ? 'is-low' : 'is-ok';
           const updatedLabel = latest
             ? `${latest.formattedTime} · ${latest.kind === 'IN' ? 'รับเข้า' : 'เบิกออก'}`
             : item.updatedAt
@@ -344,16 +339,24 @@ export function StockManageView({
                   </div>
                   <div style={{fontSize: '0.75rem', color: '#475569', marginTop: 2}}>
                     <span>
-                      {toThaiDigits(item.categoryCode)} {item.categoryType.replace(/^วัสดุ/, '')}
+                      {(item.categoryCode)} {item.categoryType.replace(/^วัสดุ/, '')}
                     </span>
                     {' · '}
-                    <b style={{color: status === 'OUT' ? '#b91c1c' : '#065f46'}}>
-                      {dot}{' '}
+                    <b
+                      className="mi-num"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        color: status === 'OUT' ? '#71717a' : status === 'LOW' ? '#b45309' : '#047857',
+                      }}
+                    >
+                      <span className={`mi-status-dot ${dotClass}`} />
                       {status === 'OUT'
                         ? 'หมด'
-                        : `${toThaiDigits(String(item.availableQty))} ${item.unit}`}
+                        : `${(String(item.availableQty))} ${item.unit}`}
                     </b>
-                    {item.reservedQty > 0 && ` (จองรอเซ็น ${toThaiDigits(String(item.reservedQty))})`}
+                    {item.reservedQty > 0 && ` (จองรอเซ็น ${(String(item.reservedQty))})`}
                   </div>
                   <div style={{fontSize: '0.71rem', color: '#64748b', marginTop: 2}}>
                     อัปเดต: {updatedLabel}

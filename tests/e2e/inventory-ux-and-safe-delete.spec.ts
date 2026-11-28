@@ -264,10 +264,10 @@ test('Phase 12 UX & Two-Step Safe Delete across Mobile (/m/inventory) and PC (Ma
   await expect(usedRow).toBeVisible();
   await expect(usedRow.getByRole('button', {name: /ลบ/})).toHaveCount(0);
 
-  // Verify PC timeline tab shows Thai timestamp
+  // Verify PC timeline tab shows Arabic timestamp & running doc no
   const pcTabs = page.getByTestId('pc-inventory-view-tabs');
   await pcTabs.getByRole('tab', {name: 'ประวัติเบิก-รับเข้า'}).click();
-  await expect(page.getByTestId('pc-movement-timeline')).toContainText('บว. ๐๕/๒๕๗๐');
+  await expect(page.getByTestId('pc-movement-timeline')).toContainText('บว. 05/2570');
 
   // Switch back -> open Slide-Over Drawer -> Danger Zone -> Soft-Archive item with committed history
   await pcTabs.getByRole('tab', {name: 'คงเหลือพร้อมเบิก'}).click();

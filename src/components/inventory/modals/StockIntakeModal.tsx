@@ -147,7 +147,7 @@ export function StockIntakeModal({
                     <div>
                       <strong>{c.title}</strong>{' '}
                       <span className="inv-pill inv-pill-info">{c.poNumber}</span>{' '}
-                      {c.alreadyImported && <span className="inv-pill inv-pill-ok">นำเข้าแล้ว ✓</span>}
+                      {c.alreadyImported && <span className="inv-pill inv-pill-ok">นำเข้าแล้ว</span>}
                       <div style={{fontSize: 12, color: '#556e67', marginTop: 2}}>
                         ร้านค้า: {c.vendorShopName} · วันตรวจรับ: {c.inspectionDate} · ปีงบ {c.fiscalYearBE} · มูลค่ารวม{' '}
                         <b>{formatBaht(c.grandTotal)}</b> บาท

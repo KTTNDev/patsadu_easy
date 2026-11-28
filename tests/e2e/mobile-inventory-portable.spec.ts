@@ -71,7 +71,7 @@ test('Phase 9 Portable Mobile Inventory (/m/inventory @ 390x844): add item with 
   await page.getByRole('button', {name: 'เบิกด่วน'}).click();
   const card = page.locator('[data-mobile-material-id]').first();
   await expect(card).toContainText('กระดาษ A4 มือถือ');
-  await expect(card).toContainText('พร้อมเบิก ๑๐ รีม');
+  await expect(card).toContainText('พร้อมเบิก 10 รีม');
   await expect(card.locator('img')).toBeVisible();
 
   await card.getByRole('button', {name: 'เบิก'}).click();
@@ -97,7 +97,7 @@ test('Phase 9 Portable Mobile Inventory (/m/inventory @ 390x844): add item with 
 
   // Switch back to "เบิกด่วน" -> assert 7 units remaining AND zero horizontal overflow at 390px!
   await page.getByRole('button', {name: 'เบิกด่วน'}).click();
-  await expect(card).toContainText('พร้อมเบิก ๗ รีม');
+  await expect(card).toContainText('พร้อมเบิก 7 รีม');
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,

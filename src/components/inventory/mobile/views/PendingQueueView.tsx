@@ -1,7 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {Camera, CheckCircle2, ClipboardCheck, Edit3, XCircle} from 'lucide-react';
-import {toThaiDigits} from '@/lib/procurement/formatting';
+import {Camera, CheckCircle2, ClipboardCheck, Edit3, Printer, XCircle} from 'lucide-react';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import type {Requisition} from '@/lib/inventory/types';
 import {ItemPhotoThumb} from '../components/ItemPhotoThumb';
@@ -12,6 +11,7 @@ interface Props {
   busy: boolean;
   onUploadSignedPhoto: (file: File) => Promise<{fileId: string; previewUrl: string}>;
   onEdit: (req: Requisition) => void;
+  onPrintRequisition: (req: Requisition) => void;
   onCommit: (requisitionId: string, signedPhotoUrl?: string) => Promise<void>;
   onCancel: (requisitionId: string) => Promise<void>;
 }
@@ -22,6 +22,7 @@ export function PendingQueueView({
   busy,
   onUploadSignedPhoto,
   onEdit,
+  onPrintRequisition,
   onCommit,
   onCancel,
 }: Props) {
@@ -32,9 +33,8 @@ export function PendingQueueView({
   if (requisitions.length === 0) {
     return (
       <div className="mi-empty">
-        <ClipboardCheck size={32} style={{marginBottom: 8}} />
-        <div style={{fontWeight: 700, marginBottom: 4}}>ไม่มีใบเบิกรอเซ็นรับ</div>
-        <div style={{fontSize: '0.82rem'}}>ทุกรายการดำเนินการครบเรียบร้อยแล้ว</div>
+        <ClipboardCheck size={24} strokeWidth={1.75} />
+        <div>ไม่มีใบเบิกรอเซ็นรับ</div>
       </div>
     );
   }
@@ -48,7 +48,7 @@ export function PendingQueueView({
             <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
               <div>
                 <div style={{fontWeight: 800, fontSize: '0.96rem'}}>
-                  ใบเบิกที่ {toThaiDigits(req.requisitionRunningNo)}/{toThaiDigits(String(req.fiscalYearBE))}
+                  ใบเบิกที่ {(req.requisitionRunningNo)}/{(String(req.fiscalYearBE))}
                 </div>
                 <div style={{fontSize: '0.8rem', color: '#475569'}}>
                   ผู้เบิก: {req.requesterName} · {req.requestDate}
@@ -86,29 +86,41 @@ export function PendingQueueView({
                       </span>
                     </div>
                     <strong style={{flexShrink: 0}}>
-                      {toThaiDigits(String(line.requestedQty))} {mat?.unit || 'ชิ้น'}
+                      {(String(line.requestedQty))} {mat?.unit || 'ชิ้น'}
                     </strong>
                   </div>
                 );
               })}
             </div>
 
-            <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
+            <div style={{display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap'}}>
               <button
                 type="button"
                 className="mi-btn"
-                style={{minHeight: 40, fontSize: '0.82rem'}}
+                style={{minHeight: 40, fontSize: '0.78rem', flex: 1}}
+                disabled={busy}
+                onClick={() => onPrintRequisition(req)}
+              >
+                <Printer size={15} />
+                พิมพ์ใบเบิก (INV-01)
+              </button>
+
+              <button
+                type="button"
+                className="mi-btn"
+                aria-label="แก้ไขใบเบิก"
+                style={{minHeight: 40, fontSize: '0.78rem', width: 'auto', padding: '0 10px'}}
                 disabled={busy}
                 onClick={() => onEdit(req)}
               >
                 <Edit3 size={15} />
-                แก้ไขใบเบิก
+                แก้ไข
               </button>
 
               <label className="mi-icon-btn" style={{minHeight: 40, padding: '0 10px'}}>
                 <Camera size={16} />
                 <span>
-                  {uploadingId === req.id ? 'กำลังอัปโหลด…' : photoUrl ? 'แนบภาพแล้ว ✓' : 'แนบใบเซ็น'}
+                  {uploadingId === req.id ? 'กำลังอัปโหลด…' : photoUrl ? 'แนบภาพแล้ว' : 'แนบใบเซ็น'}
                 </span>
                 <input
                   type="file"

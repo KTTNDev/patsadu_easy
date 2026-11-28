@@ -1,10 +1,10 @@
 'use client';
 import {useMemo, useState} from 'react';
-import {Camera, FileSpreadsheet, PackagePlus, ShieldAlert, Trash2, X, ZoomIn} from 'lucide-react';
+import {Camera, FileDown, FileSpreadsheet, PackagePlus, Printer, ShieldAlert, Trash2, X, ZoomIn} from 'lucide-react';
 import {MATERIAL_CATEGORIES} from '@/lib/inventory/catalog/standard-units';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import {getMaterialStockTotals, sortLotsFifo} from '@/lib/inventory/fifo-engine';
 import {evaluateMaterialDeletion} from '@/lib/inventory/delete-guard';
+import {formatThaiDateTime} from '@/lib/inventory/movement-timeline';
 import {buildMaterialStockCard} from '@/lib/inventory/reports';
 import type {
   CategoryCode,
@@ -40,6 +40,8 @@ interface Props {
   onDelete: (materialId: string, confirmationText: string, reason?: string) => Promise<void>;
   onOpenIntake?: (materialId: string) => void;
   onOpenStockCard?: (materialId: string) => void;
+  onOpenPrintStockCard?: (materialId: string) => void;
+  onDownloadStockCardDocx?: (materialId: string) => Promise<void>;
   onUploadPhoto?: (file: File) => Promise<{fileId: string; previewUrl: string}>;
 }
 
@@ -57,6 +59,8 @@ export function MaterialDetailDrawer({
   onDelete,
   onOpenIntake,
   onOpenStockCard,
+  onOpenPrintStockCard,
+  onDownloadStockCardDocx,
   onUploadPhoto,
 }: Props) {
   const [activeTab, setActiveTab] = useState<DrawerTab>('stock');
@@ -230,9 +234,9 @@ export function MaterialDetailDrawer({
                 )}
               </div>
               <div style={{fontSize: 12, color: '#475569', marginTop: 2}}>
-                หมวด {toThaiDigits(material.categoryCode)} · พร้อมเบิก{' '}
-                <b>{toThaiDigits(String(totals.availableQty))} {material.unit}</b>
-                {totals.reservedQty > 0 && ` (จองรอเซ็น ${toThaiDigits(String(totals.reservedQty))})`}
+                หมวด {(material.categoryCode)} · พร้อมเบิก{' '}
+                <b>{(String(totals.availableQty))} {material.unit}</b>
+                {totals.reservedQty > 0 && ` (จองรอเซ็น ${(String(totals.reservedQty))})`}
               </div>
             </div>
             <button
@@ -358,7 +362,7 @@ export function MaterialDetailDrawer({
                 {/* Active FIFO Lots */}
                 <div>
                   <div style={{fontWeight: 800, fontSize: 13, color: '#0f172a', marginBottom: 8}}>
-                    ล็อตคงเหลือแบบ FIFO ({toThaiDigits(String(activeLots.length))} ล็อต)
+                    ล็อตคงเหลือแบบ FIFO ({(String(activeLots.length))} ล็อต)
                   </div>
                   {activeLots.length === 0 ? (
                     <div style={{fontSize: 12.5, color: '#64748b', padding: 12, background: '#f8fafc', borderRadius: 10}}>
@@ -382,19 +386,19 @@ export function MaterialDetailDrawer({
                         >
                           <div>
                             <div style={{fontWeight: 700, fontSize: 13, color: '#0f172a'}}>
-                              {lot.referenceDocNo ? toThaiDigits(lot.referenceDocNo) : lot.sourceLabel}
+                              {lot.referenceDocNo ?(lot.referenceDocNo) : lot.sourceLabel}
                             </div>
                             <div style={{fontSize: 11.5, color: '#64748b'}}>
-                              {lot.id} · รับเมื่อ {toThaiDigits(lot.receivedDate)} · {formatMoney(lot.unitPrice)} บ./{material.unit}
+                              {lot.id} · รับเมื่อ {(lot.receivedDate)} · {formatMoney(lot.unitPrice)} บ./{material.unit}
                             </div>
                           </div>
                           <div style={{textAlign: 'right'}}>
                             <div style={{fontWeight: 800, fontSize: 13.5, color: '#0b664b'}}>
-                              {toThaiDigits(String(lot.remainingQty))} {material.unit}
+                              {(String(lot.remainingQty))} {material.unit}
                             </div>
                             {lot.reservedQty > 0 && (
                               <div style={{fontSize: 11, color: '#b45309'}}>
-                                จองรอเซ็น {toThaiDigits(String(lot.reservedQty))}
+                                จองรอเซ็น {(String(lot.reservedQty))}
                               </div>
                             )}
                           </div>
@@ -419,7 +423,7 @@ export function MaterialDetailDrawer({
                 >
                   <div>
                     <div style={{color: '#64748b', fontSize: 11}}>ลำดับที่ในเล่ม</div>
-                    <b>#{toThaiDigits(String(material.ledgerSeqNo))}</b>
+                    <b>#{(String(material.ledgerSeqNo))}</b>
                   </div>
                   <div>
                     <div style={{color: '#64748b', fontSize: 11}}>รหัสวัสดุ</div>
@@ -432,8 +436,8 @@ export function MaterialDetailDrawer({
                   <div>
                     <div style={{color: '#64748b', fontSize: 11}}>จำนวนอย่างต่ำ / อย่างสูง</div>
                     <b>
-                      {toThaiDigits(String(material.minStockQty))} /{' '}
-                      {material.maxStockQty != null ? toThaiDigits(String(material.maxStockQty)) : '—'}
+                      {(String(material.minStockQty))} /{' '}
+                      {material.maxStockQty != null ?(String(material.maxStockQty)) : '—'}
                     </b>
                   </div>
                 </div>
@@ -442,32 +446,87 @@ export function MaterialDetailDrawer({
 
             {activeTab === 'history' && (
               <>
-                {onOpenStockCard && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenStockCard(material.id);
-                      onClose();
-                    }}
-                    style={{
-                      border: '1px solid #1d4ed8',
-                      background: '#eff6ff',
-                      color: '#1d4ed8',
-                      borderRadius: 10,
-                      padding: '9px 12px',
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <FileSpreadsheet size={16} />
-                    ดูบัญชีวัสดุ (INV-02)
-                  </button>
-                )}
+                <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+                  {onOpenStockCard && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenStockCard(material.id);
+                        onClose();
+                      }}
+                      style={{
+                        flex: 1,
+                        border: '1px solid #1d4ed8',
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        borderRadius: 10,
+                        padding: '9px 12px',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <FileSpreadsheet size={16} />
+                      ดูบัญชีวัสดุ (INV-02)
+                    </button>
+                  )}
+
+                  {onOpenPrintStockCard && (
+                    <button
+                      type="button"
+                      data-testid="drawer-print-inv02-btn"
+                      onClick={() => onOpenPrintStockCard(material.id)}
+                      style={{
+                        flex: 1,
+                        border: '1px solid #1d4ed8',
+                        background: '#1d4ed8',
+                        color: '#ffffff',
+                        borderRadius: 10,
+                        padding: '9px 10px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <Printer size={15} />
+                      ดู / พิมพ์บัญชีวัสดุ (INV-02)
+                    </button>
+                  )}
+
+                  {onDownloadStockCardDocx && (
+                    <button
+                      type="button"
+                      data-testid="drawer-docx-inv02-btn"
+                      disabled={busy}
+                      onClick={() => void onDownloadStockCardDocx(material.id)}
+                      style={{
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#1e293b',
+                        borderRadius: 10,
+                        padding: '9px 10px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <FileDown size={15} />
+                      โหลด Word (.docx)
+                    </button>
+                  )}
+                </div>
 
                 {stockCardView.rows.length === 0 ? (
                   <div style={{textAlign: 'center', color: '#64748b', padding: 24, fontSize: 13}}>
@@ -495,8 +554,8 @@ export function MaterialDetailDrawer({
                         {stockCardView.rows.map(row => (
                           <tr key={row.id} style={{borderBottom: '1px solid #e2e8f0'}}>
                             <td style={{padding: '7px 6px', verticalAlign: 'top'}}>
-                              <div style={{fontWeight: 700, color: '#0f172a'}}>
-                                {row.entryDateTh} · {row.docNo ? toThaiDigits(row.docNo) : '-'}
+                              <div style={{fontWeight: 700, color: '#0f172a', fontVariantNumeric: 'tabular-nums'}}>
+                                {formatThaiDateTime(row.entryDate)} · {row.docNo || '-'}
                               </div>
                               <div style={{color: '#475569', fontSize: 11}}>
                                 {row.partyDescription}
@@ -518,22 +577,22 @@ export function MaterialDetailDrawer({
                               </div>
                             </td>
                             <td style={{padding: '7px 6px', textAlign: 'right', whiteSpace: 'nowrap'}}>
-                              {toThaiDigits(formatMoney(row.unitPrice))}
+                              {(formatMoney(row.unitPrice))}
                             </td>
                             <td style={{padding: '7px 6px', textAlign: 'right', color: row.inQty > 0 ? '#047857' : '#94a3b8', whiteSpace: 'nowrap'}}>
                               {row.inQty > 0
-                                ? `${toThaiDigits(String(row.inQty))} / ${toThaiDigits(formatMoney(row.inAmount))}`
+                                ? `${(String(row.inQty))} / ${(formatMoney(row.inAmount))}`
                                 : '—'}
                             </td>
                             <td style={{padding: '7px 6px', textAlign: 'right', color: row.outQty > 0 ? '#b45309' : '#94a3b8', whiteSpace: 'nowrap'}}>
                               {row.outQty > 0
-                                ? `${toThaiDigits(String(row.outQty))} / ${toThaiDigits(formatMoney(row.outAmount))}`
+                                ? `${(String(row.outQty))} / ${(formatMoney(row.outAmount))}`
                                 : '—'}
                             </td>
                             <td style={{padding: '7px 6px', textAlign: 'right', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap'}}>
-                              {toThaiDigits(String(row.balanceQty))} {material.unit}
+                              {(String(row.balanceQty))} {material.unit}
                               <div style={{fontSize: 10.5, fontWeight: 600, color: '#047857'}}>
-                                {toThaiDigits(formatMoney(row.balanceAmount))} บ.
+                                {(formatMoney(row.balanceAmount))} บ.
                               </div>
                             </td>
                           </tr>
@@ -546,17 +605,17 @@ export function MaterialDetailDrawer({
                             สรุปยอดรวมท้ายตาราง
                           </td>
                           <td style={{padding: '8px 6px', textAlign: 'right', color: '#047857', whiteSpace: 'nowrap'}}>
-                            {toThaiDigits(String(stockCardView.totals.totalInQty))} /{' '}
-                            {toThaiDigits(formatMoney(stockCardView.totals.totalInAmount))}
+                            {(String(stockCardView.totals.totalInQty))} /{' '}
+                            {(formatMoney(stockCardView.totals.totalInAmount))}
                           </td>
                           <td style={{padding: '8px 6px', textAlign: 'right', color: '#b45309', whiteSpace: 'nowrap'}}>
-                            {toThaiDigits(String(stockCardView.totals.totalOutQty))} /{' '}
-                            {toThaiDigits(formatMoney(stockCardView.totals.totalOutAmount))}
+                            {(String(stockCardView.totals.totalOutQty))} /{' '}
+                            {(formatMoney(stockCardView.totals.totalOutAmount))}
                           </td>
                           <td style={{padding: '8px 6px', textAlign: 'right', color: '#0b4f3d', whiteSpace: 'nowrap'}}>
-                            {toThaiDigits(String(stockCardView.totals.closingQty))} {material.unit}
+                            {(String(stockCardView.totals.closingQty))} {material.unit}
                             <div style={{fontSize: 10.5}}>
-                              {toThaiDigits(formatMoney(stockCardView.totals.closingAmount))} บ.
+                              {(formatMoney(stockCardView.totals.closingAmount))} บ.
                             </div>
                           </td>
                         </tr>

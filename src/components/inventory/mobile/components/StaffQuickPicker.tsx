@@ -20,6 +20,21 @@ interface Props {
   busy?: boolean;
 }
 
+function getThaiInitials(fullName: string, nickname?: string): string {
+  const cleaned = (nickname || fullName)
+    .replace(/^(นาย|นางสาว|นาง|ว่าที่\s*ร\.ต\.|จ\.ส\.อ\.|ส\.อ\.)\s*/u, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  const chars = (s: string) => Array.from(s).filter(c => /[\u0E01-\u0E2E A-Za-z0-9]/.test(c));
+  if (parts.length >= 2) {
+    const a = chars(parts[0]!)[0] ?? parts[0]![0] ?? '';
+    const b = chars(parts[1]!)[0] ?? parts[1]![0] ?? '';
+    return `${a}${b}` || cleaned.slice(0, 2);
+  }
+  const c = chars(cleaned);
+  return (c.slice(0, 2).join('') || cleaned.slice(0, 2)).toUpperCase();
+}
+
 export function StaffQuickPicker({
   label,
   inputId,
@@ -100,7 +115,10 @@ export function StaffQuickPicker({
                   onSelect({id: st.id, fullName: st.fullName, position: st.position})
                 }
               >
-                {st.nickname || st.fullName}
+                <span className="mi-avatar" aria-hidden="true">
+                  {getThaiInitials(st.fullName, st.nickname)}
+                </span>
+                <span>{st.nickname || st.fullName}</span>
               </button>
             );
           })}

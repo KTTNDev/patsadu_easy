@@ -1,7 +1,9 @@
 'use client';
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {Delete, Lock, LogIn} from 'lucide-react';
+import {Delete, LogIn} from 'lucide-react';
+import {ChalongLoadingOverlay} from '@/components/inventory/ChalongLoadingOverlay';
+import {DeveloperCreditFooter} from '@/components/inventory/DeveloperCreditFooter';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'BACK'] as const;
 
@@ -54,7 +56,7 @@ export default function MobileInventoryPinLoginPage() {
     <main
       style={{
         minHeight: '100dvh',
-        background: '#f8fafc',
+        background: '#fafafa',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -63,42 +65,42 @@ export default function MobileInventoryPinLoginPage() {
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
+      <ChalongLoadingOverlay visible={busy} label="กำลังตรวจสอบรหัส PIN และเข้าสู่ระบบ…" />
       <section
         style={{
           width: '100%',
           maxWidth: 360,
           background: '#fff',
-          border: '1px solid #e2e8f0',
+          border: '1px solid rgba(228, 228, 231, 0.9)',
           borderRadius: 20,
           padding: 24,
-          boxShadow: '0 10px 28px rgba(15, 23, 42, 0.08)',
+          boxShadow: '0 10px 28px rgba(24, 24, 27, 0.06)',
           display: 'flex',
           flexDirection: 'column',
           gap: 16,
           alignItems: 'center',
         }}
       >
-        <div
+        <img
+          src="/chalong-logo.jpg"
+          alt="ตราเทศบาลตำบลฉลอง จังหวัดภูเก็ต"
+          width={68}
+          height={68}
           style={{
-            width: 52,
-            height: 52,
-            borderRadius: 16,
-            background: '#dbeafe',
-            color: '#1d4ed8',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            width: 68,
+            height: 68,
+            borderRadius: '9999px',
+            objectFit: 'cover',
+            border: '1px solid rgba(228, 228, 231, 0.9)',
           }}
-        >
-          <Lock size={26} />
-        </div>
+        />
 
         <div style={{textAlign: 'center'}}>
-          <h1 style={{margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0f172a'}}>
+          <h1 style={{margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#18181b'}}>
             คลังพัสดุกองสวัสดิการสังคม
           </h1>
-          <p style={{margin: '4px 0 0', fontSize: '0.84rem', color: '#475569'}}>
-            กรุณากรอกรหัส PIN เข้าใช้งาน
+          <p style={{margin: '4px 0 0', fontSize: '0.8rem', color: '#71717a'}}>
+            เทศบาลตำบลฉลอง · กรอกรหัส PIN เข้าใช้งาน
           </p>
         </div>
 
@@ -190,7 +192,7 @@ export default function MobileInventoryPinLoginPage() {
             minHeight: 48,
             borderRadius: 12,
             border: 'none',
-            background: '#1d4ed8',
+            background: '#047857',
             color: '#fff',
             fontSize: '0.95rem',
             fontWeight: 700,
@@ -206,6 +208,9 @@ export default function MobileInventoryPinLoginPage() {
           {busy ? 'กำลังตรวจสอบ…' : 'เข้าสู่ระบบคลังพัสดุ'}
         </button>
       </section>
+      <div style={{width: '100%', maxWidth: 360}}>
+        <DeveloperCreditFooter compact />
+      </div>
     </main>
   );
 }

@@ -6,7 +6,7 @@ import {effectiveReceiverName} from '@/lib/inventory/fifo-engine';
 import {ReportPeriodModeSchema} from '@/lib/inventory/fiscal-period';
 import {contentDisposition, exportFailure, guardExportRequest, PRIVATE_HEADERS, readExportJson} from '@/lib/procurement/exporters/api';
 import {ISODateSchema} from '@/lib/inventory/schema';
-import {resolveInventoryContext, sqliteInventoryRepository} from '@/lib/inventory/server-context';
+import {getActiveInventoryRepository, resolveInventoryContext} from '@/lib/inventory/server-context';
 import {
   buildInv01RequisitionForm,
   buildInv02StockCardForm,
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
     const req = DocxExportSchema.parse(await readExportJson(request));
-    const state = sqliteInventoryRepository.load().data;
+    const state = (await getActiveInventoryRepository().load()).data;
     const ctx = resolveInventoryContext();
 
     let bytes: Buffer;

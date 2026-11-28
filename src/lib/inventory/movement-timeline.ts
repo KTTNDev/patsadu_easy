@@ -1,4 +1,3 @@
-import {toThaiDigits} from '../procurement/formatting';
 import type {MaterialItem, Requisition, StockLedgerEntry, StockLot} from './types';
 
 export type InventoryViewTab = 'available' | 'low' | 'history' | 'all';
@@ -27,13 +26,12 @@ export function formatThaiDateTime(isoOrDate?: string): string {
     const yearBE = Number(dateOnly[1]) + 543;
     const month = THAI_SHORT_MONTHS[Number(dateOnly[2]) - 1] ?? dateOnly[2];
     const day = Number(dateOnly[3]);
-    const shortYear = String(yearBE).slice(-2);
-    return toThaiDigits(`${day} ${month} ${shortYear}`);
+    return `${day} ${month} ${yearBE}`;
   }
 
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) {
-    return toThaiDigits(trimmed);
+    return trimmed;
   }
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Bangkok',
@@ -49,11 +47,10 @@ export function formatThaiDateTime(isoOrDate?: string): string {
   const day = Number(get('day'));
   const monthIdx = Number(get('month')) - 1;
   const yearBE = Number(get('year')) + 543;
-  const shortYear = String(yearBE).slice(-2);
   const hh = get('hour');
   const mm = get('minute');
   const monthLabel = THAI_SHORT_MONTHS[monthIdx] ?? get('month');
-  return toThaiDigits(`${day} ${monthLabel} ${shortYear} · ${hh}:${mm}`);
+  return `${day} ${monthLabel} ${yearBE} · ${hh}:${mm}`;
 }
 
 export interface InventoryMovementEvent {
@@ -116,7 +113,7 @@ export function buildMovementTimeline(input: {
       dateIso: lot.receivedDate,
       formattedTime: formatThaiDateTime(lot.createdAt || lot.receivedDate),
       docNo: lot.referenceDocNo
-        ? toThaiDigits(lot.referenceDocNo)
+        ? lot.referenceDocNo
         : lot.sourceType === 'OPENING_BALANCE'
           ? 'ยอดยกมา'
           : 'รับเข้าคลัง',
@@ -136,7 +133,7 @@ export function buildMovementTimeline(input: {
     const baseDate = req.committedDate || req.requestDate;
     const ts = req.updatedAt || req.createdAt || `${baseDate}T12:00:00+07:00`;
     const rawDocNo = `บว. ${req.requisitionRunningNo}/${req.fiscalYearBE}`;
-    const docLabel = `บว. ${toThaiDigits(req.requisitionRunningNo)}/${toThaiDigits(String(req.fiscalYearBE))}`;
+    const docLabel = rawDocNo;
     for (const line of req.lines) {
       const mat = matMap.get(line.materialId);
       const qty = line.approvedQty > 0 ? line.approvedQty : line.requestedQty;

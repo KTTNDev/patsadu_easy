@@ -9,7 +9,6 @@ import {
   resolveThaiFiscalPeriod,
   type ReportPeriodMode,
 } from '@/lib/inventory/fiscal-period';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import type {InventoryDomainState} from '@/lib/inventory/types';
 import {currentThaiFiscalYear, formatBaht} from '../client-api';
 
@@ -49,7 +48,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
   const periodSpec = useMemo(() => {
     return {
       asOfDate: resolvedPeriod.endDateISO,
-      periodLabel: resolvedPeriod.periodHeadline,
+      periodLabel: resolvedPeriod.uiPeriodLabel,
       periodStart: preset === 'FULL_YEAR' ? undefined : resolvedPeriod.startDateISO,
       periodEnd: preset === 'FULL_YEAR' ? undefined : resolvedPeriod.endDateISO,
     };
@@ -121,7 +120,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
             >
               {fiscalYears.map(y => (
                 <option key={y} value={y}>
-                  พ.ศ. {toThaiDigits(y)}
+                  พ.ศ. {(y)}
                 </option>
               ))}
             </select>
@@ -132,10 +131,10 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
             <div className="inv-row" style={{flexWrap: 'wrap'}}>
               {(
                 [
-                  ['Q1', 'ไตรมาส ๑ (ต.ค.–ธ.ค.)'],
-                  ['Q2', 'ไตรมาส ๒ (ม.ค.–มี.ค.)'],
-                  ['Q3', 'ไตรมาส ๓ (เม.ย.–มิ.ย.)'],
-                  ['Q4', 'ไตรมาส ๔ (ก.ค.–ก.ย.)'],
+                  ['Q1', 'ไตรมาส 1 (ต.ค.–ธ.ค.)'],
+                  ['Q2', 'ไตรมาส 2 (ม.ค.–มี.ค.)'],
+                  ['Q3', 'ไตรมาส 3 (เม.ย.–มิ.ย.)'],
+                  ['Q4', 'ไตรมาส 4 (ก.ค.–ก.ย.)'],
                   ['H1', 'ครึ่งปีแรก'],
                   ['H2', 'ครึ่งปีหลัง'],
                   ['FULL_YEAR', 'ทั้งปีงบประมาณ'],
@@ -197,8 +196,8 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
       >
         <div className="inv-between">
           <div>
-            <strong style={{fontSize: 15, color: summary.allBalanced ? '#0a5d47' : '#9c1f24'}}>
-              {summary.allBalanced ? 'กระทบยอดถูกต้องตรงกัน ✓' : 'พบส่วนต่างในการกระทบยอด — กรุณาตรวจสอบ!'}
+            <strong style={{fontSize: 15, color: summary.allBalanced ? '#065f46' : '#991b1b'}}>
+              {summary.allBalanced ? 'กระทบยอดถูกต้องตรงกัน' : 'พบส่วนต่างในการกระทบยอด'}
             </strong>
             <div style={{fontSize: 12.5, color: '#39554e', marginTop: 2}}>
               งวดที่แสดง: <b>{summary.periodLabel}</b> (ณ วันที่ {periodSpec.asOfDate})
@@ -234,7 +233,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
 
         <div className="inv-between" style={{fontSize: 12, color: '#36554d', borderTop: '1px solid #cce7db', paddingTop: 8}}>
           <div>
-            ทะเบียนครุภัณฑ์ประกอบรายงาน ข้อ ๒๑๓: <b>{audit213.assets.totalCount}</b> รายการ (มูลค่าทุนรวม{' '}
+            ทะเบียนครุภัณฑ์ประกอบรายงาน ข้อ 213: <b>{audit213.assets.totalCount}</b> รายการ (มูลค่าทุนรวม{' '}
             <b>{formatBaht(audit213.assets.totalAcquisitionCost)}</b> บาท · ใช้งานได้ {audit213.assets.byCondition.GOOD} · ชำรุด{' '}
             {audit213.assets.byCondition.DAMAGED_REPAIRABLE} · ขอจำหน่าย {audit213.assets.byCondition.UNSERVICEABLE_DISPOSE} · สูญหาย{' '}
             {audit213.assets.byCondition.MISSING})
@@ -242,7 +241,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
           <div className="inv-row">
             {alreadyCarriedForward ? (
               <>
-                <span className="inv-pill inv-pill-ok">ยกยอดไปปี พ.ศ. {fiscalYearBE + 1} แล้ว ✓</span>
+                <span className="inv-pill inv-pill-ok">ยกยอดไปปี พ.ศ. {fiscalYearBE + 1} แล้ว</span>
                 <button
                   type="button"
                   className="inv-btn inv-btn-sm"
@@ -291,7 +290,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
       {/* Export Center */}
       <section className="inv-card" aria-label="ศูนย์ส่งออกเอกสารบัญชีวัสดุและรายงานตรวจนับ">
         <div className="inv-between" style={{marginBottom: 8}}>
-          <h3 style={{margin: 0}}>ศูนย์ส่งออกเอกสารราชการ (PDF พร้อมพิมพ์ &amp; Word .docx แก้ไขได้ · เลขไทย ๑๐๐%)</h3>
+          <h3 style={{margin: 0}}>ศูนย์ส่งออกเอกสารราชการ (PDF พร้อมพิมพ์ &amp; Word .docx แก้ไขได้ · เลขไทย 100%)</h3>
           <button
             type="button"
             className="inv-btn inv-btn-primary inv-btn-sm"
@@ -425,7 +424,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
           </div>
 
           <div className="inv-card" style={{background: '#f8fbfa', display: 'grid', gap: 8}}>
-            <strong>3. รายงานตรวจสอบพัสดุ ข้อ ๒๑๓ (INV-05)</strong>
+            <strong>3. รายงานตรวจสอบพัสดุ ข้อ 213 (INV-05)</strong>
             <p style={{margin: 0, fontSize: 12, color: '#4c665f'}}>
               บันทึกข้อความรายงานผลตรวจสอบพัสดุประจำปี (ตราครุฑ 1.5 ซม.) พร้อมตารางวัสดุ &amp; ครุภัณฑ์
             </p>
@@ -507,38 +506,38 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
         >
           <div style={{textAlign: 'center'}}>
             <div style={{fontSize: 11.5, fontWeight: 700, color: '#0b664b', letterSpacing: 0.4}}>
-              ตัวอย่างใบปะหน้ารายงาน (หน้า ๑ ก่อนตารางตัดพัสดุ)
+              ตัวอย่างใบปะหน้ารายงาน (หน้า 1 ก่อนตารางตัดพัสดุ)
             </div>
             <div style={{fontSize: 16.5, fontWeight: 800, color: '#0f172a', marginTop: 4}}>
               รายงานสรุปการรับ-จ่าย และวัสดุคงเหลือ (รายงานตัดพัสดุ)
             </div>
             <div style={{fontSize: 14.5, fontWeight: 700, color: '#1e293b', marginTop: 2}}>
-              {resolvedPeriod.fiscalYearHeadline}
+              {resolvedPeriod.uiFiscalYearLabel}
             </div>
             <div style={{fontSize: 14, fontWeight: 700, color: '#0b4f3d'}}>
-              {resolvedPeriod.periodHeadline}
+              {resolvedPeriod.uiPeriodLabel}
             </div>
             <div style={{fontSize: 12.5, color: '#475569'}}>
-              {resolvedPeriod.exactDateRangeLine}
+              {resolvedPeriod.uiDateRangeLabel}
             </div>
           </div>
 
           <div className="inv-grid-4">
             <div className="inv-stat-card" style={{background: '#ffffff'}}>
               <span>ยอดยกมาต้นงวด</span>
-              <strong>{toThaiDigits(formatBaht(summary.totals.openingAmount))} บ.</strong>
+              <strong>{(formatBaht(summary.totals.openingAmount))} บ.</strong>
             </div>
             <div className="inv-stat-card" style={{background: '#ffffff'}}>
               <span>รับเข้าคลังระหว่างงวด</span>
-              <strong>{toThaiDigits(formatBaht(summary.totals.totalInAmount))} บ.</strong>
+              <strong>{(formatBaht(summary.totals.totalInAmount))} บ.</strong>
             </div>
             <div className="inv-stat-card" style={{background: '#ffffff'}}>
               <span>เบิกจ่ายใช้ไประหว่างงวด</span>
-              <strong>{toThaiDigits(formatBaht(summary.totals.totalOutAmount))} บ.</strong>
+              <strong>{(formatBaht(summary.totals.totalOutAmount))} บ.</strong>
             </div>
             <div className="inv-stat-card" style={{background: '#ecfdf5', borderColor: '#6ee7b7'}}>
               <span>คงเหลือยกไป ณ วันสิ้นงวด</span>
-              <strong style={{color: '#065f46'}}>{toThaiDigits(formatBaht(summary.totals.closingAmount))} บ.</strong>
+              <strong style={{color: '#065f46'}}>{(formatBaht(summary.totals.closingAmount))} บ.</strong>
             </div>
           </div>
         </section>
@@ -593,7 +592,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                     <td className="inv-num">
                       {summary.totals.closingQty} / {formatBaht(summary.totals.closingAmount)}
                     </td>
-                    <td className="inv-center">{summary.allBalanced ? '✓' : '✗'}</td>
+                    <td className="inv-center">{summary.allBalanced ? 'ตรงกัน' : 'คลาดเคลื่อน'}</td>
                   </tr>
                 </tbody>
               </table>
@@ -625,22 +624,22 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                 <span>
                   รับเข้าทั้งหมด (รวมยกมา):{' '}
                   <b>
-                    {toThaiDigits(String(summary.totals.openingQty + summary.totals.totalInQty))} หน่วย ·{' '}
-                    {toThaiDigits(formatBaht(summary.totals.openingAmount + summary.totals.totalInAmount))} บ.
+                    {(String(summary.totals.openingQty + summary.totals.totalInQty))} หน่วย ·{' '}
+                    {(formatBaht(summary.totals.openingAmount + summary.totals.totalInAmount))} บ.
                   </b>
                 </span>
                 <span>
                   เบิกจ่ายรวม:{' '}
                   <b style={{color: '#fcd34d'}}>
-                    {toThaiDigits(String(summary.totals.totalOutQty))} หน่วย ·{' '}
-                    {toThaiDigits(formatBaht(summary.totals.totalOutAmount))} บ.
+                    {(String(summary.totals.totalOutQty))} หน่วย ·{' '}
+                    {(formatBaht(summary.totals.totalOutAmount))} บ.
                   </b>
                 </span>
                 <span>
                   คงเหลือสุทธิ:{' '}
                   <b style={{color: '#6ee7b7'}}>
-                    {toThaiDigits(String(summary.totals.closingQty))} หน่วย ·{' '}
-                    {toThaiDigits(formatBaht(summary.totals.closingAmount))} บ.
+                    {(String(summary.totals.closingQty))} หน่วย ·{' '}
+                    {(formatBaht(summary.totals.closingAmount))} บ.
                   </b>
                 </span>
               </div>

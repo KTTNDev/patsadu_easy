@@ -16,11 +16,8 @@ export function QuickWithdrawView({materials, cart, onSetCartQty, onQuickEditPho
   if (active.length === 0) {
     return (
       <div className="mi-empty">
-        <Package size={32} style={{marginBottom: 8}} />
-        <div style={{fontWeight: 700, marginBottom: 4}}>ไม่พบรายการวัสดุที่ตรงเงื่อนไข</div>
-        <div style={{fontSize: '0.82rem'}}>
-          ไปที่แท็บ &ldquo;นำเข้า / จัดการ&rdquo; เพื่อเพิ่มรายการวัสดุและรับสต๊อกเข้าคลัง
-        </div>
+        <Package size={24} strokeWidth={1.75} />
+        <div>ไม่พบรายการวัสดุ</div>
       </div>
     );
   }

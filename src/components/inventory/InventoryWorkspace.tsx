@@ -14,6 +14,8 @@ import {StockIntakeModal} from './modals/StockIntakeModal';
 import {AnnualAuditTab} from './tabs/AnnualAuditTab';
 import {AssetRegistryTab} from './tabs/AssetRegistryTab';
 import {MaterialFifoTab} from './tabs/MaterialFifoTab';
+import {ChalongLoadingOverlay} from './ChalongLoadingOverlay';
+import {DeveloperCreditFooter} from './DeveloperCreditFooter';
 import './inventory-fifo.css';
 
 export type FifoWorkspaceTab = 'materials' | 'assets' | 'audit';
@@ -28,6 +30,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
   const [payload, setPayload] = useState<InventoryDomainPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState('กำลังโหลดข้อมูลคลังพัสดุ…');
   const [activeTab, setActiveTab] = useState<FifoWorkspaceTab>('materials');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -62,6 +65,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
   const runAction = useCallback(
     async (actionBody: Record<string, unknown>, successMessage: string): Promise<InventoryDomainPayload> => {
       if (!payload) throw new Error('ยังโหลดข้อมูลไม่เสร็จ');
+      setBusyLabel('กำลังบันทึกข้อมูลคลังพัสดุ…');
       setBusy(true);
       setError('');
       setNotice('');
@@ -90,6 +94,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
 
   const handleExport = useCallback(
     async (format: 'pdf' | 'docx', body: Record<string, unknown>, filename: string) => {
+      setBusyLabel(format === 'pdf' ? 'กำลังสร้างไฟล์เอกสาร PDF (A4)…' : 'กำลังสร้างไฟล์เอกสาร Word (.docx)…');
       setBusy(true);
       setError('');
       setNotice('');
@@ -120,8 +125,8 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
 
   if (loading && !payload) {
     return (
-      <div className="inv-shell">
-        <div className="inv-card">กำลังโหลดระบบบริหารคลังวัสดุ FIFO และทะเบียนครุภัณฑ์…</div>
+      <div className="inv-shell" style={{minHeight: 320, position: 'relative'}}>
+        <ChalongLoadingOverlay visible inline label="กำลังโหลดระบบบริหารคลังวัสดุ FIFO…" />
       </div>
     );
   }
@@ -130,12 +135,29 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
 
   return (
     <div className="inv-shell" data-testid="inventory-fifo-workspace">
+      <ChalongLoadingOverlay visible={busy} label={busyLabel} />
       <div className="inv-head-bar">
-        <div>
-          <h2>ระบบบริหารคลังวัสดุ (FIFO) &amp; ทะเบียนครุภัณฑ์มาตรฐานราชการ</h2>
-          <p>
-            {division} {municipality} · รองรับ ใบเบิกวัสดุ 5 คอลัมน์ (INV-01), บัญชีวัสดุ (INV-02), ยืม-คืนครุภัณฑ์ (INV-03), รายงานตัดพัสดุ (INV-04), ตรวจนับข้อ ๒๑๓ (INV-05)
-          </p>
+        <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
+          <img
+            src="/chalong-logo.jpg"
+            alt="ตราเทศบาลตำบลฉลอง"
+            width={38}
+            height={38}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: '9999px',
+              objectFit: 'cover',
+              border: '1px solid rgba(228, 228, 231, 0.9)',
+              flexShrink: 0,
+            }}
+          />
+          <div>
+            <h2>คลังวัสดุ (FIFO) &amp; ทะเบียนครุภัณฑ์</h2>
+            <p>
+              {division} · {municipality}
+            </p>
+          </div>
         </div>
         <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังวัสดุ FIFO และครุภัณฑ์">
           <button
@@ -377,6 +399,8 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
           }}
         />
       )}
+
+      <DeveloperCreditFooter />
     </div>
   );
 }

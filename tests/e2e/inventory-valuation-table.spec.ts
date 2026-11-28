@@ -248,11 +248,11 @@ test('Phase 13 PC UI: FIFO split valuation, per-issue remaining Baht, and summar
   await page.goto('/?view=inventory');
   await expect(page.getByTestId('pc-inventory-view-tabs')).toBeVisible({timeout: 20000});
 
-  // 1. Tab 3 (ประวัติเบิก-รับเข้า): check Baht amount (- ๔๐๔.๐๐ บ.) & post-issue remaining (๙ แผง · ๔๓๒.๐๐ บ.)
+  // 1. Tab 3 (ประวัติเบิก-รับเข้า): check Baht amount (- 404.00 บ.) & post-issue remaining (9 แผง · 432.00 บ.)
   await page.getByTestId('pc-inventory-view-tabs').getByRole('tab', {name: 'ประวัติเบิก-รับเข้า'}).click();
   const timeline = page.getByTestId('pc-movement-timeline');
-  await expect(timeline).toContainText('๔๐๔.๐๐ บ.');
-  await expect(timeline).toContainText('คงเหลือ ๙ แผง · ๔๓๒.๐๐ บ.');
+  await expect(timeline).toContainText('404.00 บ.');
+  await expect(timeline).toContainText('คงเหลือ 9 แผง · 432.00 บ.');
 
   // 2. MaterialDetailDrawer Tab 2 (ประวัติเฉพาะชิ้นนี้): check FIFO split labels & summary footer
   await page.getByTestId('pc-inventory-view-tabs').getByRole('tab', {name: 'คงเหลือพร้อมเบิก'}).click();
@@ -268,9 +268,9 @@ test('Phase 13 PC UI: FIFO split valuation, per-issue remaining Baht, and summar
 
   const drawerFooter = drawer.getByTestId('drawer-valuation-footer');
   await expect(drawerFooter).toContainText('สรุปยอดรวมท้ายตาราง');
-  await expect(drawerFooter).toContainText('๒๒ / ๑,๒๒๖.๐๐');
-  await expect(drawerFooter).toContainText('๑๓ / ๗๙๔.๐๐');
-  await expect(drawerFooter).toContainText('๔๓๒.๐๐ บ.');
+  await expect(drawerFooter).toContainText('22 / 1,226.00');
+  await expect(drawerFooter).toContainText('13 / 794.00');
+  await expect(drawerFooter).toContainText('432.00 บ.');
   await drawer.getByRole('button', {name: 'ปิดรายละเอียดพัสดุ'}).click();
 
   // 3. AnnualAuditTab: expandable FIFO split sub-table & sticky summary footer bar
@@ -282,9 +282,9 @@ test('Phase 13 PC UI: FIFO split valuation, per-issue remaining Baht, and summar
 
   const stickyFooter = page.getByTestId('audit-sticky-footer');
   await expect(stickyFooter).toContainText('สรุปยอดรวมทั้งตาราง');
-  await expect(stickyFooter).toContainText('๒๒ หน่วย · ๑,๒๒๖.๐๐ บ.');
-  await expect(stickyFooter).toContainText('๑๓ หน่วย · ๗๙๔.๐๐ บ.');
-  await expect(stickyFooter).toContainText('๙ หน่วย · ๔๓๒.๐๐ บ.');
+  await expect(stickyFooter).toContainText('22 หน่วย · 1,226.00 บ.');
+  await expect(stickyFooter).toContainText('13 หน่วย · 794.00 บ.');
+  await expect(stickyFooter).toContainText('9 หน่วย · 432.00 บ.');
 
   // Expand material row to inspect FIFO split rows inline
   await page.getByTestId('audit-item-row-p13-postit').click();

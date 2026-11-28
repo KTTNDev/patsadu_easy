@@ -5,7 +5,7 @@ import {effectiveReceiverName} from '@/lib/inventory/fifo-engine';
 import {ReportPeriodModeSchema} from '@/lib/inventory/fiscal-period';
 import {contentDisposition, exportFailure, guardExportRequest, PRIVATE_HEADERS, readExportJson} from '@/lib/procurement/exporters/api';
 import {ISODateSchema} from '@/lib/inventory/schema';
-import {resolveInventoryContext, sqliteInventoryRepository} from '@/lib/inventory/server-context';
+import {getActiveInventoryRepository, resolveInventoryContext} from '@/lib/inventory/server-context';
 import {
   buildInv01RequisitionForm,
   buildInv02StockCardForm,
@@ -13,6 +13,7 @@ import {
   buildInv04CutOffSummaryForm,
   buildInv05AnnualAudit213Form,
 } from '@/lib/inventory/templates/build-forms';
+import {renderInventoryHtml} from '@/lib/inventory/templates/html/render-inv-html';
 
 export const runtime = 'nodejs';
 
@@ -58,19 +59,75 @@ const PdfExportSchema = z.discriminatedUnion('kind', [
 
 export async function POST(request: Request) {
   try {
+    await guardExportRequest(request);
+    const req = PdfExportSchema.parse(await readExportJson(request));
+    const state = (await getActiveInventoryRepository().load()).data;
+    const ctx = resolveInventoryContext();
+
     if (process.env.NEXT_PUBLIC_APP_MODE === 'INVENTORY_ONLY') {
+      const form =
+        req.kind === 'INV-01'
+          ? (() => {
+              const item = state.requisitions.find(r => r.id === req.requisitionId);
+              if (!item) throw new Error('ไม่พบใบเบิกวัสดุที่เลือก');
+              return buildInv01RequisitionForm(state, item, ctx);
+            })()
+          : req.kind === 'INV-02'
+            ? buildInv02StockCardForm(
+                state,
+                req.fiscalYearBE,
+                {
+                  materialId: req.materialId,
+                  landscape: req.landscape,
+                  periodMode: req.periodMode,
+                  periodStart: req.periodStart,
+                  periodEnd: req.periodEnd,
+                  includeCoverPage: req.includeCoverPage,
+                },
+                ctx,
+              )
+            : req.kind === 'INV-03'
+              ? (() => {
+                  const loan = state.assetLoans.find(l => l.id === req.loanId);
+                  if (!loan) throw new Error('ไม่พบใบยืมครุภัณฑ์ที่เลือก');
+                  return buildInv03AssetLoanForm(state, loan, ctx);
+                })()
+              : req.kind === 'INV-04'
+                ? buildInv04CutOffSummaryForm(
+                    state,
+                    req.fiscalYearBE,
+                    {
+                      asOfDate: req.asOfDate,
+                      periodLabel: req.periodLabel,
+                      periodStart: req.periodStart,
+                      periodEnd: req.periodEnd,
+                      periodMode: req.periodMode,
+                      includeCoverPage: req.includeCoverPage,
+                    },
+                    ctx,
+                  )
+                : buildInv05AnnualAudit213Form(
+                    state,
+                    req.fiscalYearBE,
+                    {auditDate: req.auditDate},
+                    ctx,
+                  );
+
       return Response.json(
-        {error: 'การพิมพ์ PDF รองรับเฉพาะโหมด PC Local กรุณาสั่งพิมพ์จากเครื่องคอมพิวเตอร์สำนักงาน'},
-        {status: 501, headers: PRIVATE_HEADERS},
+        {
+          mode: 'CLIENT_A4_PRINT',
+          html: renderInventoryHtml(form),
+          title: form.title,
+          pageOrientation:
+            form.formCode === 'INV-02' && form.landscape ? 'landscape' : 'portrait',
+        },
+        {headers: PRIVATE_HEADERS},
       );
     }
-    await guardExportRequest(request);
+
     const {mergeInventoryPdfs, renderInventoryPdf} = await import(
       '@/lib/inventory/templates/html/render-inv-pdf'
     );
-    const req = PdfExportSchema.parse(await readExportJson(request));
-    const state = sqliteInventoryRepository.load().data;
-    const ctx = resolveInventoryContext();
 
     let result: {pdfBytes: Buffer; pageCount: number};
     let filename = 'inventory-form.pdf';

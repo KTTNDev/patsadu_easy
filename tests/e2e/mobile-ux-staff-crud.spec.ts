@@ -115,8 +115,8 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
 
   // 4. Verify final stock: item 1 = 7 (10 - 3), item 2 = 10 (deleted from form, reservation released!) + zero overflow
   await page.getByRole('button', {name: 'เบิกด่วน'}).click();
-  await expect(card1).toContainText('พร้อมเบิก ๗ รีม');
-  await expect(card2).toContainText('พร้อมเบิก ๑๐ แท่ง');
+  await expect(card1).toContainText('พร้อมเบิก 7 รีม');
+  await expect(card2).toContainText('พร้อมเบิก 10 แท่ง');
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,

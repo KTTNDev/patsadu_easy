@@ -2,14 +2,18 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import Link from 'next/link';
 import {
+  ArrowRight,
   Boxes,
   ClipboardCheck,
+  FileBarChart2,
   Laptop,
   Monitor,
+  Printer,
   RefreshCw,
   Search,
   ShoppingBag,
   Users,
+  X,
 } from 'lucide-react';
 import {MATERIAL_CATEGORIES} from '@/lib/inventory/catalog/standard-units';
 import {
@@ -33,17 +37,34 @@ import {
   MaterialDetailDrawer,
   type MaterialUpdatePatch,
 } from '../MaterialDetailDrawer';
+import {ChalongLoadingOverlay} from '../ChalongLoadingOverlay';
+import {DeveloperCreditFooter} from '../DeveloperCreditFooter';
 import {QuickWithdrawView} from './views/QuickWithdrawView';
 import {PendingQueueView} from './views/PendingQueueView';
 import {StockManageView} from './views/StockManageView';
 import {QuickAssetView} from './views/QuickAssetView';
+import {MobileReportsCutOffView} from './views/MobileReportsCutOffView';
 import {RequisitionFormSheet} from './sheets/RequisitionFormSheet';
 import {StaffDirectorySheet} from './sheets/StaffDirectorySheet';
 import {ItemFormSheet} from './sheets/ItemFormSheet';
 import {QuickIntakeSheet} from './sheets/QuickIntakeSheet';
+import {MobileA4PrintSheet} from './sheets/MobileA4PrintSheet';
 import './mobile-inventory.css';
 
-type MobileTab = 'withdraw' | 'pending' | 'manage' | 'assets';
+type MobileTab = 'withdraw' | 'pending' | 'manage' | 'assets' | 'reports';
+
+interface PrintTarget {
+  title: string;
+  payload: Record<string, unknown>;
+  docxFilename: string;
+}
+
+interface LastCreatedReqSummary {
+  id: string;
+  runningNo: string;
+  fiscalYearBE: number;
+  requesterName: string;
+}
 const CACHE_KEY = 'sarabun:mobile-inventory:v1';
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -66,6 +87,7 @@ export function MobileInventoryShell() {
   const [payload, setPayload] = useState<MobileInventorySyncPayload | null>(null);
   const [syncState, setSyncState] = useState<'synced' | 'syncing' | 'offline'>('syncing');
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState('กำลังดำเนินการ…');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -78,6 +100,8 @@ export function MobileInventoryShell() {
   const [manageViewTab, setManageViewTab] = useState<InventoryViewTab>('available');
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [intakeMaterialId, setIntakeMaterialId] = useState<string | undefined>(undefined);
+  const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
+  const [lastCreatedReq, setLastCreatedReq] = useState<LastCreatedReqSummary | null>(null);
   const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
 
   const persistCache = useCallback((next: MobileInventorySyncPayload) => {
@@ -288,6 +312,7 @@ export function MobileInventoryShell() {
     photoDriveFileId?: string;
     photoUrl?: string;
   }) {
+    setBusyLabel(input.id ? 'กำลังบันทึกการแก้ไขวัสดุ…' : 'กำลังเพิ่มรายการวัสดุใหม่…');
     setBusy(true);
     try {
       const method = input.id ? 'PATCH' : 'POST';
@@ -356,6 +381,7 @@ export function MobileInventoryShell() {
     vendorName?: string;
     referenceDocNo: string;
   }) {
+    setBusyLabel('กำลังรับพัสดุเข้าคลัง…');
     setBusy(true);
     try {
       const res = await apiJson<{sync: MobileInventorySyncPayload}>('/api/inventory/intake', {
@@ -381,24 +407,132 @@ export function MobileInventoryShell() {
     mode: 'RESERVE' | 'COMMIT_NOW';
     lines: Array<{materialId: string; requestedQty: number}>;
   }) {
+    setBusyLabel(input.mode === 'COMMIT_NOW' ? 'กำลังตัดสต๊อกและบันทึกใบเบิก…' : 'กำลังบันทึกใบเบิกและจองยอด FIFO…');
     setBusy(true);
     try {
-      const res = await apiJson<{sync: MobileInventorySyncPayload}>('/api/inventory/requisitions', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
+      const res = await apiJson<{createdId?: string; sync: MobileInventorySyncPayload}>(
+        '/api/inventory/requisitions',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      );
       persistCache(res.sync);
       setCart({});
       setReqSheetMode(null);
+      const created =
+        (res.sync.requisitions ?? []).find(r => r.id === res.createdId) ??
+        (res.sync.pendingRequisitions ?? []).find(r => r.id === res.createdId) ??
+        null;
+      if (created) {
+        setLastCreatedReq({
+          id: created.id,
+          runningNo: created.requisitionRunningNo,
+          fiscalYearBE: created.fiscalYearBE,
+          requesterName: created.requesterName,
+        });
+      }
       setToast({
         text:
           input.mode === 'COMMIT_NOW'
             ? 'ยืนยันเบิกและตัดสต๊อกเรียบร้อยแล้ว'
-            : 'จองยอดเรียบร้อย (รอเซ็นรับ / พิมพ์ใบเบิกที่ PC)',
+            : 'จองยอดเรียบร้อย — กดปุ่มพิมพ์ใบเบิก (INV-01) ได้ทันที',
       });
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleDownloadDocx(exportPayload: Record<string, unknown>, filename: string) {
+    setBusyLabel('กำลังสร้างไฟล์ Word (.docx)…');
+    setBusy(true);
+    try {
+      const res = await fetch('/api/inventory/export/docx', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(exportPayload),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as {error?: string};
+        throw new Error(err.error || 'สร้างไฟล์ Word (.docx) ไม่สำเร็จ');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setToast({text: `ดาวน์โหลด ${filename} เรียบร้อยแล้ว`});
+    } catch (e) {
+      setToast({
+        text: e instanceof Error ? e.message : 'ดาวน์โหลดไฟล์ Word ไม่สำเร็จ',
+        error: true,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRollover(fromFiscalYearBE: number, toFiscalYearBE: number) {
+    setBusyLabel(`กำลังปิดยอดและยกยอดไปปีงบ ${toFiscalYearBE}…`);
+    setBusy(true);
+    try {
+      const res = await apiJson<{
+        carriedLots: number;
+        sync: MobileInventorySyncPayload;
+      }>('/api/inventory/rollover', {
+        method: 'POST',
+        body: JSON.stringify({fromFiscalYearBE, toFiscalYearBE}),
+      });
+      persistCache(res.sync);
+      setToast({
+        text: `ปิดยอดและยกยอดคงเหลือจำนวน ${res.carriedLots} ล็อต ไปปีงบประมาณ ${toFiscalYearBE} เรียบร้อยแล้ว`,
+      });
+    } catch (e) {
+      setToast({
+        text: e instanceof Error ? e.message : 'ปิดยอดสิ้นปีงบประมาณไม่สำเร็จ',
+        error: true,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openRequisitionPrint(req: {
+    id: string;
+    runningNo: string;
+    fiscalYearBE: number;
+  }) {
+    setPrintTarget({
+      title: `ใบเบิกวัสดุ ${req.runningNo}/${req.fiscalYearBE} (INV-01)`,
+      payload: {
+        kind: 'INV-01',
+        requisitionId: req.id,
+      },
+      docxFilename: `INV-01-${req.runningNo}-${req.fiscalYearBE}.docx`,
+    });
+  }
+
+  function openStockCardPrint(material: MaterialItem) {
+    const fy =
+      Math.max(
+        new Date().getFullYear() + 543 + (new Date().getMonth() >= 9 ? 1 : 0),
+        ...domainStateForDrawer.lots
+          .filter(l => l.materialId === material.id)
+          .map(l => l.fiscalYearBE),
+      ) || 2569;
+    setPrintTarget({
+      title: `บัญชีวัสดุ — ${material.name} (INV-02)`,
+      payload: {
+        kind: 'INV-02',
+        materialId: material.id,
+        fiscalYearBE: fy,
+      },
+      docxFilename: `INV-02-${material.code || material.id}-${fy}.docx`,
+    });
   }
 
   async function handleSubmitEditReq(
@@ -496,9 +630,27 @@ export function MobileInventoryShell() {
 
   return (
     <div className="mi-app">
+      <ChalongLoadingOverlay
+        visible={(payload === null && syncState === 'syncing') || busy}
+        label={busy ? busyLabel : 'กำลังซิงก์ข้อมูลคลังพัสดุ…'}
+      />
       <header className="mi-header">
         <div className="mi-header-top">
           <div className="mi-brand">
+            <img
+              src="/chalong-logo.jpg"
+              alt="ตราเทศบาลตำบลฉลอง"
+              width={26}
+              height={26}
+              style={{
+                width: 26,
+                height: 26,
+                borderRadius: '9999px',
+                objectFit: 'cover',
+                border: '1px solid rgba(228, 228, 231, 0.9)',
+                flexShrink: 0,
+              }}
+            />
             <h1>คลังพัสดุกองสวัสดิการฯ</h1>
             <span
               className={`mi-sync-badge ${syncState === 'syncing' ? 'is-syncing' : syncState === 'offline' ? 'is-offline' : ''}`}
@@ -598,6 +750,51 @@ export function MobileInventoryShell() {
           </div>
         )}
 
+        {tab === 'withdraw' && lastCreatedReq && (
+          <div
+            data-testid="last-created-req-banner"
+            style={{
+              background: '#eff6ff',
+              border: '1.5px solid #93c5fd',
+              borderRadius: 14,
+              padding: '10px 12px',
+              marginBottom: 10,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
+              <div className="mi-num" style={{fontSize: '0.82rem', fontWeight: 700, color: '#065f46'}}>
+                บันทึกใบเบิกที่ {lastCreatedReq.runningNo}/{lastCreatedReq.fiscalYearBE} ({lastCreatedReq.requesterName}) แล้ว
+              </div>
+              <button
+                type="button"
+                aria-label="ปิดแถบพิมพ์ใบเบิก"
+                onClick={() => setLastCreatedReq(null)}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#475569',
+                  cursor: 'pointer',
+                  padding: 4,
+                  display: 'inline-flex',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="mi-btn mi-btn-primary"
+              style={{width: '100%'}}
+              onClick={() => openRequisitionPrint(lastCreatedReq)}
+            >
+              <Printer size={16} /> พิมพ์ใบเบิกวัสดุ (INV-01)
+            </button>
+          </div>
+        )}
+
         {tab === 'withdraw' && (
           <QuickWithdrawView
             materials={filteredMaterials}
@@ -620,6 +817,13 @@ export function MobileInventoryShell() {
               setEditingReq(req);
               setReqSheetMode('edit');
             }}
+            onPrintRequisition={req =>
+              openRequisitionPrint({
+                id: req.id,
+                runningNo: req.requisitionRunningNo,
+                fiscalYearBE: req.fiscalYearBE,
+              })
+            }
             onCommit={handleCommitReq}
             onCancel={handleDeleteReq}
           />
@@ -661,21 +865,35 @@ export function MobileInventoryShell() {
             onReturnAsset={handleReturnAsset}
           />
         )}
+
+        {tab === 'reports' && (
+          <MobileReportsCutOffView
+            state={domainStateForDrawer}
+            busy={busy}
+            onOpenPrint={target => setPrintTarget(target)}
+            onDownloadDocx={handleDownloadDocx}
+            onRollover={handleRollover}
+          />
+        )}
+
+        <DeveloperCreditFooter compact />
       </main>
 
       {tab === 'withdraw' && cartEntries.length > 0 && (
         <div className="mi-cart-bar" role="region" aria-label="ตะกร้าเบิกพัสดุ">
-          <div style={{fontSize: '0.84rem', fontWeight: 700}}>
-            เลือกแล้ว {cartEntries.length} รายการ (รวม {cartTotalUnits} ชิ้น)
+          <div className="mi-num" style={{fontSize: '0.84rem', fontWeight: 600}}>
+            {cartEntries.length} รายการ · {cartTotalUnits} ชิ้น
           </div>
           <button
             type="button"
+            aria-label="ดำเนินการเบิก"
             onClick={() => {
               setEditingReq(null);
               setReqSheetMode('create');
             }}
           >
-            ดำเนินการเบิก &gt;
+            <span>เบิกเลย</span>
+            <ArrowRight size={15} strokeWidth={2.2} />
           </button>
         </div>
       )}
@@ -705,18 +923,29 @@ export function MobileInventoryShell() {
         <button
           type="button"
           className={`mi-nav-btn ${tab === 'manage' ? 'is-active' : ''}`}
+          aria-label="นำเข้า / จัดการ"
           onClick={() => setTab('manage')}
         >
           <Boxes size={20} />
-          <span>นำเข้า / จัดการ</span>
+          <span>นำเข้า/คลัง</span>
         </button>
         <button
           type="button"
           className={`mi-nav-btn ${tab === 'assets' ? 'is-active' : ''}`}
+          aria-label="ยืมครุภัณฑ์"
           onClick={() => setTab('assets')}
         >
           <Laptop size={20} />
-          <span>ยืมครุภัณฑ์</span>
+          <span>ครุภัณฑ์</span>
+        </button>
+        <button
+          type="button"
+          className={`mi-nav-btn ${tab === 'reports' ? 'is-active' : ''}`}
+          aria-label="รายงาน / ตัดพัสดุ"
+          onClick={() => setTab('reports')}
+        >
+          <FileBarChart2 size={20} />
+          <span>รายงาน</span>
         </button>
       </nav>
 
@@ -779,6 +1008,24 @@ export function MobileInventoryShell() {
             setIntakeMaterialId(matId);
             setIntakeOpen(true);
           }}
+          onOpenPrintStockCard={matId => {
+            const mat = domainStateForDrawer.materials.find(m => m.id === matId);
+            if (mat) openStockCardPrint(mat);
+          }}
+          onDownloadStockCardDocx={matId => {
+            const mat = domainStateForDrawer.materials.find(m => m.id === matId);
+            const fy =
+              Math.max(
+                new Date().getFullYear() + 543 + (new Date().getMonth() >= 9 ? 1 : 0),
+                ...domainStateForDrawer.lots
+                  .filter(l => l.materialId === matId)
+                  .map(l => l.fiscalYearBE),
+              ) || 2569;
+            return handleDownloadDocx(
+              {kind: 'INV-02', materialId: matId, fiscalYearBE: fy},
+              `INV-02-${mat?.code || matId}-${fy}.docx`,
+            );
+          }}
         />
       )}
 
@@ -792,6 +1039,15 @@ export function MobileInventoryShell() {
             setIntakeOpen(false);
             setIntakeMaterialId(undefined);
           }}
+        />
+      )}
+
+      {printTarget && (
+        <MobileA4PrintSheet
+          title={printTarget.title}
+          exportPayload={printTarget.payload}
+          docxFilename={printTarget.docxFilename}
+          onClose={() => setPrintTarget(null)}
         />
       )}
     </div>

@@ -1,7 +1,6 @@
 'use client';
 import {useMemo, useState} from 'react';
 import {CheckCircle2, Clock, PlusCircle, Trash2, X} from 'lucide-react';
-import {toThaiDigits} from '@/lib/procurement/formatting';
 import {previewFifoAllocation} from '@/lib/inventory/fifo-engine';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import type {Requisition, StaffMember, StockLot} from '@/lib/inventory/types';
@@ -230,12 +229,16 @@ export function RequisitionFormSheet({
       role="dialog"
       aria-modal="true"
       aria-label={mode === 'edit' ? 'แก้ไขใบเบิกพัสดุ' : 'ยืนยันการเบิกพัสดุ'}
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="mi-sheet" style={{maxHeight: '92dvh'}}>
+        <div className="mi-sheet-handle" aria-hidden="true" />
         <div className="mi-sheet-head">
           <h2>
             {mode === 'edit' && editingRequisition
-              ? `แก้ไขใบเบิก เลขที่ ${toThaiDigits(editingRequisition.requisitionRunningNo)}/${toThaiDigits(String(editingRequisition.fiscalYearBE))}`
+              ? `แก้ไขใบเบิก เลขที่ ${(editingRequisition.requisitionRunningNo)}/${(String(editingRequisition.fiscalYearBE))}`
               : `สร้างใบเบิกวัสดุใหม่ (${lines.length} รายการ)`}
           </h2>
           <button type="button" className="mi-icon-btn" onClick={onClose} aria-label="ปิด">
@@ -329,7 +332,7 @@ export function RequisitionFormSheet({
                       {line.mat?.name || line.materialId}
                     </div>
                     <div style={{fontSize: '0.76rem', color: '#475569'}}>
-                      พร้อมเบิก {toThaiDigits(String(line.maxAllowed))} {line.mat?.unit || 'ชิ้น'}
+                      พร้อมเบิก {(String(line.maxAllowed))} {line.mat?.unit || 'ชิ้น'}
                     </div>
                   </div>
                   <button
@@ -375,7 +378,7 @@ export function RequisitionFormSheet({
                   <div style={{fontSize: '0.75rem', color: '#475569'}}>
                     {line.splits.map((s, idx) => (
                       <div key={idx}>
-                        Lot {s.ref}: {toThaiDigits(String(s.allocatedQty))} {line.mat?.unit || ''} @{' '}
+                        Lot {s.ref}: {(String(s.allocatedQty))} {line.mat?.unit || ''} @{' '}
                         {s.unitPrice.toLocaleString('th-TH')} บ.
                       </div>
                     ))}
@@ -439,7 +442,7 @@ export function RequisitionFormSheet({
                     >
                       <ItemPhotoThumb src={m.photoUrl} alt={m.name} size={36} />
                       <span style={{flex: 1}}>
-                        {m.name} ({toThaiDigits(String(m.availableQty))} {m.unit})
+                        {m.name} ({(String(m.availableQty))} {m.unit})
                       </span>
                     </button>
                   ))
