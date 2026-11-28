@@ -13,6 +13,7 @@ import type {
   CategoryCode,
   InventoryDomainState,
   MaterialItem,
+  OptWsAgencyMeta,
   Requisition,
   StaffMember,
   StockLedgerEntry,
@@ -58,6 +59,7 @@ export interface MobileInventorySyncPayload {
   activeLoans: AssetLoan[];
   staffDirectory: StaffMember[];
   frequentStaff: Array<{name: string; position: string}>;
+  reportSettings?: OptWsAgencyMeta;
 }
 
 export const DEFAULT_DIVISION_STAFF: readonly Omit<StaffMember, 'id'>[] = [
@@ -302,6 +304,7 @@ export function buildMobileSyncPayload(
     activeLoans,
     staffDirectory,
     frequentStaff,
+    reportSettings: state.reportSettings,
   };
 }
 

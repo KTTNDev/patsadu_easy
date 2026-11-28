@@ -29,6 +29,7 @@ import type {
   CategoryCode,
   InventoryDomainState,
   MaterialItem,
+  OptWsAgencyMeta,
   Requisition,
   StaffMember,
   StockLotSourceType,
@@ -49,6 +50,7 @@ import {StaffDirectorySheet} from './sheets/StaffDirectorySheet';
 import {ItemFormSheet} from './sheets/ItemFormSheet';
 import {QuickIntakeSheet} from './sheets/QuickIntakeSheet';
 import {MobileA4PrintSheet} from './sheets/MobileA4PrintSheet';
+import {OptWsSettingsSheet} from './sheets/OptWsSettingsSheet';
 import './mobile-inventory.css';
 
 type MobileTab = 'withdraw' | 'pending' | 'manage' | 'assets' | 'reports';
@@ -101,6 +103,7 @@ export function MobileInventoryShell() {
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [intakeMaterialId, setIntakeMaterialId] = useState<string | undefined>(undefined);
   const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
+  const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
   const [lastCreatedReq, setLastCreatedReq] = useState<LastCreatedReqSummary | null>(null);
   const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
 
@@ -525,14 +528,30 @@ export function MobileInventoryShell() {
           .map(l => l.fiscalYearBE),
       ) || 2569;
     setPrintTarget({
-      title: `บัญชีวัสดุ — ${material.name} (INV-02)`,
+      title: `บัญชีวัสดุ (A4 แนวนอน) — ${material.name}`,
       payload: {
-        kind: 'INV-02',
+        kind: 'MATERIAL_STOCK_CARD',
         materialId: material.id,
         fiscalYearBE: fy,
       },
-      docxFilename: `INV-02-${material.code || material.id}-${fy}.docx`,
+      docxFilename: `บัญชีวัสดุ-${material.code || material.id}-${fy}.docx`,
     });
+  }
+
+  async function handleSaveReportSettings(next: OptWsAgencyMeta) {
+    setBusyLabel('กำลังบันทึกค่าหัวแบบฟอร์ม & ผู้ลงนาม…');
+    setBusy(true);
+    try {
+      const res = await apiJson<{sync: MobileInventorySyncPayload}>('/api/inventory/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(next),
+      });
+      persistCache(res.sync);
+      setSettingsSheetOpen(false);
+      setToast({text: 'บันทึกค่าหัวแบบฟอร์มและผู้ลงนามเรียบร้อยแล้ว'});
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleSubmitEditReq(
@@ -873,6 +892,7 @@ export function MobileInventoryShell() {
             onOpenPrint={target => setPrintTarget(target)}
             onDownloadDocx={handleDownloadDocx}
             onRollover={handleRollover}
+            onOpenSettings={() => setSettingsSheetOpen(true)}
           />
         )}
 
@@ -1022,8 +1042,8 @@ export function MobileInventoryShell() {
                   .map(l => l.fiscalYearBE),
               ) || 2569;
             return handleDownloadDocx(
-              {kind: 'INV-02', materialId: matId, fiscalYearBE: fy},
-              `INV-02-${mat?.code || matId}-${fy}.docx`,
+              {kind: 'MATERIAL_STOCK_CARD', materialId: matId, fiscalYearBE: fy},
+              `บัญชีวัสดุ-${mat?.code || matId}-${fy}.docx`,
             );
           }}
         />
@@ -1039,6 +1059,33 @@ export function MobileInventoryShell() {
             setIntakeOpen(false);
             setIntakeMaterialId(undefined);
           }}
+        />
+      )}
+
+      {settingsSheetOpen && (
+        <OptWsSettingsSheet
+          initial={
+            payload?.reportSettings ?? {
+              divisionName: 'กองสวัสดิการสังคม',
+              localOrgName: 'เทศบาลตำบลฉลอง',
+              parentGovName: 'เทศบาลตำบลฉลอง',
+              district: 'เมืองภูเก็ต',
+              province: 'ภูเก็ต',
+              postalCode: '83130',
+              coordinatorName: '',
+              coordinatorPosition: '',
+              phone: '',
+              fax: '',
+              preparerName: '',
+              preparerPosition: '',
+              financeDirectorName: '',
+              clerkName: '',
+              executiveName: '',
+            }
+          }
+          busy={busy}
+          onSave={handleSaveReportSettings}
+          onClose={() => setSettingsSheetOpen(false)}
         />
       )}
 

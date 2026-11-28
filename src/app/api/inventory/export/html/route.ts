@@ -17,6 +17,8 @@ import {
   buildInv03AssetLoanForm,
   buildInv04CutOffSummaryForm,
   buildInv05AnnualAudit213Form,
+  buildMaterialStockCardForm,
+  buildOptWsRemainingForm,
 } from '@/lib/inventory/templates/build-forms';
 import {renderInventoryHtml} from '@/lib/inventory/templates/html/render-inv-html';
 import type {InventoryFormIR} from '@/lib/inventory/templates/ir';
@@ -53,6 +55,18 @@ const HtmlExportSchema = z.discriminatedUnion('kind', [
     docNo: z.string().optional(),
     committeeName: z.string().optional(),
     committeePosition: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('OPT_WS_REMAINING'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    asOfDate: ISODateSchema.optional(),
+    categoryCode: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('MATERIAL_STOCK_CARD'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    materialId: z.string().optional(),
+    categoryCode: z.string().optional(),
   }),
 ]);
 
@@ -132,11 +146,35 @@ export async function POST(request: Request) {
         filename = `รายงานตรวจสอบพัสดุข้อ213-${req.fiscalYearBE}.docx`;
         break;
       }
+      case 'OPT_WS_REMAINING': {
+        form = buildOptWsRemainingForm(
+          state,
+          req.fiscalYearBE,
+          {asOfDate: req.asOfDate, categoryCode: req.categoryCode},
+          ctx,
+        );
+        filename = `รายงานวัสดุคงเหลือ-อปท-วส-${req.fiscalYearBE}.docx`;
+        break;
+      }
+      case 'MATERIAL_STOCK_CARD': {
+        form = buildMaterialStockCardForm(
+          state,
+          req.fiscalYearBE,
+          {materialId: req.materialId, categoryCode: req.categoryCode},
+          ctx,
+        );
+        filename = req.materialId
+          ? `บัญชีวัสดุ-แนวนอน-${req.fiscalYearBE}.docx`
+          : `เล่มบัญชีวัสดุ-แนวนอน-${req.fiscalYearBE}.docx`;
+        break;
+      }
     }
 
     const html = renderInventoryHtml(form);
     const pageOrientation =
-      form.formCode === 'INV-02' && form.landscape ? 'landscape' : 'portrait';
+      (form.formCode === 'INV-02' && form.landscape) || form.formCode === 'MATERIAL_STOCK_CARD'
+        ? 'landscape'
+        : 'portrait';
 
     return Response.json(
       {

@@ -4,7 +4,14 @@
  * Every visible number is pre-formatted in Thai digits (๐-๙) so PDF and DOCX stay identical.
  */
 
-export type InventoryFormCode = 'INV-01' | 'INV-02' | 'INV-03' | 'INV-04' | 'INV-05';
+export type InventoryFormCode =
+  | 'INV-01'
+  | 'INV-02'
+  | 'INV-03'
+  | 'INV-04'
+  | 'INV-05'
+  | 'OPT_WS_REMAINING'
+  | 'MATERIAL_STOCK_CARD';
 
 export interface InvSignaturePerson {
   roleLabel: string;
@@ -19,6 +26,7 @@ export interface InvTableCell {
   bold?: boolean;
   colSpan?: number;
   rowSpan?: number;
+  shadingHex?: string;
 }
 
 export interface InvTableRow {
@@ -146,9 +154,63 @@ export interface Inv05AnnualAudit213Form {
   };
 }
 
+export interface OptWsSignatoryBlock {
+  roleSuffix: string;
+  fullName: string;
+  positionLine: string;
+}
+
+export interface OptWsRemainingForm {
+  formCode: 'OPT_WS_REMAINING';
+  title: string;
+  topRightLabel: string;
+  asOfDateLine: string;
+  headerRows: {
+    divisionName: string;
+    localOrgName: string;
+    district: string;
+    province: string;
+    postalCode: string;
+    coordinatorName: string;
+    coordinatorPosition: string;
+    phone: string;
+    fax: string;
+  };
+  table: InvTableModel;
+  signatures: {
+    preparer: OptWsSignatoryBlock;
+    financeDirector: OptWsSignatoryBlock;
+    clerk: OptWsSignatoryBlock;
+    executive: OptWsSignatoryBlock;
+  };
+}
+
+export interface MaterialStockCardPage {
+  sheetNoDisplay: string;
+  parentGovName: string;
+  divisionName: string;
+  categoryType: string;
+  materialName: string;
+  specification: string;
+  unit: string;
+  storageLocation: string;
+  code: string;
+  maxStock: string;
+  minStock: string;
+  table: InvTableModel;
+}
+
+export interface MaterialStockCardForm {
+  formCode: 'MATERIAL_STOCK_CARD';
+  title: string;
+  cards: MaterialStockCardPage[];
+}
+
 export type InventoryFormIR =
   | Inv01RequisitionForm
   | Inv02StockCardForm
   | Inv03AssetLoanForm
   | Inv04CutOffSummaryForm
-  | Inv05AnnualAudit213Form;
+  | Inv05AnnualAudit213Form
+  | OptWsRemainingForm
+  | MaterialStockCardForm;

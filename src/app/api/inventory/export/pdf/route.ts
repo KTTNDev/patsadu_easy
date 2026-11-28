@@ -12,6 +12,8 @@ import {
   buildInv03AssetLoanForm,
   buildInv04CutOffSummaryForm,
   buildInv05AnnualAudit213Form,
+  buildMaterialStockCardForm,
+  buildOptWsRemainingForm,
 } from '@/lib/inventory/templates/build-forms';
 import {renderInventoryHtml} from '@/lib/inventory/templates/html/render-inv-html';
 
@@ -54,6 +56,18 @@ const PdfExportSchema = z.discriminatedUnion('kind', [
     auditDate: ISODateSchema.optional(),
     asOfDate: ISODateSchema.optional(),
     landscape: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal('OPT_WS_REMAINING'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    asOfDate: ISODateSchema.optional(),
+    categoryCode: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('MATERIAL_STOCK_CARD'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    materialId: z.string().optional(),
+    categoryCode: z.string().optional(),
   }),
 ]);
 
@@ -106,12 +120,26 @@ export async function POST(request: Request) {
                     },
                     ctx,
                   )
-                : buildInv05AnnualAudit213Form(
-                    state,
-                    req.fiscalYearBE,
-                    {auditDate: req.auditDate},
-                    ctx,
-                  );
+                : req.kind === 'OPT_WS_REMAINING'
+                  ? buildOptWsRemainingForm(
+                      state,
+                      req.fiscalYearBE,
+                      {asOfDate: req.asOfDate, categoryCode: req.categoryCode},
+                      ctx,
+                    )
+                  : req.kind === 'MATERIAL_STOCK_CARD'
+                    ? buildMaterialStockCardForm(
+                        state,
+                        req.fiscalYearBE,
+                        {materialId: req.materialId, categoryCode: req.categoryCode},
+                        ctx,
+                      )
+                    : buildInv05AnnualAudit213Form(
+                        state,
+                        req.fiscalYearBE,
+                        {auditDate: req.auditDate},
+                        ctx,
+                      );
 
       return Response.json(
         {
@@ -211,6 +239,32 @@ export async function POST(request: Request) {
         ];
         result = await mergeInventoryPdfs(forms);
         filename = `ชุดรายงานตรวจนับพัสดุประจำปี-${req.fiscalYearBE}.pdf`;
+        break;
+      }
+      case 'OPT_WS_REMAINING': {
+        result = await renderInventoryPdf(
+          buildOptWsRemainingForm(
+            state,
+            req.fiscalYearBE,
+            {asOfDate: req.asOfDate, categoryCode: req.categoryCode},
+            ctx,
+          ),
+        );
+        filename = `รายงานวัสดุคงเหลือ-อปท-วส-${req.fiscalYearBE}.pdf`;
+        break;
+      }
+      case 'MATERIAL_STOCK_CARD': {
+        result = await renderInventoryPdf(
+          buildMaterialStockCardForm(
+            state,
+            req.fiscalYearBE,
+            {materialId: req.materialId, categoryCode: req.categoryCode},
+            ctx,
+          ),
+        );
+        filename = req.materialId
+          ? `บัญชีวัสดุ-แนวนอน-${req.fiscalYearBE}.pdf`
+          : `เล่มบัญชีวัสดุ-แนวนอน-${req.fiscalYearBE}.pdf`;
         break;
       }
     }

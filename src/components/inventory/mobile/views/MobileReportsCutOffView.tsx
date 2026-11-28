@@ -1,6 +1,16 @@
 'use client';
-import {useMemo, useState} from 'react';
-import {CalendarRange, ChevronDown, ChevronRight, FileDown, Printer, RotateCw} from 'lucide-react';
+import {useEffect, useMemo, useState} from 'react';
+import {
+  BookOpen,
+  CalendarRange,
+  ChevronDown,
+  ChevronRight,
+  FileDown,
+  FileText,
+  Printer,
+  RotateCw,
+  Settings2,
+} from 'lucide-react';
 import {
   resolveThaiFiscalPeriod,
   type ReportPeriodMode,
@@ -21,6 +31,7 @@ interface Props {
   }) => void;
   onDownloadDocx: (payload: Record<string, unknown>, filename: string) => Promise<void>;
   onRollover: (fromFiscalYearBE: number, toFiscalYearBE: number) => Promise<void>;
+  onOpenSettings?: () => void;
 }
 
 const PERIOD_CHIPS: Array<{key: ReportPeriodMode; label: string}> = [
@@ -49,6 +60,7 @@ export function MobileReportsCutOffView({
   onOpenPrint,
   onDownloadDocx,
   onRollover,
+  onOpenSettings,
 }: Props) {
   const defaultFy = useMemo(() => {
     const years = [
@@ -65,6 +77,11 @@ export function MobileReportsCutOffView({
   const [customEnd, setCustomEnd] = useState<string>(`${defaultFy - 543}-09-30`);
   const [includeCoverPage, setIncludeCoverPage] = useState<boolean>(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [optWsAsOfDate, setOptWsAsOfDate] = useState<string>(`${defaultFy - 543}-09-30`);
+
+  useEffect(() => {
+    setOptWsAsOfDate(`${fiscalYearBE - 543}-09-30`);
+  }, [fiscalYearBE]);
 
   const fiscalYears = useMemo(() => {
     const set = new Set<number>([currentThaiFy(), fiscalYearBE, 2568, 2569, 2570]);
@@ -289,6 +306,115 @@ export function MobileReportsCutOffView({
 
         {/* 1-Tap Export & Rollover Actions */}
         <div style={{display: 'grid', gridTemplateColumns: '1fr', gap: 7}}>
+          {/* Phase 19 Official OPT-WS & Landscape Stock Card Section */}
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid rgba(228, 228, 231, 0.9)',
+              borderRadius: 12,
+              padding: 10,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
+              <span style={{fontSize: '0.78rem', fontWeight: 700, color: '#18181b'}}>
+                แบบฟอร์มมาตรฐาน อปท. (A4)
+              </span>
+              <input
+                type="date"
+                aria-label="วันที่รายงานแบบ อปท. - วส."
+                value={optWsAsOfDate}
+                onChange={e => setOptWsAsOfDate(e.target.value)}
+                style={{
+                  border: '1px solid rgba(228, 228, 231, 0.95)',
+                  borderRadius: 8,
+                  padding: '4px 8px',
+                  fontSize: '0.74rem',
+                  fontVariantNumeric: 'tabular-nums',
+                  color: '#18181b',
+                  background: '#fafafa',
+                }}
+              />
+            </div>
+
+            <div style={{display: 'grid', gridTemplateColumns: '1fr auto', gap: 6}}>
+              <button
+                type="button"
+                className="mi-btn mi-btn-primary"
+                data-testid="mobile-print-optws-btn"
+                disabled={busy}
+                onClick={() =>
+                  onOpenPrint({
+                    title: `แบบ อปท. - วส. (รายงานวัสดุคงเหลือ พ.ศ. ${fiscalYearBE})`,
+                    payload: {
+                      kind: 'OPT_WS_REMAINING',
+                      fiscalYearBE,
+                      asOfDate: optWsAsOfDate,
+                    },
+                    docxFilename: `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.docx`,
+                  })
+                }
+              >
+                <FileText size={16} />
+                รายงานวัสดุคงเหลือ (แบบ อปท. - วส.)
+              </button>
+              <button
+                type="button"
+                className="mi-btn"
+                aria-label="โหลด Word แบบ อปท. - วส."
+                style={{width: 'auto', padding: '0 10px'}}
+                disabled={busy}
+                onClick={() =>
+                  void onDownloadDocx(
+                    {
+                      kind: 'OPT_WS_REMAINING',
+                      fiscalYearBE,
+                      asOfDate: optWsAsOfDate,
+                    },
+                    `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.docx`,
+                  )
+                }
+              >
+                <FileDown size={16} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="mi-btn"
+              data-testid="mobile-print-stockcard-binder-btn"
+              disabled={busy || state.materials.length === 0}
+              onClick={() =>
+                onOpenPrint({
+                  title: `เล่มบัญชีวัสดุ (A4 แนวนอน พ.ศ. ${fiscalYearBE})`,
+                  payload: {
+                    kind: 'MATERIAL_STOCK_CARD',
+                    fiscalYearBE,
+                  },
+                  docxFilename: `เล่มบัญชีวัสดุ-แนวนอน-${fiscalYearBE}.docx`,
+                })
+              }
+            >
+              <BookOpen size={16} />
+              พิมพ์เล่มบัญชีวัสดุ (A4 แนวนอน)
+            </button>
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                className="mi-btn mi-btn-subtle"
+                data-testid="mobile-open-optws-settings-btn"
+                disabled={busy}
+                onClick={onOpenSettings}
+              >
+                <Settings2 size={15} />
+                ตั้งค่าหัวแบบฟอร์ม / ผู้ลงนาม 4 ตำแหน่ง
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
             className="mi-btn mi-btn-primary"

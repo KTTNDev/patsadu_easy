@@ -42,6 +42,9 @@ import type {
   InvSignaturePerson,
   InvTableCell,
   InvTableModel,
+  MaterialStockCardForm,
+  OptWsRemainingForm,
+  OptWsSignatoryBlock,
 } from '../ir';
 
 const FONT_NAME = 'TH SarabunIT๙';
@@ -218,7 +221,13 @@ function buildNativeTable(table: InvTableModel, contentWidthTwips: number): Tabl
         columnSpan: span > 1 ? span : undefined,
         verticalAlign: VerticalAlignTable.CENTER,
         borders: blackBorders,
-        shading: bodyRow.isGrandTotal ? {fill: 'EFEFEF'} : bodyRow.isSubtotal ? {fill: 'F8F8F8'} : undefined,
+        shading: cell.shadingHex
+          ? {fill: cell.shadingHex}
+          : bodyRow.isGrandTotal
+            ? {fill: 'EFEFEF'}
+            : bodyRow.isSubtotal
+              ? {fill: 'F8F8F8'}
+              : undefined,
         margins: {top: padV, bottom: padV, left: padH, right: padH},
         children: [
           para(cell.text || (bodyRow.isFiller ? ' ' : ''), {
@@ -515,13 +524,120 @@ function buildInv05Children(form: Inv05AnnualAudit213Form, width: number): FileC
   ];
 }
 
+function optWsSigParagraphs(sig: OptWsSignatoryBlock): Paragraph[] {
+  const lines = [
+    `ลงชื่อ........................................${sig.roleSuffix}`,
+    sig.fullName ? `(${sig.fullName})` : '(........................................................)',
+    `ตำแหน่ง ${sig.positionLine}`,
+    'วันที่........................................',
+  ];
+  return lines.map((line, i) =>
+    para(line, {
+      alignment: AlignmentType.CENTER,
+      sizePt: 15,
+      keepNext: i < lines.length - 1,
+      keepLines: true,
+      spacing: {before: i === 0 ? 360 : 0, after: 0},
+    }),
+  );
+}
+
+function buildOptWsRemainingChildren(form: OptWsRemainingForm, width: number): FileChild[] {
+  const half = Math.floor(width / 2);
+  const h = form.headerRows;
+  const fillDots = (val: string, emptyDots = '..............................') => (val ? val : emptyDots);
+
+  return [
+    para(form.topRightLabel, {bold: true, sizePt: 16, alignment: AlignmentType.RIGHT, keepNext: true, spacing: {after: 20}}),
+    para('รายงานวัสดุคงเหลือ', {bold: true, sizePt: 18, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 20}}),
+    para(form.asOfDateLine, {bold: true, sizePt: 16, alignment: AlignmentType.CENTER, keepNext: true, spacing: {after: 100}}),
+    para(
+      `ชื่อหน่วยงาน ${fillDots(h.divisionName)} (${h.localOrgName || 'ชื่อองค์กรปกครองส่วนท้องถิ่น'})`,
+      {sizePt: 16, keepNext: true, spacing: {after: 20}},
+    ),
+    para(
+      `อำเภอ ${fillDots(h.district, '....................')} จังหวัด ${fillDots(h.province, '....................')} รหัสไปรษณีย์ ${fillDots(h.postalCode, '...............')}`,
+      {sizePt: 16, keepNext: true, spacing: {after: 20}},
+    ),
+    para(
+      `ชื่อเจ้าหน้าที่ประสานงาน ${fillDots(h.coordinatorName)} ตำแหน่ง ${fillDots(h.coordinatorPosition)}`,
+      {sizePt: 16, keepNext: true, spacing: {after: 20}},
+    ),
+    para(
+      `โทรศัพท์ ${fillDots(h.phone)} โทรสาร ${fillDots(h.fax)}`,
+      {sizePt: 16, keepNext: true, spacing: {after: 100}},
+    ),
+    buildNativeTable(form.table, width),
+    para('', {spacing: {after: 80}, keepNext: true}),
+    borderlessGrid(
+      [
+        [optWsSigParagraphs(form.signatures.preparer), optWsSigParagraphs(form.signatures.financeDirector)],
+        [optWsSigParagraphs(form.signatures.clerk), optWsSigParagraphs(form.signatures.executive)],
+      ],
+      [half, width - half],
+    ),
+  ];
+}
+
+function buildMaterialStockCardChildren(form: MaterialStockCardForm, width: number): FileChild[] {
+  const out: FileChild[] = [];
+  const leftW = Math.round(width * 0.72);
+  const rightW = width - leftW;
+  const thirdW = Math.floor(width / 3);
+
+  form.cards.forEach((card, idx) => {
+    if (idx > 0) {
+      out.push(new Paragraph({children: [new PageBreak()]}));
+    }
+    out.push(
+      borderlessGrid(
+        [
+          [
+            [para('', {sizePt: 15, spacing: {after: 0}})],
+            [para(form.title, {bold: true, sizePt: 18, alignment: AlignmentType.CENTER, spacing: {after: 0}})],
+            [
+              para(`ส่วนราชการ ${card.parentGovName || '.........................'}`, {sizePt: 15, alignment: AlignmentType.RIGHT, spacing: {after: 0}}),
+              para(`หน่วยงาน ${card.divisionName || '.........................'}`, {sizePt: 15, alignment: AlignmentType.RIGHT, spacing: {after: 0}}),
+            ],
+          ],
+        ],
+        [thirdW, thirdW, width - thirdW * 2],
+      ),
+      borderlessGrid(
+        [
+          [
+            [
+              para(`แผ่นที่ ${card.sheetNoDisplay}`, {sizePt: 15, spacing: {after: 20}}),
+              para(`ประเภท ${card.categoryType}   ชื่อหรือชนิดวัสดุ ${card.materialName}`, {sizePt: 15, spacing: {after: 20}}),
+              para(`ขนาดหรือลักษณะ ${card.specification}`, {sizePt: 15, spacing: {after: 20}}),
+              para(`หน่วยที่นับ ${card.unit}   ที่เก็บ ${card.storageLocation}`, {sizePt: 15, spacing: {after: 40}}),
+            ],
+            [
+              para(`รหัส ${card.code}`, {sizePt: 15, spacing: {after: 20}}),
+              para(`จำนวนอย่างสูง ${card.maxStock}`, {sizePt: 15, spacing: {after: 20}}),
+              para(`จำนวนอย่างต่ำ ${card.minStock}`, {sizePt: 15, spacing: {after: 40}}),
+            ],
+          ],
+        ],
+        [leftW, rightW],
+      ),
+      buildNativeTable(card.table, width),
+    );
+  });
+
+  return out;
+}
+
 export async function renderInventoryDocx(form: InventoryFormIR): Promise<Buffer> {
-  const isLandscape = form.formCode === 'INV-02' && !!form.landscape;
+  const isLandscape =
+    (form.formCode === 'INV-02' && !!form.landscape) || form.formCode === 'MATERIAL_STOCK_CARD';
   const isMemo = form.formCode === 'INV-05';
-  const marginTop = cmToTwip(isMemo ? 1.5 : 1.8);
-  const marginBottom = cmToTwip(1.8);
-  const marginLeft = cmToTwip(isMemo ? 3.0 : 1.8);
-  const marginRight = cmToTwip(isMemo ? 2.0 : 1.6);
+  const isOptWs = form.formCode === 'OPT_WS_REMAINING';
+  const isStockCard = form.formCode === 'MATERIAL_STOCK_CARD';
+  const marginTop = cmToTwip(isStockCard ? 1.5 : isOptWs ? 2.0 : isMemo ? 1.5 : 1.8);
+  const marginBottom = cmToTwip(isStockCard ? 1.5 : isOptWs ? 2.0 : 1.8);
+  const marginLeft = cmToTwip(isStockCard ? 1.8 : isOptWs ? 2.0 : isMemo ? 3.0 : 1.8);
+  const marginRight = cmToTwip(isStockCard ? 1.8 : isOptWs ? 2.0 : isMemo ? 2.0 : 1.6);
 
   const pageWidth = isLandscape ? A4_TWIPS.height : A4_TWIPS.width;
   const pageHeight = isLandscape ? A4_TWIPS.width : A4_TWIPS.height;
@@ -543,6 +659,12 @@ export async function renderInventoryDocx(form: InventoryFormIR): Promise<Buffer
       break;
     case 'INV-05':
       children = buildInv05Children(form, contentWidth);
+      break;
+    case 'OPT_WS_REMAINING':
+      children = buildOptWsRemainingChildren(form, contentWidth);
+      break;
+    case 'MATERIAL_STOCK_CARD':
+      children = buildMaterialStockCardChildren(form, contentWidth);
       break;
   }
 

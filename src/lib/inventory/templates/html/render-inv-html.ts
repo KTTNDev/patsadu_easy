@@ -11,6 +11,9 @@ import type {
   InvReportCoverPage,
   InvSignaturePerson,
   InvTableModel,
+  MaterialStockCardForm,
+  OptWsRemainingForm,
+  OptWsSignatoryBlock,
 } from '../ir';
 
 export interface InventoryPrintAssets {
@@ -81,6 +84,7 @@ function renderTable(table: InvTableModel, extraClass = ''): string {
           const styles = [
             cell.align ? `text-align:${cell.align}` : '',
             cell.bold ? 'font-weight:700' : '',
+            cell.shadingHex ? `background-color:#${cell.shadingHex}` : '',
           ]
             .filter(Boolean)
             .join(';');
@@ -304,16 +308,105 @@ function renderInv05(form: Inv05AnnualAudit213Form, garudaUri: string): string {
   </section>`;
 }
 
+function renderOptWsSig(sig: OptWsSignatoryBlock): string {
+  const nameLine = sig.fullName
+    ? `(${esc(sig.fullName)})`
+    : '(........................................................)';
+  return `<div class="inv-sig-cell optws-sig-cell">
+    <div class="inv-sig-space"></div>
+    <div class="inv-sig-line">ลงชื่อ........................................${esc(sig.roleSuffix)}</div>
+    <div class="inv-sig-name">${nameLine}</div>
+    <div class="inv-sig-pos">ตำแหน่ง ${esc(sig.positionLine)}</div>
+    <div class="inv-sig-date">วันที่........................................</div>
+  </div>`;
+}
+
+function renderOptWsRemaining(form: OptWsRemainingForm): string {
+  const h = form.headerRows;
+  const dot = (val: string, minWidth = '36mm') =>
+    `<span class="optws-dot" style="min-width:${minWidth}">${val ? esc(val) : '&nbsp;'}</span>`;
+  return `<section class="inv-doc inv-optws">
+    <div class="optws-top-right">${esc(form.topRightLabel)}</div>
+    <div class="optws-title-block">
+      <h1>รายงานวัสดุคงเหลือ</h1>
+      <div class="optws-asof">${esc(form.asOfDateLine)}</div>
+    </div>
+    <div class="optws-header-lines">
+      <div class="optws-line">
+        <span>ชื่อหน่วยงาน</span> ${dot(h.divisionName, '52mm')}
+        <span>(${h.localOrgName ? esc(h.localOrgName) : 'ชื่อองค์กรปกครองส่วนท้องถิ่น'})</span> ${dot('', '24mm')}
+      </div>
+      <div class="optws-line">
+        <span>อำเภอ</span> ${dot(h.district, '34mm')}
+        <span>จังหวัด</span> ${dot(h.province, '34mm')}
+        <span>รหัสไปรษณีย์</span> ${dot(h.postalCode, '24mm')}
+      </div>
+      <div class="optws-line">
+        <span>ชื่อเจ้าหน้าที่ประสานงาน</span> ${dot(h.coordinatorName, '54mm')}
+        <span>ตำแหน่ง</span> ${dot(h.coordinatorPosition, '42mm')}
+      </div>
+      <div class="optws-line">
+        <span>โทรศัพท์</span> ${dot(h.phone, '58mm')}
+        <span>โทรสาร</span> ${dot(h.fax, '52mm')}
+      </div>
+    </div>
+    ${renderTable(form.table, 'inv-optws-table')}
+    <div class="inv-sig-grid-2x2 inv-keep-together">
+      ${renderOptWsSig(form.signatures.preparer)}
+      ${renderOptWsSig(form.signatures.financeDirector)}
+      ${renderOptWsSig(form.signatures.clerk)}
+      ${renderOptWsSig(form.signatures.executive)}
+    </div>
+  </section>`;
+}
+
+function renderMaterialStockCard(form: MaterialStockCardForm): string {
+  const dot = (val: string, minWidth = '36mm') =>
+    `<span class="optws-dot" style="min-width:${minWidth}">${val ? esc(val) : '&nbsp;'}</span>`;
+
+  return form.cards
+    .map(
+      (card, idx) => `<section class="inv-doc inv-stock-card-landscape${idx > 0 ? ' inv-page-break' : ''}">
+        <div class="sc-top-bar">
+          <div class="sc-top-left"></div>
+          <div class="sc-top-center"><h1>${esc(form.title)}</h1></div>
+          <div class="sc-top-right">
+            <div>ส่วนราชการ ${dot(card.parentGovName, '38mm')}</div>
+            <div>หน่วยงาน ${dot(card.divisionName, '41mm')}</div>
+          </div>
+        </div>
+        <div class="sc-meta-cols">
+          <div class="sc-meta-left">
+            <div>แผ่นที่ ${dot(card.sheetNoDisplay, '24mm')}</div>
+            <div>ประเภท ${dot(card.categoryType, '44mm')} ชื่อหรือชนิดวัสดุ ${dot(card.materialName, '56mm')}</div>
+            <div>ขนาดหรือลักษณะ ${dot(card.specification, '118mm')}</div>
+            <div>หน่วยที่นับ ${dot(card.unit, '38mm')} ที่เก็บ ${dot(card.storageLocation, '62mm')}</div>
+          </div>
+          <div class="sc-meta-right">
+            <div>รหัส ${dot(card.code, '38mm')}</div>
+            <div>จำนวนอย่างสูง ${dot(card.maxStock, '28mm')}</div>
+            <div>จำนวนอย่างต่ำ ${dot(card.minStock, '28mm')}</div>
+          </div>
+        </div>
+        ${renderTable(card.table, 'inv-sc-table')}
+      </section>`,
+    )
+    .join('');
+}
+
 export function renderInventoryHtml(
   form: InventoryFormIR,
   assets: InventoryPrintAssets = loadInventoryPrintAssets(),
 ): string {
-  const isLandscape = form.formCode === 'INV-02' && !!form.landscape;
+  const isLandscape =
+    (form.formCode === 'INV-02' && !!form.landscape) || form.formCode === 'MATERIAL_STOCK_CARD';
   const isMemo = form.formCode === 'INV-05';
-  const topMm = isMemo ? 15 : 18;
-  const sideLeftMm = isMemo ? 30 : 18;
-  const sideRightMm = isMemo ? 20 : 16;
-  const bottomMm = 18;
+  const isOptWs = form.formCode === 'OPT_WS_REMAINING';
+  const isStockCard = form.formCode === 'MATERIAL_STOCK_CARD';
+  const topMm = isStockCard ? 15 : isOptWs ? 20 : isMemo ? 15 : 18;
+  const sideLeftMm = isStockCard ? 18 : isOptWs ? 20 : isMemo ? 30 : 18;
+  const sideRightMm = isStockCard ? 18 : isOptWs ? 20 : isMemo ? 20 : 16;
+  const bottomMm = isStockCard ? 15 : isOptWs ? 20 : 18;
 
   let bodyHtml = '';
   switch (form.formCode) {
@@ -331,6 +424,12 @@ export function renderInventoryHtml(
       break;
     case 'INV-05':
       bodyHtml = renderInv05(form, assets.garudaUri);
+      break;
+    case 'OPT_WS_REMAINING':
+      bodyHtml = renderOptWsRemaining(form);
+      break;
+    case 'MATERIAL_STOCK_CARD':
+      bodyHtml = renderMaterialStockCard(form);
       break;
   }
 
@@ -431,6 +530,25 @@ export function renderInventoryHtml(
   .inv-table tr.inv-filler td { height: 22pt; }
   .inv-table tr.inv-subtotal td { background: #fafafa; font-weight: 700; }
   .inv-table tr.inv-grand-total td { background: #f1f1f1; font-weight: 700; }
+
+  /* Phase 19: แบบ อปท. - วส. (A4 Portrait) */
+  .optws-top-right { text-align: right; font-size: 16pt; font-weight: 700; margin-bottom: 2pt; }
+  .optws-title-block { text-align: center; margin-bottom: 8pt; }
+  .optws-title-block h1 { font-size: 18pt; font-weight: 700; margin: 0; }
+  .optws-asof { font-size: 16pt; font-weight: 700; margin-top: 2pt; }
+  .optws-header-lines { font-size: 16pt; line-height: 1.45; margin-bottom: 8pt; }
+  .optws-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4pt; margin-bottom: 2pt; }
+  .optws-dot { display: inline-block; border-bottom: 1px dotted #000; padding: 0 4pt; text-align: center; line-height: 1.1; }
+  .optws-sig-cell { font-size: 15pt; line-height: 1.22; }
+
+  /* Phase 19: บัญชีวัสดุ (A4 Landscape 8-Column) */
+  .sc-top-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin-bottom: 4pt; }
+  .sc-top-center { text-align: center; }
+  .sc-top-center h1 { font-size: 18pt; font-weight: 700; margin: 0; }
+  .sc-top-right { text-align: right; font-size: 15pt; line-height: 1.35; }
+  .sc-meta-cols { display: grid; grid-template-columns: 1fr 74mm; gap: 6mm; font-size: 15pt; line-height: 1.4; margin-bottom: 6pt; }
+  .sc-meta-left div, .sc-meta-right div { margin-bottom: 1.5pt; }
+  .inv-sc-table tr.inv-filler td { height: 21pt; }
 
   /* Signatures (Anti-Orphan) */
   .inv-sig-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm 8mm; margin-top: 10pt; }

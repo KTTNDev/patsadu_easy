@@ -182,6 +182,24 @@ export const StaffMemberSchema = z.object({
   updatedAt: z.string().optional(),
 });
 
+export const OptWsAgencyMetaSchema = z.object({
+  divisionName: z.string().default('กองสวัสดิการสังคม'),
+  localOrgName: z.string().default('เทศบาลตำบลฉลอง'),
+  parentGovName: z.string().default('เทศบาลตำบลฉลอง'),
+  district: z.string().default('เมืองภูเก็ต'),
+  province: z.string().default('ภูเก็ต'),
+  postalCode: z.string().default('83130'),
+  coordinatorName: z.string().default(''),
+  coordinatorPosition: z.string().default(''),
+  phone: z.string().default(''),
+  fax: z.string().default(''),
+  preparerName: z.string().default(''),
+  preparerPosition: z.string().default(''),
+  financeDirectorName: z.string().default(''),
+  clerkName: z.string().default(''),
+  executiveName: z.string().default(''),
+});
+
 export const InventoryDomainStateSchema = z.object({
   materials: z.array(MaterialItemSchema).default([]),
   lots: z.array(StockLotSchema).default([]),
@@ -190,4 +208,5 @@ export const InventoryDomainStateSchema = z.object({
   assets: z.array(AssetItemSchema).default([]),
   assetLoans: z.array(AssetLoanSchema).default([]),
   staffDirectory: z.array(StaffMemberSchema).default([]),
+  reportSettings: OptWsAgencyMetaSchema.optional(),
 });

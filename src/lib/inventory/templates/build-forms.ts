@@ -1,8 +1,9 @@
 import {formatThaiDate, toThaiBahtText, toThaiDigits} from '../../procurement/formatting';
 import {defaultAgency} from '../../procurement/presets/default-agency';
 import type {AgencyConfig, Person, SignatoryChain} from '../../procurement/types';
-import {effectiveReceiverName, round2, roundQty} from '../fifo-engine';
+import {effectiveReceiverName, round2, roundQty, sortLotsFifo} from '../fifo-engine';
 import {resolveThaiFiscalPeriod, type ReportPeriodMode} from '../fiscal-period';
+import {OptWsAgencyMetaSchema} from '../schema';
 import {
   buildAnnualAudit213Report,
   buildFiscalYearSummary,
@@ -16,6 +17,7 @@ import type {
   AssetLoan,
   InventoryDomainState,
   MaterialItem,
+  OptWsAgencyMeta,
   Requisition,
   StockLedgerEntry,
 } from '../types';
@@ -29,6 +31,9 @@ import type {
   InvReportCoverPage,
   InvSignaturePerson,
   InvTableRow,
+  MaterialStockCardForm,
+  MaterialStockCardPage,
+  OptWsRemainingForm,
 } from './ir';
 
 export interface InventoryFormContext {
@@ -917,5 +922,310 @@ export function buildInv05AnnualAudit213Form(
       clerk: toSig('ปลัดเทศบาล', sigs.municipalClerk),
       mayor: toSig('นายกเทศมนตรี', sigs.mayor),
     },
+  };
+}
+
+/**
+ * Resolves persistent OPT-WS / Stock Card agency & 4-signatory metadata by layering
+ * saved `state.reportSettings` on top of Procurement Master / defaultAgency presets.
+ */
+export function resolveOptWsAgencyMeta(
+  state: InventoryDomainState,
+  ctx?: InventoryFormContext,
+): OptWsAgencyMeta {
+  const agency = resolveAgency(ctx);
+  const sigs = resolveSignatories(ctx);
+  const saved = state.reportSettings;
+  const fallback: OptWsAgencyMeta = OptWsAgencyMetaSchema.parse({
+    divisionName: agency.divisionName || 'กองสวัสดิการสังคม',
+    localOrgName: agency.municipalityName || 'เทศบาลตำบลฉลอง',
+    parentGovName: agency.municipalityName || 'เทศบาลตำบลฉลอง',
+    district: 'เมืองภูเก็ต',
+    province: 'ภูเก็ต',
+    postalCode: '83130',
+    coordinatorName: sigs.procurementOfficer.fullName,
+    coordinatorPosition: sigs.procurementOfficer.position,
+    phone: agency.phoneDisplay || '',
+    fax: agency.fax || '',
+    preparerName: sigs.procurementOfficer.fullName,
+    preparerPosition: sigs.procurementOfficer.position,
+    financeDirectorName: '',
+    clerkName: sigs.municipalClerk.fullName,
+    executiveName: sigs.mayor.fullName,
+  });
+
+  if (!saved) return fallback;
+  return {
+    divisionName: saved.divisionName || fallback.divisionName,
+    localOrgName: saved.localOrgName || fallback.localOrgName,
+    parentGovName: saved.parentGovName || fallback.parentGovName,
+    district: saved.district || fallback.district,
+    province: saved.province || fallback.province,
+    postalCode: saved.postalCode || fallback.postalCode,
+    coordinatorName: saved.coordinatorName || fallback.coordinatorName,
+    coordinatorPosition: saved.coordinatorPosition || fallback.coordinatorPosition,
+    phone: saved.phone || fallback.phone,
+    fax: saved.fax || fallback.fax,
+    preparerName: saved.preparerName || fallback.preparerName,
+    preparerPosition: saved.preparerPosition || fallback.preparerPosition,
+    financeDirectorName: saved.financeDirectorName || fallback.financeDirectorName,
+    clerkName: saved.clerkName || fallback.clerkName,
+    executiveName: saved.executiveName || fallback.executiveName,
+  };
+}
+
+/**
+ * Phase 19 Form 1: "แบบ อปท. - วส." (รายงานวัสดุคงเหลือ — A4 Portrait 210mm × 297mm)
+ * Replays FIFO lots as of `asOfDate` and emits separate consecutive rows whenever
+ * a material's remaining stock spans multiple distinct unit prices.
+ */
+export function buildOptWsRemainingForm(
+  state: InventoryDomainState,
+  fiscalYearBE: number,
+  options: {asOfDate?: string; categoryCode?: string} = {},
+  ctx?: InventoryFormContext,
+): OptWsRemainingForm {
+  const asOfDate = options.asOfDate || `${fiscalYearBE - 543}-09-30`;
+  const meta = resolveOptWsAgencyMeta(state, ctx);
+
+  // Compute committed OUT quantity per lotId up to asOfDate
+  const outByLot = new Map<string, number>();
+  for (const entry of state.ledger) {
+    if (entry.outQty <= 0) continue;
+    if (entry.entryDate > asOfDate) continue;
+    if (!entry.lotId) continue;
+    outByLot.set(entry.lotId, roundQty((outByLot.get(entry.lotId) ?? 0) + entry.outQty));
+  }
+
+  const materials = [...state.materials]
+    .filter(m => !m.isArchived && (!options.categoryCode || m.categoryCode === options.categoryCode))
+    .sort((a, b) => a.categoryCode.localeCompare(b.categoryCode) || a.ledgerSeqNo - b.ledgerSeqNo || a.id.localeCompare(b.id));
+
+  const bodyRows: InvTableRow[] = [];
+  let seq = 0;
+  let grandTotal = 0;
+
+  for (const mat of materials) {
+    const matLots = sortLotsFifo(
+      state.lots.filter(l => l.materialId === mat.id && l.receivedDate <= asOfDate),
+    );
+    // Group remaining qty by distinct unitPrice in FIFO order
+    const priceBuckets: Array<{unitPrice: number; qty: number; notes: string[]}> = [];
+    for (const lot of matLots) {
+      const issued = outByLot.get(lot.id) ?? 0;
+      const rem = roundQty(Math.max(0, lot.initialQty - issued));
+      if (rem <= 0) continue;
+      const existing = priceBuckets.find(b => Math.abs(b.unitPrice - lot.unitPrice) < 0.005);
+      if (existing) {
+        existing.qty = roundQty(existing.qty + rem);
+      } else {
+        priceBuckets.push({
+          unitPrice: lot.unitPrice,
+          qty: rem,
+          notes: [],
+        });
+      }
+    }
+
+    const itemLabel = mat.specification ? `${mat.name} (${mat.specification})` : mat.name;
+    for (const bucket of priceBuckets) {
+      seq += 1;
+      const lineAmount = round2(bucket.qty * bucket.unitPrice);
+      grandTotal = round2(grandTotal + lineAmount);
+      bodyRows.push({
+        cells: [
+          {text: thaiQty(seq), align: 'center'},
+          {text: thaiText(itemLabel), align: 'left'},
+          {text: thaiQty(bucket.qty), align: 'right'},
+          {text: thaiText(mat.unit), align: 'center'},
+          {text: thaiMoney(bucket.unitPrice), align: 'right'},
+          {text: thaiMoney(lineAmount), align: 'right'},
+          {text: bucket.notes.length ? thaiText(bucket.notes.join(', ')) : '', align: 'left'},
+        ],
+      });
+    }
+  }
+
+  if (bodyRows.length === 0) {
+    bodyRows.push({
+      cells: [{text: 'ไม่มีวัสดุคงเหลือ ณ วันที่รายงาน', align: 'center', colSpan: 7}],
+    });
+  } else {
+    // Pad light ruled rows up to 8 minimum for clean official stationery appearance
+    const minDataRows = 8;
+    for (let i = bodyRows.length; i < minDataRows; i++) {
+      bodyRows.push({
+        isFiller: true,
+        cells: Array.from({length: 7}, () => ({text: ''})),
+      });
+    }
+  }
+
+  // Official summary row with gray-shaded remarks cell (#D9D9D9)
+  bodyRows.push({
+    isGrandTotal: true,
+    cells: [
+      {text: 'รวมทั้งสิ้น', align: 'right', bold: true, colSpan: 5},
+      {text: thaiMoney(grandTotal), align: 'right', bold: true},
+      {text: '', align: 'center', shadingHex: 'D9D9D9'},
+    ],
+  });
+
+  return {
+    formCode: 'OPT_WS_REMAINING',
+    title: 'รายงานวัสดุคงเหลือ (แบบ อปท. - วส.)',
+    topRightLabel: 'แบบ อปท. - วส.',
+    asOfDateLine: `ณ วันที่ ${formatThaiDate(asOfDate)}`,
+    headerRows: {
+      divisionName: thaiText(meta.divisionName),
+      localOrgName: thaiText(meta.localOrgName),
+      district: thaiText(meta.district),
+      province: thaiText(meta.province),
+      postalCode: thaiText(meta.postalCode),
+      coordinatorName: thaiText(meta.coordinatorName),
+      coordinatorPosition: thaiText(meta.coordinatorPosition),
+      phone: thaiText(meta.phone),
+      fax: thaiText(meta.fax),
+    },
+    table: {
+      columnWidthsPct: [7, 33, 10, 10, 13, 14, 13],
+      headerRows: [
+        [
+          {text: 'ลำดับ', align: 'center', bold: true},
+          {text: 'รายการ', align: 'center', bold: true},
+          {text: 'ปริมาณ', align: 'center', bold: true},
+          {text: 'หน่วยนับ', align: 'center', bold: true},
+          {text: 'ราคาต่อหน่วย (บาท)', align: 'center', bold: true},
+          {text: 'จำนวนเงิน (บาท)', align: 'center', bold: true},
+          {text: 'หมายเหตุ', align: 'center', bold: true},
+        ],
+      ],
+      bodyRows,
+      fontPt: 15,
+    },
+    signatures: {
+      preparer: {
+        roleSuffix: 'ผู้จัดทำ',
+        fullName: thaiText(meta.preparerName),
+        positionLine: thaiText(meta.preparerPosition || 'เจ้าพนักงานธุรการ'),
+      },
+      financeDirector: {
+        roleSuffix: '',
+        fullName: thaiText(meta.financeDirectorName),
+        positionLine: 'ผู้อำนวยการกองคลัง',
+      },
+      clerk: {
+        roleSuffix: '',
+        fullName: thaiText(meta.clerkName),
+        positionLine: 'ปลัดองค์กรปกครองส่วนท้องถิ่น',
+      },
+      executive: {
+        roleSuffix: '',
+        fullName: thaiText(meta.executiveName),
+        positionLine: 'ผู้บริหารองค์กรปกครองส่วนท้องถิ่น',
+      },
+    },
+  };
+}
+
+/**
+ * Phase 19 Form 2: Official 8-Column Landscape "บัญชีวัสดุ" (A4 Landscape 297mm × 210mm)
+ * Columns: วัน เดือน ปี | รับจาก/จ่ายให้ | เลขที่เอกสาร | ราคาต่อหน่วย บาท | จำนวน [รับ | จ่าย | คงเหลือ] | หมายเหตุ
+ */
+export function buildMaterialStockCardForm(
+  state: InventoryDomainState,
+  fiscalYearBE: number,
+  options: {materialId?: string; categoryCode?: string; rowsPerPage?: number} = {},
+  ctx?: InventoryFormContext,
+): MaterialStockCardForm {
+  const meta = resolveOptWsAgencyMeta(state, ctx);
+  const rowsPerPage = options.rowsPerPage ?? 14;
+  const targets = options.materialId
+    ? state.materials.filter(m => m.id === options.materialId)
+    : [...state.materials]
+        .filter(m => !m.isArchived && (!options.categoryCode || m.categoryCode === options.categoryCode))
+        .sort((a, b) => a.ledgerSeqNo - b.ledgerSeqNo || a.id.localeCompare(b.id));
+
+  if (targets.length === 0) {
+    throw new Error(options.materialId ? `ไม่พบรายการวัสดุรหัส ${options.materialId}` : 'ยังไม่มีรายการวัสดุในคลัง');
+  }
+
+  const cards: MaterialStockCardPage[] = [];
+
+  for (const material of targets) {
+    const cardModel = buildMaterialStockCard(state, material.id, {fiscalYearBE});
+    const totalSheets = Math.max(1, Math.ceil(cardModel.rows.length / rowsPerPage));
+
+    for (let sheetIdx = 0; sheetIdx < totalSheets; sheetIdx++) {
+      const slice = cardModel.rows.slice(sheetIdx * rowsPerPage, (sheetIdx + 1) * rowsPerPage);
+      const bodyRows: InvTableRow[] = slice.map(row => {
+        const noteParts = [
+          row.lotSplitLabel ? thaiText(row.lotSplitLabel) : '',
+          row.accountingNote ? thaiText(row.accountingNote) : '',
+        ].filter(Boolean);
+        return {
+          cells: [
+            {text: thaiText(row.entryDateTh), align: 'center'},
+            {text: thaiText(row.partyDescription), align: 'left'},
+            {text: thaiText(row.docNo || '-'), align: 'center'},
+            {text: thaiMoney(row.unitPrice), align: 'right'},
+            {text: row.inQty > 0 ? thaiQty(row.inQty) : '', align: 'right'},
+            {text: row.outQty > 0 ? thaiQty(row.outQty) : '', align: 'right'},
+            {text: thaiQty(row.balanceQty), align: 'right', bold: true},
+            {text: noteParts.join(' · '), align: 'left'},
+          ],
+        };
+      });
+
+      // Pad trailing empty bordered rows (minimum 12 data rows per landscape page)
+      const minRows = 12;
+      for (let i = bodyRows.length; i < minRows; i++) {
+        bodyRows.push({
+          isFiller: true,
+          cells: Array.from({length: 8}, () => ({text: ''})),
+        });
+      }
+
+      cards.push({
+        sheetNoDisplay: thaiQty(sheetIdx + 1),
+        parentGovName: thaiText(meta.parentGovName),
+        divisionName: thaiText(meta.divisionName),
+        categoryType: thaiText(`${material.categoryCode} ${material.categoryType}`),
+        materialName: thaiText(material.name),
+        specification: thaiText(material.specification || '-'),
+        unit: thaiText(material.unit),
+        storageLocation: thaiText(material.storageLocation || meta.divisionName),
+        code: thaiText(material.code || '-'),
+        maxStock: material.maxStockQty != null ? thaiQty(material.maxStockQty) : '-',
+        minStock: thaiQty(material.minStockQty),
+        table: {
+          columnWidthsPct: [11, 27, 12, 11, 8, 8, 9, 14],
+          headerRows: [
+            [
+              {text: 'วัน เดือน ปี', align: 'center', bold: true, rowSpan: 2},
+              {text: 'รับจาก/จ่ายให้', align: 'center', bold: true, rowSpan: 2},
+              {text: 'เลขที่เอกสาร', align: 'center', bold: true, rowSpan: 2},
+              {text: 'ราคาต่อหน่วย บาท', align: 'center', bold: true, rowSpan: 2},
+              {text: 'จำนวน', align: 'center', bold: true, colSpan: 3},
+              {text: 'หมายเหตุ', align: 'center', bold: true, rowSpan: 2},
+            ],
+            [
+              {text: 'รับ', align: 'center', bold: true},
+              {text: 'จ่าย', align: 'center', bold: true},
+              {text: 'คงเหลือ', align: 'center', bold: true},
+            ],
+          ],
+          bodyRows,
+          fontPt: 15,
+          compact: true,
+        },
+      });
+    }
+  }
+
+  return {
+    formCode: 'MATERIAL_STOCK_CARD',
+    title: 'บัญชีวัสดุ',
+    cards,
   };
 }

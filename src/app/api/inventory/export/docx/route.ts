@@ -13,6 +13,8 @@ import {
   buildInv03AssetLoanForm,
   buildInv04CutOffSummaryForm,
   buildInv05AnnualAudit213Form,
+  buildMaterialStockCardForm,
+  buildOptWsRemainingForm,
 } from '@/lib/inventory/templates/build-forms';
 import {packageInventoryDocxZip, renderInventoryDocx} from '@/lib/inventory/templates/docx/render-inv-docx';
 
@@ -65,6 +67,18 @@ const DocxExportSchema = z.discriminatedUnion('kind', [
     auditDate: ISODateSchema.optional(),
     asOfDate: ISODateSchema.optional(),
     landscape: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal('OPT_WS_REMAINING'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    asOfDate: ISODateSchema.optional(),
+    categoryCode: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('MATERIAL_STOCK_CARD'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    materialId: z.string().optional(),
+    categoryCode: z.string().optional(),
   }),
 ]);
 
@@ -183,6 +197,32 @@ export async function POST(request: Request) {
         ]);
         mime = 'application/zip';
         filename = `ชุดรายงานตรวจนับพัสดุประจำปี-${req.fiscalYearBE}.zip`;
+        break;
+      }
+      case 'OPT_WS_REMAINING': {
+        bytes = await renderInventoryDocx(
+          buildOptWsRemainingForm(
+            state,
+            req.fiscalYearBE,
+            {asOfDate: req.asOfDate, categoryCode: req.categoryCode},
+            ctx,
+          ),
+        );
+        filename = `รายงานวัสดุคงเหลือ-อปท-วส-${req.fiscalYearBE}.docx`;
+        break;
+      }
+      case 'MATERIAL_STOCK_CARD': {
+        bytes = await renderInventoryDocx(
+          buildMaterialStockCardForm(
+            state,
+            req.fiscalYearBE,
+            {materialId: req.materialId, categoryCode: req.categoryCode},
+            ctx,
+          ),
+        );
+        filename = req.materialId
+          ? `บัญชีวัสดุ-แนวนอน-${req.fiscalYearBE}.docx`
+          : `เล่มบัญชีวัสดุ-แนวนอน-${req.fiscalYearBE}.docx`;
         break;
       }
     }
