@@ -33,6 +33,12 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
   const [landscapeStockCard, setLandscapeStockCard] = useState<boolean>(true);
   const [includeCoverPage, setIncludeCoverPage] = useState<boolean>(true);
   const [expandedMaterialId, setExpandedMaterialId] = useState<string | null>(null);
+  const [rolloverConfirmText, setRolloverConfirmText] = useState('');
+
+  const currentMonth = new Date().getMonth() + 1;
+  const isFiscalYearEndSeason = currentMonth === 9 || currentMonth === 10;
+  const rolloverPhrase = `ยืนยันปิดงบ ${fiscalYearBE}`;
+  const isRolloverConfirmValid = rolloverConfirmText.trim() === rolloverPhrase;
 
   const resolvedPeriod = useMemo(
     () =>
@@ -256,32 +262,78 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="inv-btn inv-btn-warn inv-btn-sm"
-                disabled={busy || summary.totals.closingQty <= 0 || pendingReqsBlockingClose > 0}
-                title={
-                  pendingReqsBlockingClose > 0
-                    ? `ยังมีใบเบิกปี ${fiscalYearBE} รอเซ็นรับของจริง ${pendingReqsBlockingClose} ใบ กรุณายืนยันตัดสต๊อกหรือยกเลิกก่อนปิดงบ`
-                    : ''
-                }
-                onClick={async () => {
-                  const nextFy = fiscalYearBE + 1;
-                  if (
-                    !confirm(
-                      `ยืนยันปิดงบปีงบประมาณ พ.ศ. ${fiscalYearBE} และยกยอดคงเหลือทุกล็อต FIFO (${summary.totals.closingQty} หน่วย · มูลค่า ${formatBaht(summary.totals.closingAmount)} บาท) ไปตั้งเป็น "ยอดยกมา" วันที่ 1 ต.ค. ของปีงบประมาณ พ.ศ. ${nextFy}?`,
-                    )
-                  ) {
-                    return;
-                  }
-                  await onCarryForward(fiscalYearBE, nextFy);
-                  setFiscalYearBE(nextFy);
-                  setPreset('FULL_YEAR');
-                  setCustomAsOf(`${nextFy - 543}-09-30`);
+              <details
+                style={{
+                  border: '1px solid rgba(228,228,231,0.9)',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                  background: '#FAFAFA',
+                  minWidth: 300,
                 }}
               >
-                ปิดยอดสิ้นปีงบประมาณ (ยกยอดคงเหลือไปปีงบถัดไป พ.ศ. {fiscalYearBE + 1})
-              </button>
+                <summary style={{cursor: 'pointer', fontSize: 12.5, fontWeight: 700, color: '#52525B'}}>
+                  ตั้งค่าขั้นสูง: ปิดยอดสิ้นปีงบประมาณ (ใช้เฉพาะปลาย ก.ย. – ต.ค.)
+                </summary>
+                <div style={{marginTop: 10, display: 'grid', gap: 8}}>
+                  {!isFiscalYearEndSeason && (
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: '#991B1B',
+                        background: '#FEF2F2',
+                        border: '1px solid #FECACA',
+                        borderRadius: 6,
+                        padding: '6px 8px',
+                      }}
+                    >
+                      คำเตือน: ยังไม่ถึงช่วงสิ้นปีงบประมาณ (ก.ย.–ต.ค.) การปิดงบจะยกยอดไปปี {fiscalYearBE + 1} และย้อนกลับไม่ได้
+                    </div>
+                  )}
+                  <div style={{fontSize: 12, color: '#92400E', fontWeight: 600}}>
+                    พิมพ์คำว่า &quot;{rolloverPhrase}&quot; เพื่อปลดล็อกปุ่มปิดงบ:
+                  </div>
+                  <input
+                    type="text"
+                    value={rolloverConfirmText}
+                    onChange={e => setRolloverConfirmText(e.target.value)}
+                    placeholder={rolloverPhrase}
+                    aria-label="พิมพ์คำยืนยันปิดยอดสิ้นปีงบประมาณ"
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #FCD34D',
+                      background: '#FFFFFF',
+                      fontSize: 12.5,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="inv-btn inv-btn-warn inv-btn-sm"
+                    disabled={
+                      busy ||
+                      summary.totals.closingQty <= 0 ||
+                      pendingReqsBlockingClose > 0 ||
+                      !isRolloverConfirmValid
+                    }
+                    title={
+                      pendingReqsBlockingClose > 0
+                        ? `ยังมีใบเบิกปี ${fiscalYearBE} รอเซ็นรับของจริง ${pendingReqsBlockingClose} ใบ กรุณายืนยันตัดสต๊อกหรือยกเลิกก่อนปิดงบ`
+                        : ''
+                    }
+                    onClick={async () => {
+                      if (!isRolloverConfirmValid) return;
+                      const nextFy = fiscalYearBE + 1;
+                      await onCarryForward(fiscalYearBE, nextFy);
+                      setRolloverConfirmText('');
+                      setFiscalYearBE(nextFy);
+                      setPreset('FULL_YEAR');
+                      setCustomAsOf(`${nextFy - 543}-09-30`);
+                    }}
+                  >
+                    ยืนยันปิดยอดสิ้นปีงบประมาณ พ.ศ. {fiscalYearBE} (ยกยอดไป พ.ศ. {fiscalYearBE + 1})
+                  </button>
+                </div>
+              </details>
             )}
           </div>
         </div>

@@ -78,10 +78,17 @@ export function MobileReportsCutOffView({
   const [includeCoverPage, setIncludeCoverPage] = useState<boolean>(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [optWsAsOfDate, setOptWsAsOfDate] = useState<string>(`${defaultFy - 543}-09-30`);
+  const [rolloverConfirmText, setRolloverConfirmText] = useState('');
 
   useEffect(() => {
     setOptWsAsOfDate(`${fiscalYearBE - 543}-09-30`);
+    setRolloverConfirmText('');
   }, [fiscalYearBE]);
+
+  const currentMonth = new Date().getMonth() + 1;
+  const isFiscalYearEndSeason = currentMonth === 9 || currentMonth === 10;
+  const rolloverPhrase = `ยืนยันปิดงบ ${fiscalYearBE}`;
+  const isRolloverConfirmValid = rolloverConfirmText.trim() === rolloverPhrase;
 
   const fiscalYears = useMemo(() => {
     const set = new Set<number>([currentThaiFy(), fiscalYearBE, 2568, 2569, 2570]);
@@ -474,41 +481,106 @@ export function MobileReportsCutOffView({
             โหลด Word รายงานตัดพัสดุ (.docx)
           </button>
 
-          {alreadyRolledOver ? (
-            <div
+          {/* Advanced Collapsible Year-End Rollover Guard */}
+          <details
+            style={{
+              marginTop: 4,
+              borderRadius: 10,
+              border: '1px solid rgba(228,228,231,0.9)',
+              background: '#FAFAFA',
+              padding: '8px 10px',
+            }}
+          >
+            <summary
               style={{
-                textAlign: 'center',
+                cursor: 'pointer',
                 fontSize: '0.76rem',
                 fontWeight: 700,
-                color: '#065f46',
-                background: '#dcfce7',
-                padding: '7px 10px',
-                borderRadius: 8,
+                color: '#52525B',
+                userSelect: 'none',
               }}
             >
-              ปิดยอดและยกยอดไปปีงบ พ.ศ. {(fiscalYearBE + 1)} แล้ว
+              ตั้งค่าขั้นสูง: ปิดยอดสิ้นปีงบประมาณ (ใช้เฉพาะปลาย ก.ย. – ต.ค.)
+            </summary>
+
+            <div style={{marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8}}>
+              {alreadyRolledOver ? (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    color: '#065f46',
+                    background: '#dcfce7',
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                  }}
+                >
+                  ปิดยอดและยกยอดไปปีงบ พ.ศ. {fiscalYearBE + 1} แล้ว
+                </div>
+              ) : (
+                <>
+                  {!isFiscalYearEndSeason && (
+                    <div
+                      style={{
+                        fontSize: '0.73rem',
+                        color: '#991B1B',
+                        background: '#FEF2F2',
+                        border: '1px solid #FECACA',
+                        borderRadius: 8,
+                        padding: '7px 9px',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <strong>คำเตือน:</strong> ขณะนี้ยังไม่ถึงช่วงสิ้นปีงบประมาณ (ก.ย.–ต.ค.) การปิดยอดจะยกคงเหลือทุกล็อตไปปีงบ {fiscalYearBE + 1} และไม่สามารถกดย้อนกลับได้
+                    </div>
+                  )}
+
+                  <div style={{fontSize: '0.73rem', color: '#52525B', lineHeight: 1.45}}>
+                    ยกยอดคงเหลือ ({summary.totals.closingQty} หน่วย · {formatMoney(summary.totals.closingAmount)} บาท) ไปเป็น &quot;ยอดยกมา&quot; วันที่ 1 ต.ค. ของปีงบ {fiscalYearBE + 1}
+                  </div>
+
+                  <div style={{fontSize: '0.73rem', color: '#92400E', fontWeight: 600}}>
+                    พิมพ์คำว่า &quot;{rolloverPhrase}&quot; เพื่อปลดล็อกปุ่มปิดงบ:
+                  </div>
+                  <input
+                    type="text"
+                    value={rolloverConfirmText}
+                    onChange={e => setRolloverConfirmText(e.target.value)}
+                    placeholder={rolloverPhrase}
+                    aria-label="พิมพ์คำยืนยันปิดยอดสิ้นปีงบประมาณ"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid #FCD34D',
+                      background: '#FFFFFF',
+                      fontSize: '0.82rem',
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    className="mi-btn"
+                    disabled={busy || summary.totals.closingQty <= 0 || !isRolloverConfirmValid}
+                    style={{
+                      borderColor: isRolloverConfirmValid ? '#D97706' : '#E4E4E7',
+                      color: isRolloverConfirmValid ? '#FFFFFF' : '#A1A1AA',
+                      background: isRolloverConfirmValid ? '#D97706' : '#F4F4F5',
+                    }}
+                    onClick={async () => {
+                      if (!isRolloverConfirmValid) return;
+                      await onRollover(fiscalYearBE, fiscalYearBE + 1);
+                      setRolloverConfirmText('');
+                    }}
+                  >
+                    <RotateCw size={16} />
+                    ยืนยันปิดยอดสิ้นปีงบประมาณ พ.ศ. {fiscalYearBE}
+                  </button>
+                </>
+              )}
             </div>
-          ) : (
-            <button
-              type="button"
-              className="mi-btn"
-              disabled={busy || summary.totals.closingQty <= 0}
-              style={{borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb'}}
-              onClick={() => {
-                if (
-                  !confirm(
-                    `ยืนยันปิดยอดสิ้นปีงบประมาณ พ.ศ. ${fiscalYearBE} และยกยอดคงเหลือ (${summary.totals.closingQty} หน่วย · ${formatMoney(summary.totals.closingAmount)} บาท) ไปเป็น "ยอดยกมา" วันที่ 1 ต.ค. ของปีงบ ${fiscalYearBE + 1}?`,
-                  )
-                ) {
-                  return;
-                }
-                void onRollover(fiscalYearBE, fiscalYearBE + 1);
-              }}
-            >
-              <RotateCw size={16} />
-              ปิดยอดสิ้นปีงบประมาณ (ยกยอดไปปีถัดไป)
-            </button>
-          )}
+          </details>
         </div>
       </section>
 
