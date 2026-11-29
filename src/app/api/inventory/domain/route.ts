@@ -41,18 +41,19 @@ import {
   StockLotSourceTypeSchema,
 } from '@/lib/inventory/schema';
 import {
+  getActiveInventoryRepository,
   listProcurementIntakeOptions,
   resolveInventoryContext,
-  sqliteInventoryRepository,
 } from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
 
-function buildPayload() {
-  const record = sqliteInventoryRepository.load();
+async function buildPayload(bypassCache = false) {
+  const repo = getActiveInventoryRepository();
+  const record = await repo.load({bypassCache});
   const context = resolveInventoryContext();
   const procurementCases = listProcurementIntakeOptions(record.data);
-  return {record, context, procurementCases};
+  return {record, context, procurementCases, storageMode: repo.mode};
 }
 
 export async function GET() {
@@ -62,7 +63,7 @@ export async function GET() {
     return Response.json({error: 'กรุณาเข้าสู่ระบบใหม่'}, {status: 401, headers: PRIVATE_HEADERS});
   }
   try {
-    return Response.json(buildPayload(), {headers: PRIVATE_HEADERS});
+    return Response.json(await buildPayload(true), {headers: PRIVATE_HEADERS});
   } catch (e) {
     return Response.json(
       {error: e instanceof Error ? e.message : 'โหลดข้อมูลคลังพัสดุไม่สำเร็จ'},
@@ -247,7 +248,8 @@ export async function POST(request: Request) {
     }
 
     const cmd = ActionSchema.parse(await readExportJson(request));
-    const current = sqliteInventoryRepository.load();
+    const repo = getActiveInventoryRepository();
+    const current = await repo.load({bypassCache: true});
     if (current.version !== cmd.expectedVersion) {
       throw new InventoryConflictError();
     }
@@ -385,12 +387,12 @@ export async function POST(request: Request) {
         const res = executeAssetDeletion(nextData, cmd.assetId, confirmationText, cmd.reason);
         nextData = res.state;
         createdId = res.asset.id;
-        sqliteInventoryRepository.save({...current, data: nextData});
+        await repo.save({...current, data: nextData});
         if (res.action === 'DELETED' && res.cleanupPhotoDriveFileId) {
           await deleteInventoryPhoto(res.cleanupPhotoDriveFileId);
         }
         return Response.json(
-          {...buildPayload(), createdId, deleteAction: res.action},
+          {...(await buildPayload(true)), createdId, deleteAction: res.action},
           {headers: PRIVATE_HEADERS},
         );
       }
@@ -444,19 +446,19 @@ export async function POST(request: Request) {
         const res = executeMaterialDeletion(nextData, cmd.materialId, cmd.confirmationText, cmd.reason);
         nextData = res.state;
         createdId = res.material.id;
-        sqliteInventoryRepository.save({...current, data: nextData});
+        await repo.save({...current, data: nextData});
         if (res.action === 'DELETED' && res.cleanupPhotoDriveFileId) {
           await deleteInventoryPhoto(res.cleanupPhotoDriveFileId);
         }
         return Response.json(
-          {...buildPayload(), createdId, deleteAction: res.action},
+          {...(await buildPayload(true)), createdId, deleteAction: res.action},
           {headers: PRIVATE_HEADERS},
         );
       }
     }
 
-    sqliteInventoryRepository.save({...current, data: nextData});
-    return Response.json({...buildPayload(), createdId}, {headers: PRIVATE_HEADERS});
+    await repo.save({...current, data: nextData});
+    return Response.json({...(await buildPayload(true)), createdId}, {headers: PRIVATE_HEADERS});
   } catch (e) {
     if (e instanceof InventoryConflictError) {
       return Response.json({error: e.message}, {status: 409, headers: PRIVATE_HEADERS});
