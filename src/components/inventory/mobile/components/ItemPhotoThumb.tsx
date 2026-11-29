@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import {createPortal} from 'react-dom';
 import {Camera, Package, X} from 'lucide-react';
 
 interface Props {
@@ -53,9 +54,15 @@ export function ItemPhotoThumb({
         style={boxStyle}
         onClick={
           src && zoomable
-            ? () => setZoomed(true)
+            ? e => {
+                e.stopPropagation();
+                setZoomed(true);
+              }
             : !src && onQuickAddPhoto
-              ? onQuickAddPhoto
+              ? e => {
+                  e.stopPropagation();
+                  onQuickAddPhoto();
+                }
               : undefined
         }
         role={src && zoomable ? 'button' : undefined}
@@ -106,47 +113,51 @@ export function ItemPhotoThumb({
         )}
       </div>
 
-      {zoomed && src && (
-        <div
-          className="mi-sheet-backdrop"
-          style={{alignItems: 'center', padding: 16}}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`ภาพขยาย ${alt}`}
-          onClick={() => setZoomed(false)}
-        >
+      {zoomed &&
+        src &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            style={{
-              background: '#0f172a',
-              borderRadius: 16,
-              padding: 12,
-              maxWidth: '100%',
-              width: 360,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-            onClick={e => e.stopPropagation()}
+            className="mi-sheet-backdrop"
+            style={{alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 999}}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`ภาพขยาย ${alt}`}
+            onClick={() => setZoomed(false)}
           >
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff'}}>
-              <strong style={{fontSize: '0.9rem'}}>{alt}</strong>
-              <button
-                type="button"
-                className="mi-icon-btn"
-                aria-label="ปิดภาพขยาย"
-                onClick={() => setZoomed(false)}
-              >
-                <X size={16} />
-              </button>
+            <div
+              style={{
+                background: '#0f172a',
+                borderRadius: 16,
+                padding: 12,
+                maxWidth: '100%',
+                width: 360,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff'}}>
+                <strong style={{fontSize: '0.9rem'}}>{alt}</strong>
+                <button
+                  type="button"
+                  className="mi-icon-btn"
+                  aria-label="ปิดภาพขยาย"
+                  onClick={() => setZoomed(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <img
+                src={src}
+                alt={alt}
+                style={{width: '100%', maxHeight: '70dvh', objectFit: 'contain', borderRadius: 10}}
+              />
             </div>
-            <img
-              src={src}
-              alt={alt}
-              style={{width: '100%', maxHeight: '70dvh', objectFit: 'contain', borderRadius: 10}}
-            />
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
