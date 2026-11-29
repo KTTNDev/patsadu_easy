@@ -131,19 +131,44 @@ export const AssetConditionSchema = z.enum([
   'MISSING',
 ]);
 
+export const AssetConditionStatusSchema = z.enum([
+  'AVAILABLE',
+  'LOANED',
+  'MAINTENANCE',
+  'DISPOSED',
+]);
+
+export const AssetLocationLogSchema = z.object({
+  id: z.string(),
+  fromLocation: z.string().default(''),
+  toLocation: z.string().min(1),
+  movedBy: z.string().default(''),
+  note: z.string().default(''),
+  movedAt: z.string(),
+});
+
 export const AssetItemSchema = z.object({
   id: z.string().min(1),
   assetCode: z.string().trim().min(1),
   name: z.string().trim().min(1),
   brandModel: z.string().default(''),
-  acquiredDate: ISODateSchema,
-  acquisitionCost: z.number().finite().nonnegative(),
+  acquiredDate: ISODateSchema.default('2026-01-01'),
+  acquisitionCost: z.number().finite().nonnegative().default(0),
   assignedLocation: z.string().default('กองสวัสดิการสังคม'),
-  custodianName: z.string().trim().min(1),
-  condition: AssetConditionSchema,
+  custodianName: z.string().trim().default('เจ้าหน้าที่พัสดุ'),
+  condition: AssetConditionSchema.default('GOOD'),
   note: z.string().default(''),
   photoDriveFileId: z.string().optional(),
   photoUrl: z.string().optional(),
+  // Phase 20 Visual UX & Location Tracking extensions (backward compatible)
+  storageLocation: z.string().default(''),
+  categoryCode: z.string().default(''),
+  acquisitionDate: z.string().default(''),
+  acquisitionPrice: z.number().finite().nonnegative().default(0),
+  conditionStatus: AssetConditionStatusSchema.default('AVAILABLE'),
+  locationHistory: z.array(AssetLocationLogSchema).default([]),
+  isArchived: z.boolean().default(false),
+  updatedAt: z.string().default(''),
 });
 
 export const AssetLoanStatusSchema = z.enum([

@@ -235,11 +235,34 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
           state={state}
           defaultLocation={division}
           busy={busy}
+          onUploadPhoto={async file => {
+            const form = new FormData();
+            form.set('file', file);
+            const res = await fetch('/api/inventory/photos', {method: 'POST', body: form});
+            const data = (await res.json().catch(() => ({}))) as {
+              fileId?: string;
+              previewUrl?: string;
+              error?: string;
+            };
+            if (!res.ok || !data.fileId || !data.previewUrl) {
+              throw new Error(data.error || 'อัปโหลดรูปภาพไม่สำเร็จ');
+            }
+            return {fileId: data.fileId, previewUrl: data.previewUrl};
+          }}
           onSaveAsset={async asset => {
             await runAction({action: 'saveAsset', asset}, 'บันทึกทะเบียนครุภัณฑ์เรียบร้อยแล้ว');
           }}
-          onDeleteAsset={async assetId => {
-            await runAction({action: 'deleteAsset', assetId}, 'ลบครุภัณฑ์ออกจากทะเบียนแล้ว');
+          onMoveAssetLocation={async input => {
+            await runAction(
+              {action: 'moveAssetLocation', ...input},
+              `ย้ายที่เก็บครุภัณฑ์ไปที่ "${input.toLocation}" เรียบร้อยแล้ว`,
+            );
+          }}
+          onDeleteAsset={async input => {
+            await runAction(
+              {action: 'deleteAsset', ...input},
+              'ดำเนินการลบ/จัดเก็บครุภัณฑ์เรียบร้อยแล้ว',
+            );
           }}
           onOpenCreateLoan={() => setLoanModal({mode: 'create'})}
           onOpenReturnLoan={loan => setLoanModal({mode: 'return', loan})}

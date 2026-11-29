@@ -237,24 +237,50 @@ export function serializeAssetRow(a: AssetItem): string[] {
     a.note,
     a.photoDriveFileId ?? '',
     a.photoUrl ?? '',
+    a.storageLocation ?? a.assignedLocation ?? '',
+    a.categoryCode ?? '',
+    a.conditionStatus ?? '',
+    a.locationHistory && a.locationHistory.length > 0 ? JSON.stringify(a.locationHistory) : '',
+    a.isArchived ? 'true' : '',
+    a.updatedAt ?? '',
   ];
 }
 
 export function parseAssetRow(r: string[]): AssetItem | null {
   if (!r[0]) return null;
+  let locationHistory: AssetItem['locationHistory'] = [];
+  if (r[15]) {
+    try {
+      const parsed = JSON.parse(r[15]);
+      if (Array.isArray(parsed)) locationHistory = parsed;
+    } catch {
+      locationHistory = [];
+    }
+  }
+  const assignedLocation = r[6] || 'กองสวัสดิการสังคม';
+  const storageLocation = optStr(r[12]) ?? assignedLocation;
+  const conditionStatus = (optStr(r[14]) as AssetItem['conditionStatus']) ?? 'AVAILABLE';
   return {
     id: r[0],
     assetCode: r[1] || '-',
     name: r[2] || '-',
     brandModel: r[3] ?? '',
     acquiredDate: r[4] || '2026-01-01',
+    acquisitionDate: r[4] || '2026-01-01',
     acquisitionCost: num(r[5], 0),
-    assignedLocation: r[6] || 'กองสวัสดิการสังคม',
+    acquisitionPrice: num(r[5], 0),
+    assignedLocation,
+    storageLocation,
     custodianName: r[7] || '-',
     condition: (r[8] || 'GOOD') as AssetItem['condition'],
+    conditionStatus,
+    categoryCode: r[13] ?? '',
     note: r[9] ?? '',
     photoDriveFileId: optStr(r[10]),
     photoUrl: optStr(r[11]),
+    locationHistory,
+    isArchived: r[16] === 'true',
+    updatedAt: r[17] ?? '',
   };
 }
 

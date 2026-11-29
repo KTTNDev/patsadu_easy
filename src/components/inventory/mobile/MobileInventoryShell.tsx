@@ -44,6 +44,7 @@ import {DeveloperCreditFooter} from '../DeveloperCreditFooter';
 import {QuickWithdrawView} from './views/QuickWithdrawView';
 import {PendingQueueView} from './views/PendingQueueView';
 import {StockManageView} from './views/StockManageView';
+import type {AssetFormSaveInput} from './sheets/AssetFormSheet';
 import {QuickAssetView} from './views/QuickAssetView';
 import {MobileReportsCutOffView} from './views/MobileReportsCutOffView';
 import {RequisitionFormSheet} from './sheets/RequisitionFormSheet';
@@ -652,12 +653,98 @@ export function MobileInventoryShell() {
     }
   }
 
+  async function handleSaveAsset(input: AssetFormSaveInput) {
+    setBusyLabel(input.id ? 'กำลังบันทึกการแก้ไขครุภัณฑ์…' : 'กำลังเพิ่มครุภัณฑ์ใหม่…');
+    setBusy(true);
+    try {
+      const res = await apiJson<{sync: MobileInventorySyncPayload}>('/api/inventory/assets-quick', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: input.id ? 'UPDATE' : 'CREATE',
+          assetId: input.id,
+          ...input,
+        }),
+      });
+      persistCache(res.sync);
+      setToast({text: input.id ? 'บันทึกการแก้ไขครุภัณฑ์แล้ว' : 'เพิ่มครุภัณฑ์เข้าทะเบียนแล้ว'});
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleMoveAssetLocation(input: {
+    assetId: string;
+    toLocation: string;
+    movedBy: string;
+    note?: string;
+  }) {
+    setBusyLabel('กำลังบันทึกการย้ายที่เก็บครุภัณฑ์…');
+    setBusy(true);
+    try {
+      const res = await apiJson<{sync: MobileInventorySyncPayload}>('/api/inventory/assets-quick', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'MOVE_LOCATION',
+          ...input,
+        }),
+      });
+      persistCache(res.sync);
+      setToast({text: `ย้ายที่เก็บไปที่ "${input.toLocation}" เรียบร้อยแล้ว`});
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAsset(input: {
+    assetId: string;
+    confirmationText: string;
+    reason?: string;
+  }) {
+    setBusyLabel('กำลังดำเนินการลบ/จัดเก็บครุภัณฑ์…');
+    setBusy(true);
+    try {
+      const res = await apiJson<{action: 'DELETED' | 'ARCHIVED'; sync: MobileInventorySyncPayload}>(
+        '/api/inventory/assets-quick',
+        {
+          method: 'DELETE',
+          body: JSON.stringify({
+            id: input.assetId,
+            confirmationText: input.confirmationText,
+            reason: input.reason,
+          }),
+        },
+      );
+      persistCache(res.sync);
+      setToast({
+        text:
+          res.action === 'ARCHIVED'
+            ? 'จัดเก็บ (Archive) ครุภัณฑ์เรียบร้อยแล้ว'
+            : 'ลบครุภัณฑ์ออกจากทะเบียนถาวรแล้ว',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openAssetLoanPrint(loanId: string) {
+    const loan = (payload?.assetLoans ?? []).find(l => l.id === loanId);
+    const runNo = loan ? `${loan.loanRunningNo}/${loan.fiscalYearBE}` : loanId;
+    setPrintTarget({
+      title: `ใบยืมครุภัณฑ์ ${runNo} (INV-03)`,
+      payload: {
+        kind: 'INV-03',
+        loanId,
+      },
+      docxFilename: `INV-03-${loan?.loanRunningNo ?? 'loan'}-${loan?.fiscalYearBE ?? ''}.docx`,
+    });
+  }
+
   async function handleLoanOut(input: {assetId: string; borrowerName: string; purpose: string}) {
     setBusy(true);
     try {
       const res = await apiJson<{sync: MobileInventorySyncPayload}>('/api/inventory/assets-quick', {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: JSON.stringify({action: 'LOAN', ...input}),
       });
       persistCache(res.sync);
       setToast({text: 'บันทึกการยืมครุภัณฑ์แล้ว'});
@@ -927,10 +1014,19 @@ export function MobileInventoryShell() {
         {tab === 'assets' && (
           <QuickAssetView
             assets={payload?.assets ?? []}
+            assetLoans={payload?.assetLoans ?? []}
             activeLoans={payload?.activeLoans ?? []}
+            savedLocations={payload?.savedLocations ?? []}
+            staffDirectory={payload?.staffDirectory ?? []}
             busy={busy}
+            onCreateStaff={handleCreateStaff}
+            onUploadPhoto={handleUploadPhoto}
+            onSaveAsset={handleSaveAsset}
+            onMoveAssetLocation={handleMoveAssetLocation}
+            onDeleteAsset={handleDeleteAsset}
             onLoanOut={handleLoanOut}
             onReturnAsset={handleReturnAsset}
+            onPrintLoanForm={openAssetLoanPrint}
           />
         )}
 

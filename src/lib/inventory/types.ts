@@ -1,9 +1,11 @@
 import type {z} from 'zod';
 import type {
   AssetConditionSchema,
+  AssetConditionStatusSchema,
   AssetItemSchema,
   AssetLoanSchema,
   AssetLoanStatusSchema,
+  AssetLocationLogSchema,
   CategoryCodeSchema,
   InventoryDomainStateSchema,
   MaterialItemSchema,
@@ -29,6 +31,8 @@ export type RequisitionLine = z.infer<typeof RequisitionLineSchema>;
 export type Requisition = z.infer<typeof RequisitionSchema>;
 export type StockLedgerEntry = z.infer<typeof StockLedgerEntrySchema>;
 export type AssetCondition = z.infer<typeof AssetConditionSchema>;
+export type AssetConditionStatus = z.infer<typeof AssetConditionStatusSchema>;
+export type AssetLocationLog = z.infer<typeof AssetLocationLogSchema>;
 export type AssetItem = z.infer<typeof AssetItemSchema>;
 export type AssetItemInput = z.input<typeof AssetItemSchema>;
 export type AssetLoanStatus = z.infer<typeof AssetLoanStatusSchema>;

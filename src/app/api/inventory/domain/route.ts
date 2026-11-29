@@ -18,15 +18,22 @@ import {
 } from '@/lib/inventory/fifo-engine';
 import {importProcurementCaseToInventory} from '@/lib/inventory/procurement-bridge';
 import {
+  AssetDeletionGuardError,
+  executeAssetDeletion,
   executeMaterialDeletion,
   MaterialDeletionGuardError,
 } from '@/lib/inventory/delete-guard';
+import {
+  createAssetItem,
+  moveAssetLocation,
+  updateAssetItem,
+} from '@/lib/inventory/asset-service';
 import {deleteInventoryPhoto} from '@/lib/inventory/media/drive-photo-service';
 import {updateMaterialItem} from '@/lib/inventory/mobile-service';
 import {InventoryConflictError} from '@/lib/inventory/repository';
 import {
   AssetConditionSchema,
-  AssetItemSchema,
+  AssetConditionStatusSchema,
   AssetLoanSchema,
   CategoryCodeSchema,
   ISODateSchema,
@@ -127,18 +134,36 @@ const ActionSchema = z.discriminatedUnion('action', [
       assetCode: z.string().trim().min(1),
       name: z.string().trim().min(1),
       brandModel: z.string().default(''),
-      acquiredDate: ISODateSchema,
-      acquisitionCost: z.number().finite().nonnegative(),
-      assignedLocation: z.string().default('กองสวัสดิการสังคม'),
-      custodianName: z.string().trim().min(1),
-      condition: AssetConditionSchema,
+      categoryCode: z.string().max(80).optional(),
+      acquiredDate: ISODateSchema.optional(),
+      acquisitionDate: ISODateSchema.optional(),
+      acquisitionCost: z.number().finite().nonnegative().optional(),
+      acquisitionPrice: z.number().finite().nonnegative().optional(),
+      assignedLocation: z.string().optional(),
+      storageLocation: z.string().optional(),
+      custodianName: z.string().trim().optional(),
+      condition: AssetConditionSchema.optional(),
+      conditionStatus: AssetConditionStatusSchema.optional(),
       note: z.string().default(''),
+      photoUrl: z.string().optional(),
+      photoDriveFileId: z.string().optional(),
+      movedBy: z.string().optional(),
     }),
+  }),
+  z.object({
+    action: z.literal('moveAssetLocation'),
+    expectedVersion: z.number().int().nonnegative(),
+    assetId: z.string().min(1),
+    toLocation: z.string().trim().min(1).max(200),
+    movedBy: z.string().trim().min(1).max(160),
+    note: z.string().max(400).optional(),
   }),
   z.object({
     action: z.literal('deleteAsset'),
     expectedVersion: z.number().int().nonnegative(),
     assetId: z.string().min(1),
+    confirmationText: z.string().optional(),
+    reason: z.string().max(400).optional(),
   }),
   z.object({
     action: z.literal('createAssetLoan'),
@@ -297,26 +322,77 @@ export async function POST(request: Request) {
         break;
       }
       case 'saveAsset': {
-        const existingIdx = cmd.asset.id ? nextData.assets.findIndex(a => a.id === cmd.asset.id) : -1;
-        const asset = AssetItemSchema.parse({...cmd.asset, id: cmd.asset.id || randomUUID()});
-        if (nextData.assets.some(a => a.assetCode === asset.assetCode && a.id !== asset.id)) {
-          throw new Error(`เลขครุภัณฑ์ ${asset.assetCode} มีอยู่ในทะเบียนแล้ว`);
+        const storageLocation =
+          cmd.asset.storageLocation?.trim() ||
+          cmd.asset.assignedLocation?.trim() ||
+          'กองสวัสดิการสังคม';
+        const acqDate = cmd.asset.acquisitionDate ?? cmd.asset.acquiredDate ?? new Date().toISOString().slice(0, 10);
+        const acqPrice = cmd.asset.acquisitionPrice ?? cmd.asset.acquisitionCost ?? 0;
+
+        if (cmd.asset.id && nextData.assets.some(a => a.id === cmd.asset.id)) {
+          const updated = updateAssetItem(nextData, cmd.asset.id, {
+            assetCode: cmd.asset.assetCode,
+            name: cmd.asset.name,
+            brandModel: cmd.asset.brandModel,
+            categoryCode: cmd.asset.categoryCode,
+            storageLocation,
+            custodianName: cmd.asset.custodianName,
+            acquisitionDate: acqDate,
+            acquisitionPrice: acqPrice,
+            condition: cmd.asset.condition,
+            conditionStatus: cmd.asset.conditionStatus,
+            note: cmd.asset.note,
+            photoUrl: cmd.asset.photoUrl,
+            photoDriveFileId: cmd.asset.photoDriveFileId,
+            movedBy: cmd.asset.movedBy || 'เจ้าหน้าที่พัสดุ',
+          });
+          nextData = updated.state;
+          createdId = updated.asset.id;
+        } else {
+          const created = createAssetItem(nextData, {
+            id: cmd.asset.id,
+            assetCode: cmd.asset.assetCode,
+            name: cmd.asset.name,
+            brandModel: cmd.asset.brandModel,
+            categoryCode: cmd.asset.categoryCode,
+            storageLocation,
+            custodianName: cmd.asset.custodianName,
+            acquisitionDate: acqDate,
+            acquisitionPrice: acqPrice,
+            condition: cmd.asset.condition,
+            conditionStatus: cmd.asset.conditionStatus,
+            note: cmd.asset.note,
+            photoUrl: cmd.asset.photoUrl,
+            photoDriveFileId: cmd.asset.photoDriveFileId,
+          });
+          nextData = created.state;
+          createdId = created.asset.id;
         }
-        nextData = {
-          ...nextData,
-          assets: existingIdx >= 0
-            ? nextData.assets.map((a, idx) => (idx === existingIdx ? asset : a))
-            : [...nextData.assets, asset],
-        };
-        createdId = asset.id;
+        break;
+      }
+      case 'moveAssetLocation': {
+        const moved = moveAssetLocation(nextData, cmd.assetId, {
+          toLocation: cmd.toLocation,
+          movedBy: cmd.movedBy,
+          note: cmd.note,
+        });
+        nextData = moved.state;
+        createdId = moved.asset.id;
         break;
       }
       case 'deleteAsset': {
-        if (nextData.assetLoans.some(l => l.assetId === cmd.assetId && l.status === 'ACTIVE_LOAN')) {
-          throw new Error('ไม่สามารถลบครุภัณฑ์ที่อยู่ระหว่างการยืมได้ กรุณารับคืนก่อน');
+        const confirmationText = cmd.confirmationText ?? 'ยืนยันการลบ';
+        const res = executeAssetDeletion(nextData, cmd.assetId, confirmationText, cmd.reason);
+        nextData = res.state;
+        createdId = res.asset.id;
+        sqliteInventoryRepository.save({...current, data: nextData});
+        if (res.action === 'DELETED' && res.cleanupPhotoDriveFileId) {
+          await deleteInventoryPhoto(res.cleanupPhotoDriveFileId);
         }
-        nextData = {...nextData, assets: nextData.assets.filter(a => a.id !== cmd.assetId)};
-        break;
+        return Response.json(
+          {...buildPayload(), createdId, deleteAction: res.action},
+          {headers: PRIVATE_HEADERS},
+        );
       }
       case 'createAssetLoan': {
         if (!nextData.assets.some(a => a.id === cmd.assetId)) {
@@ -389,7 +465,8 @@ export async function POST(request: Request) {
       e instanceof InsufficientStockError ||
       e instanceof InvalidRequisitionTransitionError ||
       e instanceof DuplicateProcurementImportError ||
-      e instanceof MaterialDeletionGuardError
+      e instanceof MaterialDeletionGuardError ||
+      e instanceof AssetDeletionGuardError
     ) {
       return Response.json({error: e.message}, {status: 400, headers: PRIVATE_HEADERS});
     }

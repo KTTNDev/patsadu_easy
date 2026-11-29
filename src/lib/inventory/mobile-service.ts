@@ -1,3 +1,4 @@
+import {extractSavedAssetLocations} from './asset-service';
 import {
   availableQty,
   createRequisitionDraft,
@@ -56,7 +57,9 @@ export interface MobileInventorySyncPayload {
   pendingRequisitions: Requisition[];
   ledger: StockLedgerEntry[];
   assets: AssetItem[];
+  assetLoans: AssetLoan[];
   activeLoans: AssetLoan[];
+  savedLocations: string[];
   staffDirectory: StaffMember[];
   frequentStaff: Array<{name: string; position: string}>;
   reportSettings?: OptWsAgencyMeta;
@@ -301,7 +304,9 @@ export function buildMobileSyncPayload(
     pendingRequisitions,
     ledger: state.ledger,
     assets: state.assets,
+    assetLoans: state.assetLoans,
     activeLoans,
+    savedLocations: extractSavedAssetLocations(state.assets),
     staffDirectory,
     frequentStaff,
     reportSettings: state.reportSettings,

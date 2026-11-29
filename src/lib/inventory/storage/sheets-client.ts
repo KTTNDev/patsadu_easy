@@ -97,6 +97,12 @@ export const SHEET_HEADERS: Record<InventorySheetTab, readonly string[]> = {
     'note',
     'photoDriveFileId',
     'photoUrl',
+    'storageLocation',
+    'categoryCode',
+    'conditionStatus',
+    'locationHistoryJson',
+    'isArchived',
+    'updatedAt',
   ],
   AssetLoans: [
     'id',
