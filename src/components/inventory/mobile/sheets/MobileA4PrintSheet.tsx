@@ -27,8 +27,10 @@ export function MobileA4PrintSheet({
   const [error, setError] = useState('');
   const [zoomed, setZoomed] = useState(false);
   const [containerWidth, setContainerWidth] = useState(360);
+  const [docHeightPx, setDocHeightPx] = useState<number>(1123);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const previewFrameRef = useRef<HTMLIFrameElement | null>(null);
   const printFrameRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
@@ -70,9 +72,11 @@ export function MobileA4PrintSheet({
           throw new Error(data.error || 'สร้างตัวอย่างเอกสาร A4 ไม่สำเร็จ');
         }
         if (!active) return;
+        const nextOrient = data.pageOrientation ?? 'portrait';
+        setOrientation(nextOrient);
+        setDocHeightPx(nextOrient === 'landscape' ? 794 : 1123);
         setHtml(data.html);
         if (data.title) setResolvedTitle(data.title);
-        if (data.pageOrientation) setOrientation(data.pageOrientation);
         if (data.filename && !docxFilename) setResolvedFilename(data.filename);
       } catch (err) {
         if (!active) return;
@@ -134,6 +138,26 @@ export function MobileA4PrintSheet({
   const baseHeightPx = orientation === 'landscape' ? 794 : 1123;
   const fitScale = Math.min(1, Math.max(0.28, (containerWidth - 16) / baseWidthPx));
   const scale = zoomed ? 1 : fitScale;
+  const effectiveDocHeight = Math.max(baseHeightPx, docHeightPx);
+
+  function measurePreviewHeight() {
+    const iframe = previewFrameRef.current;
+    if (!iframe) return;
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc) return;
+      const measured = Math.max(
+        baseHeightPx,
+        doc.body?.scrollHeight ?? 0,
+        doc.documentElement?.scrollHeight ?? 0,
+      );
+      if (measured > 0) {
+        setDocHeightPx(measured + 24);
+      }
+    } catch {
+      // ignore cross-origin restrictions
+    }
+  }
 
   return (
     <div
@@ -217,22 +241,30 @@ export function MobileA4PrintSheet({
             <div
               style={{
                 width: Math.ceil(baseWidthPx * scale),
-                minHeight: Math.ceil(baseHeightPx * scale),
+                height: Math.ceil(effectiveDocHeight * scale),
                 margin: '0 auto',
                 position: 'relative',
                 overflow: 'hidden',
                 background: '#ffffff',
                 borderRadius: 6,
-                boxShadow: '0 6px 20px rgba(15,23,42,0.2)',
+                boxShadow: '0 6px 20px rgba(15,23,42,0.18)',
               }}
             >
               <iframe
+                ref={previewFrameRef}
                 title={`ตัวอย่าง A4: ${resolvedTitle}`}
                 data-testid="mobile-a4-preview-iframe"
                 srcDoc={html}
+                onLoad={() => {
+                  measurePreviewHeight();
+                  setTimeout(measurePreviewHeight, 250);
+                }}
                 style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
                   width: baseWidthPx,
-                  height: baseHeightPx * 1.4,
+                  height: effectiveDocHeight,
                   border: 0,
                   transform: `scale(${scale})`,
                   transformOrigin: 'top left',

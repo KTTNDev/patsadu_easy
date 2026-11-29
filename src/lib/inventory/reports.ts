@@ -212,11 +212,118 @@ export function buildMaterialStockCard(
   if (!material) throw new Error(`ไม่พบรายการวัสดุรหัส ${materialId}`);
 
   const lotsById = new Map(state.lots.map(lot => [lot.id, lot]));
-  const rawEntries = state.ledger.filter(
+  const ledgerEntries = state.ledger.filter(
     e =>
       e.materialId === materialId &&
       (options.fiscalYearBE === undefined || e.fiscalYearBE === options.fiscalYearBE),
   );
+
+  // Synthesize opening balance / missing lot intake rows when viewing a fiscal year
+  // that carries stock forward from prior fiscal years (or has lots without ledger rows).
+  const syntheticEntries: StockLedgerEntry[] = [];
+  if (options.fiscalYearBE !== undefined) {
+    const targetFy = options.fiscalYearBE;
+    const fyStartIso = `${targetFy - 544}-10-01`;
+    const hasExplicitOpening = ledgerEntries.some(
+      e => e.inQty > 0 && isOpeningEntry(e, lotsById),
+    );
+    const seenInLotIds = new Set(
+      ledgerEntries.filter(e => e.inQty > 0 && e.lotId).map(e => e.lotId),
+    );
+
+    // 1) Any StockLots belonging to targetFy that are missing an IN ledger entry
+    for (const lot of state.lots) {
+      if (lot.materialId !== materialId || lot.fiscalYearBE !== targetFy) continue;
+      if (seenInLotIds.has(lot.id)) continue;
+      const isOpen = lot.sourceType === 'OPENING_BALANCE';
+      syntheticEntries.push({
+        id: `syn-lot-${lot.id}`,
+        materialId,
+        fiscalYearBE: targetFy,
+        entryDate: lot.receivedDate || fyStartIso,
+        partyDescription: isOpen ? 'ยอดยกมา' : lot.vendorName ? `ซื้อจาก ${lot.vendorName}` : lot.sourceLabel || 'ซื้อ',
+        docNo: lot.referenceDocNo || (isOpen ? `ปี ${targetFy - 1}` : '-'),
+        lotId: lot.id,
+        unitPrice: lot.unitPrice,
+        inQty: lot.initialQty,
+        inAmount: round2(lot.initialQty * lot.unitPrice),
+        outQty: 0,
+        outAmount: 0,
+        balanceQty: lot.initialQty,
+        balanceAmount: round2(lot.initialQty * lot.unitPrice),
+        accountingNote: isOpen ? 'ยอดยกมา' : 'รับเข้าคลัง',
+        sourceType: lot.sourceType,
+        vendorName: lot.vendorName,
+        createdAt: lot.createdAt,
+      });
+    }
+
+    // 2) Carry-forward from prior fiscal years if targetFy has no explicit OPENING_BALANCE row yet
+    const hasOpeningNow =
+      hasExplicitOpening || syntheticEntries.some(e => e.sourceType === 'OPENING_BALANCE');
+    if (!hasOpeningNow) {
+      const priorLedger = state.ledger.filter(
+        e => e.materialId === materialId && e.fiscalYearBE < targetFy,
+      );
+      if (priorLedger.length > 0) {
+        let priorQty = 0;
+        let priorAmt = 0;
+        for (const pe of priorLedger) {
+          priorQty = roundQty(priorQty + pe.inQty - pe.outQty);
+          priorAmt = round2(priorAmt + pe.inAmount - pe.outAmount);
+        }
+        if (priorQty > 0) {
+          const avgPrice = round2(priorAmt / priorQty);
+          syntheticEntries.unshift({
+            id: `syn-open-${materialId}-${targetFy}`,
+            materialId,
+            fiscalYearBE: targetFy,
+            entryDate: fyStartIso,
+            partyDescription: 'ยอดยกมา',
+            docNo: `ปี ${targetFy - 1}`,
+            lotId: '',
+            unitPrice: avgPrice,
+            inQty: priorQty,
+            inAmount: priorAmt,
+            outQty: 0,
+            outAmount: 0,
+            balanceQty: priorQty,
+            balanceAmount: priorAmt,
+            accountingNote: `ยกมาจากปีงบ ${targetFy - 1}`,
+            sourceType: 'OPENING_BALANCE',
+          });
+        }
+      } else {
+        // Fallback: prior-year lots that have remaining stock (e.g. seeded directly in Sheets without prior ledger)
+        const priorLots = state.lots.filter(
+          l => l.materialId === materialId && l.fiscalYearBE < targetFy && l.remainingQty > 0,
+        );
+        for (const lot of priorLots) {
+          const remAmt = round2(lot.remainingQty * lot.unitPrice);
+          syntheticEntries.unshift({
+            id: `syn-open-lot-${lot.id}-${targetFy}`,
+            materialId,
+            fiscalYearBE: targetFy,
+            entryDate: fyStartIso,
+            partyDescription: 'ยอดยกมา',
+            docNo: lot.referenceDocNo || `ปี ${lot.fiscalYearBE}`,
+            lotId: lot.id,
+            unitPrice: lot.unitPrice,
+            inQty: lot.remainingQty,
+            inAmount: remAmt,
+            outQty: 0,
+            outAmount: 0,
+            balanceQty: lot.remainingQty,
+            balanceAmount: remAmt,
+            accountingNote: `ยกมาจากปีงบ ${lot.fiscalYearBE}`,
+            sourceType: 'OPENING_BALANCE',
+          });
+        }
+      }
+    }
+  }
+
+  const rawEntries = [...syntheticEntries, ...ledgerEntries];
 
   // Identify multi-lot FIFO split groups (same issue docNo & entryDate with >= 2 rows)
   const splitGroupCounts = new Map<string, number>();

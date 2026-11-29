@@ -1,7 +1,7 @@
 import {formatThaiDate, toThaiBahtText, toThaiDigits} from '../../procurement/formatting';
 import {defaultAgency} from '../../procurement/presets/default-agency';
 import type {AgencyConfig, Person, SignatoryChain} from '../../procurement/types';
-import {effectiveReceiverName, round2, roundQty, sortLotsFifo} from '../fifo-engine';
+import {effectiveReceiverName, getMaterialStockTotals, round2, roundQty, sortLotsFifo} from '../fifo-engine';
 import {resolveThaiFiscalPeriod, type ReportPeriodMode} from '../fiscal-period';
 import {OptWsAgencyMetaSchema} from '../schema';
 import {
@@ -170,12 +170,18 @@ export function buildInv01RequisitionForm(
         line.remarkOverride?.trim() ||
         (alloc ? `ราคา ${thaiMoney(alloc.unitPrice)} บ.${refText ? ` (${thaiText(refText)})` : ''}` : '');
 
+      const fallbackBalance = getMaterialStockTotals(state.lots, line.materialId).remainingQty;
+      const balanceDisplay =
+        alloc && typeof alloc.balanceAfterThisSplit === 'number'
+          ? `${thaiQty(alloc.balanceAfterThisSplit)} ${thaiText(unit)}`
+          : `${thaiQty(fallbackBalance)} ${thaiText(unit)}`;
+
       bodyRows.push({
         cells: [
           {text: thaiQty(rowIndex), align: 'center'},
           {text: thaiText(`${matName}${matSpec}`), align: 'left'},
           {text: `${thaiQty(qty)} ${thaiText(unit)}`, align: 'center'},
-          {text: alloc ? `${thaiQty(alloc.balanceAfterThisSplit)} ${thaiText(unit)}` : '-', align: 'center'},
+          {text: balanceDisplay, align: 'center'},
           {text: thaiText(remark), align: 'left'},
         ],
       });
