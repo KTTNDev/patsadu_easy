@@ -13,7 +13,7 @@ function Paper({type}:{type:DocumentType}){
 export function TemplateGallery({onCreate,onImport}:{onCreate:(type:DocumentType)=>void;onImport?:()=>void}){
  const [category,setCategory]=useState('all');
  return <main className="page-main templates-main workspace-page">
-  <WorkspaceHeading icon={Files} title="เลือกแบบหนังสือราชการ" description="เลือกจากลักษณะงาน แล้วเริ่มร่างได้เลย" actions={onImport&&<button className="secondary" onClick={onImport}>นำเข้า Word</button>}/>
+  <WorkspaceHeading icon={Files} title="แบบหนังสือราชการ" actions={onImport&&<button className="secondary" onClick={onImport}>นำเข้า Word</button>}/>
   <nav className="template-categories" aria-label="หมวดแบบหนังสือ"><button aria-pressed={category==='all'} onClick={()=>setCategory('all')}>ทั้งหมด <span>{templates.length}</span></button>{groups.map(group=><button key={group} aria-pressed={category===group} onClick={()=>setCategory(group)}>{group}</button>)}</nav>
   <div className="template-library">
    {templates.some(item=>['external','internal'].includes(item.id)&&(category==='all'||item.group===category))&&<section className="template-featured" aria-label="แบบหนังสือใช้บ่อย">

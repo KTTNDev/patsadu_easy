@@ -21,6 +21,7 @@ import "./workspace-control-deck.css";
 import "./home-canvas.css";
 import "./task-alerts.css";
 import "./settings-sections.css";
+import "./phase21-workspace.css";
 export const metadata: Metadata = {
   title: 'สารบรรณ — พื้นที่ทำงานเอกสารราชการ',
   description: 'จัดทำ ตรวจทาน และจัดเก็บร่างหนังสือราชการ',

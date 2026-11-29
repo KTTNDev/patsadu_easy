@@ -15,6 +15,7 @@ import {AnnualAuditTab} from './tabs/AnnualAuditTab';
 import {AssetRegistryTab} from './tabs/AssetRegistryTab';
 import {MaterialFifoTab} from './tabs/MaterialFifoTab';
 import {ChalongLoadingOverlay} from './ChalongLoadingOverlay';
+import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import {DeveloperCreditFooter} from './DeveloperCreditFooter';
 import './inventory-fifo.css';
 
@@ -39,6 +40,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
   const [showIntake, setShowIntake] = useState(false);
   const [showRequisition, setShowRequisition] = useState(false);
   const [commitTarget, setCommitTarget] = useState<Requisition | null>(null);
+  const [cancelReqTarget, setCancelReqTarget] = useState<Requisition | null>(null);
   const [loanModal, setLoanModal] = useState<{mode: 'create' | 'return'; loan?: AssetLoan} | null>(null);
 
   useEffect(() => {
@@ -153,20 +155,20 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
             }}
           />
           <div>
-            <h2>คลังวัสดุ (FIFO) &amp; ทะเบียนครุภัณฑ์</h2>
+            <h2>คลังพัสดุและครุภัณฑ์</h2>
             <p>
               {division} · {municipality}
             </p>
           </div>
         </div>
-        <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังวัสดุ FIFO และครุภัณฑ์">
+        <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังพัสดุและครุภัณฑ์">
           <button
             type="button"
             className="inv-tab-btn"
             aria-pressed={activeTab === 'materials'}
             onClick={() => setActiveTab('materials')}
           >
-            คลังวัสดุ &amp; เบิก-จ่าย (FIFO)
+            คลังวัสดุ &amp; เบิกจ่าย
           </button>
           <button
             type="button"
@@ -174,7 +176,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
             aria-pressed={activeTab === 'assets'}
             onClick={() => setActiveTab('assets')}
           >
-            ทะเบียนครุภัณฑ์ &amp; ยืม-คืน
+            ครุภัณฑ์ &amp; ยืม-คืน
           </button>
           <button
             type="button"
@@ -182,7 +184,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
             aria-pressed={activeTab === 'audit'}
             onClick={() => setActiveTab('audit')}
           >
-            รายงานตัดพัสดุ &amp; ตรวจนับประจำปี
+            รายงาน &amp; ตรวจนับประจำปี
           </button>
         </div>
       </div>
@@ -206,13 +208,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
           onOpenRequisition={() => setShowRequisition(true)}
           onOpenCommit={req => setCommitTarget(req)}
           onCancelRequisition={async req => {
-            if (!confirm(`ยืนยันยกเลิกใบเบิก ${req.requisitionRunningNo}/${req.fiscalYearBE} และคืนยอดจองกลับคลัง?`)) {
-              return;
-            }
-            await runAction(
-              {action: 'transitionRequisition', requisitionId: req.id, transition: 'CANCEL'},
-              `ยกเลิกใบเบิก ${req.requisitionRunningNo}/${req.fiscalYearBE} และคืนยอดจองแล้ว`,
-            );
+            setCancelReqTarget(req);
           }}
           onUpdateMaterial={async (materialId, patch) => {
             await runAction(
@@ -424,6 +420,28 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
       )}
 
       <DeveloperCreditFooter />
+      <SafeDeleteDialog
+        open={Boolean(cancelReqTarget)}
+        title="ยืนยันยกเลิกใบเบิกพัสดุ"
+        itemName={
+          cancelReqTarget
+            ? `ใบเบิก ${cancelReqTarget.requisitionRunningNo}/${cancelReqTarget.fiscalYearBE} (${cancelReqTarget.requesterName})`
+            : undefined
+        }
+        description="ระบบจะยกเลิกใบเบิกและคืนยอดจองกลับเข้าคลัง"
+        confirmLabel="ยืนยันยกเลิกใบเบิก"
+        busy={busy}
+        onCancel={() => setCancelReqTarget(null)}
+        onConfirm={async () => {
+          const req = cancelReqTarget;
+          if (!req) return;
+          setCancelReqTarget(null);
+          await runAction(
+            {action: 'transitionRequisition', requisitionId: req.id, transition: 'CANCEL'},
+            `ยกเลิกใบเบิก ${req.requisitionRunningNo}/${req.fiscalYearBE} และคืนยอดจองแล้ว`,
+          );
+        }}
+      />
     </div>
   );
 }

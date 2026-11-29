@@ -41,7 +41,7 @@ export function CaseVariablesBar({variables, onChange, onInsertToken}: Props) {
       <div className="cf-vars-header">
         <strong>
           <Sparkles size={14} style={{display: 'inline', marginRight: 5}} />
-          ตัวแปรกลางของแฟ้ม (แก้ครั้งเดียว อัปเดตทุกเอกสารอัตโนมัติ)
+          ข้อมูลกลางของแฟ้ม
         </strong>
         <button
           type="button"

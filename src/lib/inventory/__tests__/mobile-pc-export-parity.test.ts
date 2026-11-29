@@ -1,4 +1,73 @@
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  InventoryDomainStateSchema,
+  MaterialItemSchema,
+} from '@/lib/inventory/schema';
+import {
+  createRequisitionDraft,
+  recordStockIntake,
+  transitionRequisitionStatus,
+} from '@/lib/inventory/fifo-engine';
+
+const seededFixture = (() => {
+  let st = InventoryDomainStateSchema.parse({
+    materials: [
+      MaterialItemSchema.parse({
+        id: 'mat-parity-1',
+        ledgerSeqNo: 1,
+        code: 'M-001',
+        name: 'กระดาษถ่ายเอกสาร A4',
+        categoryCode: '01',
+        categoryType: 'วัสดุสำนักงาน',
+        specification: '80 แกรม',
+        unit: 'รีม',
+        storageLocation: 'ห้องธุรการ',
+        minStockQty: 5,
+      }),
+    ],
+  });
+  st = recordStockIntake(st, {
+    materialId: 'mat-parity-1',
+    fiscalYearBE: 2569,
+    receivedDate: '2026-01-10',
+    sourceType: 'PURCHASE',
+    vendorName: 'ร้านทดสอบ',
+    referenceDocNo: 'PO-001',
+    unitPrice: 120,
+    initialQty: 10,
+  }).state;
+  const draft = createRequisitionDraft(st, {
+    requisitionRunningNo: '01',
+    fiscalYearBE: 2569,
+    requestDate: '2026-01-15',
+    requesterName: 'นายทดสอบ',
+    requesterPosition: 'นักพัฒนาชุมชน',
+    purpose: 'ใช้ปฏิบัติราชการ',
+    lines: [{materialId: 'mat-parity-1', requestedQty: 3}],
+  });
+  st = transitionRequisitionStatus(draft.state, draft.requisition.id, 'SUBMIT_FOR_SIGNATURE').state;
+  st = transitionRequisitionStatus(st, draft.requisition.id, 'COMMIT_AFTER_SIGNATURE', {
+    committedDate: '2026-01-15',
+  }).state;
+  return {version: 1, updatedAt: '2026-01-15T00:00:00.000Z', data: st};
+})();
+
+vi.mock('@/lib/inventory/server-context', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/inventory/server-context')>();
+  return {
+    ...actual,
+    getActiveInventoryRepository: () => ({
+      mode: 'local' as const,
+      invalidateCache: () => {},
+      load: async () => seededFixture,
+      save: async (rec: typeof seededFixture) => rec,
+      update: async (fn: (s: typeof seededFixture.data) => typeof seededFixture.data) => ({
+        ...seededFixture,
+        data: fn(seededFixture.data),
+      }),
+    }),
+  };
+});
 import {POST as exportHtmlPost} from '@/app/api/inventory/export/html/route';
 import {POST as exportDocxPost} from '@/app/api/inventory/export/docx/route';
 import {POST as exportPdfPost} from '@/app/api/inventory/export/pdf/route';

@@ -220,7 +220,7 @@ export function RoadmapSidebar({
           }}
         >
           <FilePlus2 size={15} />
-          + สร้างเอกสารในระบบ Core (13 แบบฟอร์ม)
+          + สร้างเอกสารใหม่
         </button>
 
         {showDocPicker && (

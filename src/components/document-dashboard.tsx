@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { documentYear, statusLabels, type SavedDraft } from "@/lib/document";
+import { toArabicDigits } from "@/lib/inventory/arabic-format";
 import { template, templates, type DocumentType } from "@/lib/templates";
 import type {DocumentAssets} from "@/lib/render-document";
 import dynamic from "next/dynamic";
@@ -232,8 +233,7 @@ export function DocumentDashboard({
       <section className={`${styles.hero} function-banner`}>
         <div className={styles.heroTop}>
           <div>
-            <h1>พื้นที่ทำงาน</h1>
-            <p className={styles.kicker}>เปิดร่างที่ทำไว้ หรือเริ่มหนังสือฉบับใหม่</p>
+            <h1>เอกสารของฉัน</h1>
           </div>
           {onImport&&<button className="secondary" onClick={onImport}>นำเข้า Word</button>}
           <button className="primary" onClick={onOpenTemplates}>
@@ -299,7 +299,7 @@ export function DocumentDashboard({
         ].map((metric) => (
           <button key={metric.label} className={styles.metric} aria-pressed={metric.filter === "synced" ? syncFilter === "synced" : syncFilter === "all" && statusFilter === metric.filter} onClick={() => chooseStatus(metric.filter)}>
             <span className={`${styles.metricIcon} ${styles[metric.tone]}`}><metric.icon size={18} /></span>
-            <span><small>{metric.label}</small><strong>{metric.value.toLocaleString("th-TH")}</strong></span>
+            <span><small>{metric.label}</small><strong>{toArabicDigits(metric.value.toLocaleString("en-US"))}</strong></span>
           </button>
         ))}
       </section>
@@ -317,7 +317,7 @@ export function DocumentDashboard({
         <div className={styles.resultBar}>
           <div className={styles.activeSummary}>
             <FolderSearch size={16} />
-            <span>{hasSearch ? `พบ ${filtered.length.toLocaleString("th-TH")} จาก ${documents.length.toLocaleString("th-TH")} รายการ` : `${documents.length.toLocaleString("th-TH")} รายการ`}</span>
+            <span>{hasSearch ? `พบ ${toArabicDigits(filtered.length.toLocaleString("en-US"))} จาก ${toArabicDigits(documents.length.toLocaleString("en-US"))} รายการ` : `${toArabicDigits(documents.length.toLocaleString("en-US"))} รายการ`}</span>
             {query && <span className={styles.queryChip}>“{query}”</span>}
           </div>
           <label className={styles.sort}><ArrowDownAZ size={15} /><span>เรียงตาม</span><select aria-label="เรียงเอกสาร" value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)}><option value="updated-desc">แก้ไขล่าสุด</option><option value="updated-asc">เก่าสุด</option><option value="subject">ชื่อเรื่อง ก–ฮ</option><option value="number">เลขที่หนังสือ</option></select></label>
@@ -333,9 +333,9 @@ export function DocumentDashboard({
                   <td><button className={styles.documentTitle} aria-pressed={peekDocument?peekId===document.id:undefined} title={peekDocument?"ดูตัวอย่างเรื่องนี้":"เปิดแก้ไขเอกสาร"} onClick={event=>{if(peekDocument){peekTrigger.current=event.currentTarget;setPeekId(document.id)}else onOpen(document)}}><span className={styles.fileIcon}><Files size={18} /></span><span><strong>{document.subject}</strong><small><span className={styles.inlineType}>{template(document.type).name} · </span>{document.number || "ยังไม่ระบุเลขที่"}<span className={styles.version}> · ฉบับที่ {document.version}</span>{document.caseFolderSource?.caseId && <span style={{marginLeft:6,padding:"1px 6px",borderRadius:999,background:"#eff6ff",color:"#1d4ed8",border:"1px solid #bfdbfe",fontSize:"0.72rem"}}>แฟ้ม: {document.caseFolderSource.folderName || "แฟ้มงาน"}</span>}</small></span></button><div className={styles.mobileMetadata}><span>{template(document.type).name} · {statusLabels[document.status]}</span>{document.signedScanCount > 0 && <span className={styles.signedBadge}><FileCheck2 size={12}/>มีฉบับลงนาม ({document.signedScanCount})</span>}</div></td>
                   <td><span className={styles.typeBadge}>{template(document.type).name}</span><small className={styles.cellSub}>{document.date ? `${document.yearMode === "fiscal" ? "ปีงบประมาณ" : "ปีปฏิทิน"} ${documentYear(document.date, document.yearMode)}` : "ยังไม่ระบุปี"}</small></td>
                   <td><strong className={styles.cellMain}>{document.recipient || "—"}</strong><small className={styles.cellSub}>{document.department || document.organization || "ยังไม่ระบุหน่วยงาน"}</small></td>
-                  <td><strong className={styles.cellMain}>{formatter.format(new Date(document.updatedAt))}</strong><small className={styles.cellSub}>{timeFormatter.format(new Date(document.updatedAt))} น.</small></td>
-                  <td><span className={`${styles.status} ${document.status === "reviewed" ? styles.reviewed : styles.draft}`}>{document.status === "reviewed" ? <CheckCircle2 size={13} /> : <FilePenLine size={13} />}{statusLabels[document.status]}</span>{document.signedScanCount>0&&<span className={styles.signedBadge}><FileCheck2 size={12}/> มีฉบับลงนาม ({document.signedScanCount})</span>}<span className={`${styles.sync} ${isSynced ? styles.synced : ""}`}>{isSynced ? <Cloud size={12} /> : document.driveFileId ? <CloudOff size={12} /> : <HardDrive size={12} />}{isSynced ? "Drive ล่าสุดแล้ว" : document.driveFileId ? "มีฉบับแก้ไขในเครื่อง" : "บันทึกในเครื่องแล้ว"}</span></td>
-                  <td><div className={styles.actionGroup}><button className={styles.peekButton} title="ดูตัวอย่าง" aria-label={`ดูตัวอย่าง ${document.subject}`} aria-expanded={peekId===document.id} onClick={event=>{peekTrigger.current=event.currentTarget;setPeekId(document.id)}}><Eye size={17}/></button><div className={styles.rowActions}><button title="จัดการไฟล์สแกนฉบับลงนาม" aria-label={`ไฟล์สแกนฉบับลงนามของ ${document.subject}`} onClick={()=>setScanDocument(document)}><Paperclip size={16}/></button>{document.driveFileId && <a href={`https://drive.google.com/file/d/${document.driveFileId}/view`} target="_blank" rel="noreferrer" title="เปิดไฟล์บน Drive" aria-label={`เปิด ${document.subject} บน Drive`}><ExternalLink size={16} /></a>}<button title="ทำสำเนา" aria-label={`ทำสำเนา ${document.subject}`} disabled={pending} onClick={() => onDuplicate(document)}><Copy size={16} /></button><button className={styles.delete} title="ลบร่าง" aria-label={`ลบ ${document.subject}`} disabled={pending} onClick={() => onDelete(document)}><Trash2 size={16} /></button></div></div></td>
+                  <td><strong className={styles.cellMain}>{toArabicDigits(formatter.format(new Date(document.updatedAt)))}</strong><small className={styles.cellSub}>{toArabicDigits(timeFormatter.format(new Date(document.updatedAt)))} น.</small></td>
+                  <td><span className={`${styles.status} ${document.status === "reviewed" ? styles.reviewed : styles.draft}`}>{document.status === "reviewed" ? <CheckCircle2 size={13} /> : <FilePenLine size={13} />}{statusLabels[document.status]}</span>{document.signedScanCount>0&&<span className={styles.signedBadge}><FileCheck2 size={12}/> มีฉบับลงนาม ({toArabicDigits(document.signedScanCount)})</span>}<span className={`${styles.sync} ${isSynced ? styles.synced : ""}`}>{isSynced ? <Cloud size={12} /> : document.driveFileId ? <CloudOff size={12} /> : <HardDrive size={12} />}{isSynced ? "Drive ล่าสุดแล้ว" : document.driveFileId ? "มีฉบับแก้ไขในเครื่อง" : "บันทึกในเครื่องแล้ว"}</span></td>
+                  <td><div className={styles.actionGroup}><button className={styles.peekButton} title="ดูตัวอย่าง" aria-label={`ดูตัวอย่าง ${document.subject}`} aria-expanded={peekId===document.id} onClick={event=>{peekTrigger.current=event.currentTarget;setPeekId(document.id)}}><Eye size={17}/></button><div className={styles.rowActions}><a href={`/api/documents/${document.id}/pdf`} download title="ดาวน์โหลด PDF" aria-label={`PDF ${document.subject}`} style={{fontSize:11,fontWeight:600,padding:'2px 6px',borderRadius:4,border:'1px solid #E2E8F0',color:'#05386B'}}>PDF</a><a href={`/api/documents/${document.id}/word`} download title="ดาวน์โหลด Word" aria-label={`Word ${document.subject}`} style={{fontSize:11,fontWeight:600,padding:'2px 6px',borderRadius:4,border:'1px solid #E2E8F0',color:'#334155'}}>Word</a><button title="จัดการไฟล์สแกนฉบับลงนาม" aria-label={`ไฟล์สแกนฉบับลงนามของ ${document.subject}`} onClick={()=>setScanDocument(document)}><Paperclip size={16}/></button>{document.driveFileId && <a href={`https://drive.google.com/file/d/${document.driveFileId}/view`} target="_blank" rel="noreferrer" title="เปิดไฟล์บน Drive" aria-label={`เปิด ${document.subject} บน Drive`}><ExternalLink size={16} /></a>}<button title="ทำสำเนา" aria-label={`ทำสำเนา ${document.subject}`} disabled={pending} onClick={() => onDuplicate(document)}><Copy size={16} /></button><button className={styles.delete} title="ลบร่าง" aria-label={`ลบ ${document.subject}`} disabled={pending} onClick={() => onDelete(document)}><Trash2 size={16} /></button></div></div></td>
                 </tr>;
               })}</tbody>
             </table>
@@ -350,8 +350,8 @@ export function DocumentDashboard({
         )}
 
         <div className={styles.footer}>
-          <span><CalendarDays size={15} />แสดง {visible.length.toLocaleString("th-TH")} รายการในหน้านี้</span>
-          {pageCount > 1 && <div className={styles.pagination}><button aria-label="หน้าก่อน" disabled={page === 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /></button><span>หน้า {page.toLocaleString("th-TH")} / {pageCount.toLocaleString("th-TH")}</span><button aria-label="หน้าถัดไป" disabled={page === pageCount} onClick={() => setPage((value) => value + 1)}><ChevronRight size={16} /></button></div>}
+          <span><CalendarDays size={15} />แสดง {toArabicDigits(visible.length.toLocaleString("en-US"))} รายการ</span>
+          {pageCount > 1 && <div className={styles.pagination}><button aria-label="หน้าก่อน" disabled={page === 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /></button><span>หน้า {toArabicDigits(page)} / {toArabicDigits(pageCount)}</span><button aria-label="หน้าถัดไป" disabled={page === pageCount} onClick={() => setPage((value) => value + 1)}><ChevronRight size={16} /></button></div>}
         </div>
       </section>
       {peekDocument&&<DocumentQuickPreview document={peekDocument} assets={assets} onClose={closePeek} onEdit={()=>onOpen(peekDocument)}/>}

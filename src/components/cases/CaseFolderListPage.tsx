@@ -22,6 +22,8 @@ import {
 import {CaseFolderWorkspace} from './CaseFolderWorkspace';
 import {NewCaseFromBlueprintModal} from './modals/NewCaseFromBlueprintModal';
 import {QuickBlankWordModal} from './modals/QuickBlankWordModal';
+import {ChalongLoadingOverlay} from '../inventory/ChalongLoadingOverlay';
+import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import './cases-workspace.css';
 
 const STATUS_LABELS: Record<CaseFolderStatus, string> = {
@@ -57,6 +59,7 @@ export function CaseFolderListPage({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewModal, setShowNewModal] = useState(false);
   const [showQuickWord, setShowQuickWord] = useState(false);
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<{id: string; title: string} | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const versionRef = useRef<number | undefined>(undefined);
@@ -259,12 +262,13 @@ export function CaseFolderListPage({
 
   return (
     <section className="cf-shell" aria-label="แฟ้มงานสารบรรณ">
+      <ChalongLoadingOverlay
+        visible={loading || busy}
+        label={busy ? 'กำลังบันทึกและประมวลผลแฟ้มงาน…' : 'กำลังโหลดแฟ้มงานสารบรรณ…'}
+      />
       <header className="cf-header">
         <div>
-          <h1>แฟ้มงานสารบรรณ (Case Folders)</h1>
-          <p>
-            จัดกลุ่มเอกสารจากระบบ Core (ครบทั้ง 13 แบบฟอร์ม) เป็นลายแทงประจำแฟ้ม พร้อมตัวแปรกลาง อ้างอิงข้ามฉบับอัตโนมัติ และผูกงานจัดซื้อจัดจ้าง/พัสดุ
-          </p>
+          <h1>แฟ้มงานสารบรรณ</h1>
         </div>
 
         <div className="cf-actions">
@@ -274,12 +278,12 @@ export function CaseFolderListPage({
             onClick={() => setShowQuickWord(true)}
           >
             <FileText size={15} />
-            สร้างฟอร์ม Word เปล่า (13 แบบฟอร์ม Core)
+            ฟอร์ม Word เปล่า
           </button>
 
           <label className="cf-btn" style={{cursor: 'pointer'}}>
             <Upload size={15} />
-            นำเข้า .sarabun-case.json
+            นำเข้าแฟ้ม
             <input
               type="file"
               accept=".json,application/json"
@@ -416,17 +420,13 @@ export function CaseFolderListPage({
                     onClick={() => void handleSafeClone({folderId: folder.id})}
                   >
                     <Copy size={14} />
-                    Safe Clone
+                    คัดลอกแฟ้ม
                   </button>
                   <button
                     type="button"
                     className="cf-btn cf-btn-sm cf-btn-danger"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm(`ลบแฟ้มงาน "${folder.title}" หรือไม่?`)) {
-                        void runAction({action: 'deleteFolder', folderId: folder.id}, 'ลบแฟ้มงานแล้ว');
-                      }
-                    }}
+                    onClick={() => setDeleteFolderTarget({id: folder.id, title: folder.title})}
                   >
                     <Trash2 size={14} />
                     ลบ
@@ -456,6 +456,21 @@ export function CaseFolderListPage({
           onClose={() => setShowQuickWord(false)}
         />
       )}
+
+      <SafeDeleteDialog
+        open={Boolean(deleteFolderTarget)}
+        title="ยืนยันการลบแฟ้มงาน"
+        itemName={deleteFolderTarget?.title}
+        description="การลบแฟ้มงานจะลบโครงสร้างแฟ้มออก (ร่างหนังสือในระบบยังคงอยู่)"
+        busy={busy}
+        onCancel={() => setDeleteFolderTarget(null)}
+        onConfirm={async () => {
+          if (!deleteFolderTarget) return;
+          const targetId = deleteFolderTarget.id;
+          setDeleteFolderTarget(null);
+          await runAction({action: 'deleteFolder', folderId: targetId}, 'ลบแฟ้มงานแล้ว');
+        }}
+      />
     </section>
   );
 }

@@ -8,24 +8,28 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { GripVertical, RotateCcw } from "lucide-react";
+import {GripVertical, RotateCcw} from "lucide-react";
 
-const DEFAULT_SHARE = 46;
+export type EditorPaneMode = "form" | "split" | "preview";
+
+const DEFAULT_SHARE = 50;
 const MIN_SHARE = 35;
 const MAX_SHARE = 65;
-const clamp = (value: number) =>
-  Math.min(MAX_SHARE, Math.max(MIN_SHARE, value));
+const clamp = (value: number) => Math.min(MAX_SHARE, Math.max(MIN_SHARE, value));
 
-/** อ่าน Workspace → EditorLayout → workspace-theme.css
- * เปลี่ยนเฉพาะขนาดพื้นที่รอบ iframe ไม่แก้ zoom/srcDoc/ขนาด A4 ของเอกสาร
- * เก็บความชอบแยกจาก Draft; ค่าที่เสียหรือ storage ที่ถูกปิดไม่ทำให้เปิดฟอร์มไม่ได้
- */
-export function EditorLayout({ children }: { children: ReactNode }) {
+export function EditorLayout({
+  children,
+  paneMode = "split",
+}: {
+  children: ReactNode;
+  paneMode?: EditorPaneMode;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const current = useRef(DEFAULT_SHARE);
   const [share, setShare] = useState(DEFAULT_SHARE);
   const [dragging, setDragging] = useState(false);
   const panes = Children.toArray(children);
+
   useEffect(() => {
     try {
       const stored = localStorage.getItem("sarabun-editor-share");
@@ -35,6 +39,7 @@ export function EditorLayout({ children }: { children: ReactNode }) {
       }
     } catch {}
   }, []);
+
   function change(value: number, persist = false) {
     current.current = clamp(value);
     setShare(current.current);
@@ -44,11 +49,13 @@ export function EditorLayout({ children }: { children: ReactNode }) {
       } catch {}
     }
   }
+
   return (
     <div
       ref={root}
-      className={`editor-layout adjustable-layout${dragging ? " is-resizing" : ""}`}
-      style={{ "--form-share": `${share}%` } as CSSProperties}
+      className={`editor-layout adjustable-layout pane-mode-${paneMode}${dragging ? " is-resizing" : ""}`}
+      data-pane-mode={paneMode}
+      style={{"--form-share": `${share}%`} as CSSProperties}
     >
       {panes[0]}
       <div className="editor-divider">
@@ -62,18 +69,18 @@ export function EditorLayout({ children }: { children: ReactNode }) {
           aria-valuetext={`พื้นที่กรอก ${Math.round(share)} เปอร์เซ็นต์`}
           tabIndex={0}
           title="ลากเพื่อปรับพื้นที่ หรือใช้ปุ่มลูกศรซ้าย–ขวา"
-          onPointerDown={(event) => {
+          onPointerDown={event => {
             if (event.button !== 0) return;
             event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
             setDragging(true);
           }}
-          onPointerMove={(event) => {
+          onPointerMove={event => {
             if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
             const box = root.current!.getBoundingClientRect();
             change(((event.clientX - box.left) / box.width) * 100);
           }}
-          onPointerUp={(event) => {
+          onPointerUp={event => {
             if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
             event.currentTarget.releasePointerCapture(event.pointerId);
             setDragging(false);
@@ -82,7 +89,7 @@ export function EditorLayout({ children }: { children: ReactNode }) {
           onLostPointerCapture={() => setDragging(false)}
           onPointerCancel={() => setDragging(false)}
           onDoubleClick={() => change(DEFAULT_SHARE, true)}
-          onKeyDown={(event) => {
+          onKeyDown={event => {
             const next =
               event.key === "ArrowLeft"
                 ? current.current - 2
@@ -102,7 +109,7 @@ export function EditorLayout({ children }: { children: ReactNode }) {
         </div>
         <button
           type="button"
-          title="คืนสัดส่วนพื้นที่เดิม"
+          title="คืนสัดส่วนพื้นที่ 50/50"
           aria-label="คืนสัดส่วนพื้นที่เดิม"
           onClick={() => change(DEFAULT_SHARE, true)}
         >

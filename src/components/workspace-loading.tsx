@@ -1,1 +1,14 @@
-export function WorkspaceLoading(){return <main className="page-main workspace-loading" role="status" aria-label="กำลังเปิดพื้นที่ทำงาน"><span className="welcome-sr">กำลังเปิดพื้นที่ทำงาน</span><div className="loading-title"/><div className="loading-subtitle"/><div className="loading-body"><div/><div/><div/><div/></div></main>}
+'use client';
+import {ChalongLoadingOverlay} from './inventory/ChalongLoadingOverlay';
+
+export function WorkspaceLoading({label = 'กำลังเปิดระบบ…'}: {label?: string}) {
+  return (
+    <main
+      className="page-main"
+      style={{position: 'relative', minHeight: 'calc(100vh - 60px)'}}
+      aria-label={label}
+    >
+      <ChalongLoadingOverlay visible inline label={label} />
+    </main>
+  );
+}

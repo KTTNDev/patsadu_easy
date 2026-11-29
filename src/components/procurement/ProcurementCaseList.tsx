@@ -156,8 +156,7 @@ export function ProcurementCaseList({
   return (
     <div className="pw-workspace">
       <header className="pw-command">
-        <h1>จัดซื้อจัดจ้าง · กรอกครั้งเดียวใช้ทุกเอกสาร</h1>
-        <p>แบ่งดูตามปีงบประมาณและเดือน พร้อมจดบันทึกติดตามการจองเลขในสมุดคุมมือจริง เมื่อได้เลขครบทุกวันแล้วกดเปิดงานเพื่อสร้างเอกสารทั้งชุดรวดเดียว</p>
+        <h1>จัดซื้อจัดจ้าง</h1>
         <div className="pw-row">
           <button className="pw-primary" onClick={()=>onStartNew('BUY')}>+ เริ่มงานจัดซื้อ</button>
           <button className="pw-hire-btn" onClick={()=>onStartNew('HIRE')}>+ เริ่มงานจัดจ้าง</button>

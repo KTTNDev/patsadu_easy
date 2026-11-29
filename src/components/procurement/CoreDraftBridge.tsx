@@ -7,7 +7,6 @@ export function CoreDraftBridge({controller:c,disabled}:{controller:CoreDraftCon
       <button className="pw-primary" disabled={busy} onClick={()=>void c.saveSet()}>สร้าง/อัปเดตชุดร่างเอกสาร</button>
       <span className="pw-bridge-count">เชื่อม <b>{c.links.length}/15</b> ฉบับ</span>
       <button disabled={busy} onClick={()=>void c.reload()}>โหลดรายการล่าสุด</button>
-      <span className="pw-bridge-note">การเปิดร่างเดิมจะคงข้อความที่แก้ไว้ · กดอัปเดตชุดร่างเมื่อต้องการซิงก์ข้อมูลกลางล่าสุด</span>
     </div>
     {(c.busy||c.loading)&&<p className="pw-bridge-status" role="status">{c.busy?'กำลังเตรียมร่างเอกสาร…':'กำลังเปิดรายการร่าง…'}</p>}
     {c.error&&<p role="alert" className="pw-error pw-bridge-status">{c.error}</p>}
