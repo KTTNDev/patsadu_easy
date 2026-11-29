@@ -74,7 +74,7 @@ export function ChalongLoadingOverlay({
         alignItems: 'center',
         justifyContent: 'center',
         padding: 20,
-        background: inline ? 'rgba(250, 250, 250, 0.94)' : 'rgba(250, 250, 250, 0.88)',
+        background: inline ? 'rgba(230, 235, 240, 0.86)' : 'rgba(13, 16, 20, 0.55)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
         opacity: fadingOut ? 0 : 1,
@@ -91,11 +91,11 @@ export function ChalongLoadingOverlay({
         style={{
           width: '100%',
           maxWidth: 300,
-          background: '#ffffff',
-          border: '1px solid rgba(228, 228, 231, 0.9)',
+          background: '#121519',
+          border: '1px solid #242A32',
           borderRadius: 18,
           padding: '22px 20px 18px',
-          boxShadow: '0 14px 36px rgba(24, 24, 27, 0.1)',
+          boxShadow: '0 18px 44px rgba(0, 0, 0, 0.55)',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -119,8 +119,8 @@ export function ChalongLoadingOverlay({
               position: 'absolute',
               inset: 0,
               borderRadius: '9999px',
-              border: '2.5px solid #e4e4e7',
-              borderTopColor: '#047857',
+              border: '2.5px solid #242A32',
+              borderTopColor: '#00E664',
               animation: 'chalong-spin 0.95s linear infinite',
             }}
           />
@@ -140,11 +140,11 @@ export function ChalongLoadingOverlay({
         </div>
 
         <div style={{display: 'flex', flexDirection: 'column', gap: 2}}>
-          <div style={{fontSize: '0.88rem', fontWeight: 700, color: '#18181b'}}>
+          <div style={{fontSize: '0.88rem', fontWeight: 700, color: '#F3F6F9'}}>
             {label}
           </div>
-          <div style={{fontSize: '0.72rem', fontWeight: 500, color: '#71717a'}}>
-            กองสวัสดิการสังคม เทศบาลตำบลฉลอง
+          <div style={{fontSize: '0.72rem', fontWeight: 500, color: '#8E98A4'}}>
+            ทำงาน ทำงาน ทำงาน · เทศบาลตำบลฉลอง
           </div>
         </div>
 
@@ -155,7 +155,7 @@ export function ChalongLoadingOverlay({
               width: '100%',
               height: 6,
               borderRadius: 9999,
-              background: '#f4f4f5',
+              background: '#1E242B',
               overflow: 'hidden',
             }}
           >
@@ -164,7 +164,7 @@ export function ChalongLoadingOverlay({
                 width: `${displayPct}%`,
                 height: '100%',
                 borderRadius: 9999,
-                background: '#047857',
+                background: '#00E664',
                 transition: 'width 160ms ease-out',
               }}
             />
@@ -176,7 +176,7 @@ export function ChalongLoadingOverlay({
               alignItems: 'center',
               fontSize: '0.72rem',
               fontWeight: 600,
-              color: '#52525b',
+              color: '#9CA3AF',
               fontVariantNumeric: 'tabular-nums',
             }}
           >

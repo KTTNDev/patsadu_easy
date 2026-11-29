@@ -27,6 +27,7 @@ interface Props {
     requesterPosition: string;
     requesterId?: string;
     receiverName?: string;
+    receiverPosition?: string;
     receiverId?: string;
     purpose: string;
     mode: 'RESERVE' | 'COMMIT_NOW';
@@ -39,6 +40,7 @@ interface Props {
       requesterPosition: string;
       requesterId?: string;
       receiverName?: string;
+      receiverPosition?: string;
       receiverId?: string;
       purpose: string;
       lines: Array<{materialId: string; requestedQty: number}>;
@@ -80,6 +82,9 @@ export function RequisitionFormSheet({
       editingRequisition.receiverName === editingRequisition.requesterName,
   );
   const [receiverName, setReceiverName] = useState(editingRequisition?.receiverName ?? '');
+  const [receiverPosition, setReceiverPosition] = useState(
+    editingRequisition?.receiverPosition ?? '',
+  );
   const [receiverId, setReceiverId] = useState<string | undefined>(editingRequisition?.receiverId);
   const [purpose, setPurpose] = useState(
     editingRequisition?.purpose ?? 'เพื่อใช้ในการปฏิบัติราชการ กองสวัสดิการสังคม',
@@ -187,6 +192,7 @@ export function RequisitionFormSheet({
         requesterPosition: requesterPosition.trim() || 'เจ้าหน้าที่กองสวัสดิการสังคม',
         requesterId,
         receiverName: sameReceiver ? undefined : receiverName.trim() || undefined,
+        receiverPosition: sameReceiver ? undefined : receiverPosition.trim() || undefined,
         receiverId: sameReceiver ? undefined : receiverId,
         purpose: purpose.trim(),
         mode: submitMode,
@@ -214,6 +220,7 @@ export function RequisitionFormSheet({
         requesterPosition: requesterPosition.trim() || 'เจ้าหน้าที่กองสวัสดิการสังคม',
         requesterId,
         receiverName: sameReceiver ? '' : receiverName.trim(),
+        receiverPosition: sameReceiver ? '' : receiverPosition.trim(),
         receiverId: sameReceiver ? undefined : receiverId,
         purpose: purpose.trim(),
         lines,
@@ -275,19 +282,31 @@ export function RequisitionFormSheet({
           </label>
 
           {!sameReceiver && (
-            <StaffQuickPicker
-              label="ชื่อผู้รับของแทน"
-              inputId="mi-req-receiver"
-              staffDirectory={staffDirectory}
-              selectedName={receiverName}
-              selectedId={receiverId}
-              onSelect={st => {
-                setReceiverName(st.fullName);
-                setReceiverId(st.id);
-              }}
-              onCreateStaff={onCreateStaff}
-              busy={busy}
-            />
+            <>
+              <StaffQuickPicker
+                label="ชื่อผู้รับของแทน"
+                inputId="mi-req-receiver"
+                staffDirectory={staffDirectory}
+                selectedName={receiverName}
+                selectedId={receiverId}
+                onSelect={st => {
+                  setReceiverName(st.fullName);
+                  setReceiverPosition(st.position);
+                  setReceiverId(st.id);
+                }}
+                onCreateStaff={onCreateStaff}
+                busy={busy}
+              />
+              <div className="mi-field">
+                <label htmlFor="mi-req-receiver-pos">ตำแหน่งผู้รับของแทน</label>
+                <input
+                  id="mi-req-receiver-pos"
+                  value={receiverPosition}
+                  onChange={e => setReceiverPosition(e.target.value)}
+                  placeholder="ระบุตำแหน่งผู้รับของ"
+                />
+              </div>
+            </>
           )}
 
           <div className="mi-field">

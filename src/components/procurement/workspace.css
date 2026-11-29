@@ -158,3 +158,84 @@
 .pw-ctrl-summary-ok{color:#0d6a4c;font-weight:700}
 .pw-ctrl-summary-wait{color:#9a5505;font-weight:700}
 @media(max-width:700px){.pw-summary-grid,.pw-type-switch,.pw-binder-grid{grid-template-columns:1fr}.pw-binder-summary-tip{display:none}.pw-filter-controls{justify-content:flex-start;min-width:0}.pw-filter-search{max-width:none;min-width:0;flex:1 1 100%}}
+
+/* ==========================================================================
+   Hybrid "ทำงาน ทำงาน ทำงาน" Theme (Obsidian/Charcoal Chrome + Chadchart Green Hover
+   + Cool Slate Mist Eye-Comfort Content Surfaces)
+   ========================================================================== */
+.pw-workspace{background:#E6EBF0;color:#1E293B}
+.pw-card,.pw-command,.pw-month-group{background:#F2F4F7;border-color:#CBD5E1}
+.pw-field input,.pw-field select,.pw-field textarea,.pw-dialog select,.pw-filter-select select,.pw-filter-search input,.pw-note-month input,.pw-items input,.pw-items textarea{background:#F8FAFC;border-color:#CBD5E1;color:#1E293B}
+.pw-field input:focus,.pw-field select:focus,.pw-field textarea:focus,.pw-filter-select select:focus,.pw-filter-search input:focus,.pw-note-month input:focus{background:#FFFFFF;border-color:#00B850;outline:none;box-shadow:0 0 0 2px rgba(0,230,100,.22)}
+.pw-workspace button:focus-visible,.pw-dialog :focus-visible{outline:2px solid #00E664;outline-offset:2px}
+
+/* Dark Obsidian/Charcoal Chrome Buttons — Monochrome at rest, Chadchart Green on Hover/Active */
+.pw-workspace button,.pw-dialog button,.pw-export-menu>summary{background:#181D25;border-color:#2A323F;color:#E2E8F0;transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}
+.pw-workspace button:hover:not(:disabled),.pw-dialog button:hover:not(:disabled),.pw-export-menu>summary:hover{background:#0D1014;border-color:#00E664;color:#00E664}
+.pw-workspace .pw-primary,.pw-dialog .pw-primary{background:#0D1014;border-color:#262E39;color:#F8FAFC;font-weight:600}
+.pw-workspace .pw-primary:hover:not(:disabled),.pw-dialog .pw-primary:hover:not(:disabled){background:#00E664;border-color:#00E664;color:#090B0D}
+.pw-workspace .pw-hire-btn,.pw-dialog .pw-hire-btn{background:#1E242D;border-color:#334155;color:#F8FAFC;font-weight:600}
+.pw-workspace .pw-hire-btn:hover:not(:disabled),.pw-dialog .pw-hire-btn:hover:not(:disabled){background:#00E664;border-color:#00E664;color:#090B0D}
+
+/* Tabs & Filter Pills */
+.pw-tabs button[aria-pressed=true],.pw-binder-filter.is-active{background:#0D1014!important;border-color:#00E664!important;color:#00E664!important;font-weight:700}
+.pw-binder-filter{background:#1E242D!important;border-color:#2A323F!important;color:#CBD5E1!important}
+.pw-binder-filter:hover{background:#0D1014!important;border-color:#00E664!important;color:#00E664!important}
+.pw-filter-reset{background:#1E242D!important;border-color:#4B2327!important;color:#FCA5A5!important}
+.pw-filter-reset:hover{background:#7F1D1D!important;border-color:#EF4444!important;color:#FFFFFF!important}
+
+/* Summary Cards (Matte Slate Surface, Obsidian + Chadchart Green when active/hover) */
+.pw-summary-card{background:#F2F4F7!important;border:1px solid #CBD5E1!important;color:#1E293B!important}
+.pw-summary-card span{color:#475569}
+.pw-summary-card strong{color:#0F172A}
+.pw-summary-card small{color:#64748B}
+.pw-summary-card:hover{background:#E2E8F0!important;border-color:#00B850!important;color:#0F172A!important}
+.pw-summary-card.is-active,.pw-summary-hire.is-active{background:#14181F!important;border-color:#00E664!important;box-shadow:0 0 0 1px #00E664!important}
+.pw-summary-card.is-active span,.pw-summary-card.is-active small{color:#9CA3AF}
+.pw-summary-card.is-active strong{color:#00E664}
+
+/* Month Banner & Register Table */
+.pw-month-banner{background:#14181F;border-bottom:1px solid #262E39}
+.pw-month-banner strong{color:#F8FAFC}
+.pw-month-banner span{color:#00E664}
+.pw-register-table th{background:#E6EBF0;color:#334155;border-bottom-color:#CBD5E1}
+.pw-register-table td{border-bottom-color:#DCE3EC;background:#F2F4F7}
+.pw-register-table tbody tr:hover:not(.pw-note-editor-row) td{background:#E8EEF4}
+.pw-register-table tbody tr.is-editing td{background:#E2F3EA}
+.pw-case-title-btn{background:transparent!important;border:0!important;color:#0F172A!important}
+.pw-case-title-btn:hover{background:transparent!important;color:#057A3A!important}
+.pw-case-title-btn:hover strong{color:#057A3A;text-decoration:underline}
+
+/* Note Preview Cell & Action Buttons */
+.pw-note-preview{background:#E9EEF4!important;border:1px dashed #94A3B8!important;color:#475569!important}
+.pw-note-preview.has-note{background:#F8FAFC!important;border:1px solid #CBD5E1!important;color:#1E293B!important}
+.pw-note-preview:hover{background:#FFFFFF!important;border-color:#00B850!important;color:#0F172A!important}
+.pw-table-btn{background:#181D25!important;border-color:#2A323F!important;color:#E2E8F0!important}
+.pw-table-btn:hover{background:#0D1014!important;border-color:#00E664!important;color:#00E664!important}
+.pw-table-btn.is-active{background:#00E664!important;border-color:#00E664!important;color:#090B0D!important}
+.pw-table-open{background:#0D1014!important;border-color:#262E39!important;color:#F8FAFC!important}
+.pw-table-open:hover{background:#00E664!important;border-color:#00E664!important;color:#090B0D!important}
+
+/* Binder Cards & Controls inside Case Editor */
+.pw-binder-card{background:#F8FAFC;border-color:#CBD5E1}
+.pw-binder-card.is-selected{border-color:#00B850;background:#E8F8EE;box-shadow:0 0 0 1.5px #00B850}
+.pw-binder-preview{background:#1E242D!important;border-color:#334155!important;color:#E2E8F0!important}
+.pw-binder-preview:hover{background:#0D1014!important;border-color:#00E664!important;color:#00E664!important}
+.pw-binder-preview.is-active{background:#00E664!important;border-color:#00E664!important;color:#090B0D!important}
+.pw-binder-edit{background:#0D1014!important;border-color:#262E39!important;color:#F8FAFC!important}
+.pw-binder-edit:hover{background:#00E664!important;border-color:#00E664!important;color:#090B0D!important}
+.pw-binder-control{background:#F2F4F7!important;border-color:#CBD5E1!important;color:#1E293B!important}
+.pw-binder-control:hover:not(:disabled){background:#E6EBF0!important;border-color:#00B850!important;color:#0F172A!important}
+
+/* Note Popup Modal */
+.pw-note-popup-backdrop{position:fixed;inset:0;z-index:1400;background:rgba(9,11,13,.58);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.pw-note-popup-dialog{width:min(620px,100%);max-height:88vh;overflow-y:auto;border-radius:12px;background:#F2F4F7;border:1px solid #262E39;box-shadow:0 24px 60px rgba(0,0,0,.44);font-family:var(--font-ui,Tahoma),sans-serif;color:#1E293B}
+.pw-note-popup-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:#14181F;color:#F8FAFC;border-bottom:1px solid #262E39}
+.pw-note-popup-close{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border-radius:7px;border:1px solid #2A323F;background:#1E242D;color:#9CA3AF;cursor:pointer}
+.pw-note-popup-close:hover:not(:disabled){border-color:#00E664;color:#00E664;background:#0D1014}
+.pw-note-popup-dialog .pw-chips button{background:#1E242D;border:1px solid #2A323F;color:#E2E8F0}
+.pw-note-popup-dialog .pw-chips button:hover{background:#0D1014;border-color:#00E664;color:#00E664}
+.pw-note-popup-dialog .pw-note-drawer-foot button{background:#181D25;border:1px solid #2A323F;color:#E2E8F0;border-radius:7px;padding:7px 14px;min-height:34px;cursor:pointer;font-size:13px}
+.pw-note-popup-dialog .pw-note-drawer-foot button:hover:not(:disabled){background:#0D1014;border-color:#00E664;color:#00E664}
+.pw-note-popup-dialog .pw-note-drawer-foot .pw-primary{background:#0D1014;border-color:#262E39;color:#F8FAFC;font-weight:600}
+.pw-note-popup-dialog .pw-note-drawer-foot .pw-primary:hover:not(:disabled){background:#00E664;border-color:#00E664;color:#090B0D}

@@ -266,12 +266,7 @@ export function CaseFolderListPage({
         visible={loading || busy}
         label={busy ? 'กำลังบันทึกและประมวลผลแฟ้มงาน…' : 'กำลังโหลดแฟ้มงานสารบรรณ…'}
       />
-      <header className="cf-header">
-        <div>
-          <h1>แฟ้มงานสารบรรณ</h1>
-        </div>
-
-        <div className="cf-actions">
+      <div className="cf-actions" style={{justifyContent: 'flex-end', marginBottom: 10}}>
           <button
             type="button"
             className="cf-btn cf-btn-accent"
@@ -314,8 +309,7 @@ export function CaseFolderListPage({
             <FolderPlus size={15} />
             + สร้างแฟ้มงานใหม่
           </button>
-        </div>
-      </header>
+      </div>
 
       {notice && (
         <div className="cf-notice" role="status">

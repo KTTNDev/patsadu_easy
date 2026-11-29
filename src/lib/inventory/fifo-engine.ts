@@ -244,6 +244,7 @@ export interface CreateRequisitionDraftInput {
   requesterName: string;
   requesterPosition: string;
   receiverName?: string;
+  receiverPosition?: string;
   purpose?: string;
   lines: ReadonlyArray<{
     id?: string;
@@ -284,6 +285,7 @@ export function createRequisitionDraft(
     requesterName: input.requesterName,
     requesterPosition: input.requesterPosition,
     receiverName: input.receiverName?.trim() || undefined,
+    receiverPosition: input.receiverPosition?.trim() || undefined,
     purpose: input.purpose,
     status: 'DRAFT',
     lines,
@@ -309,7 +311,7 @@ export function assertRequisitionMutable(requisition: Pick<Requisition, 'status'
 export function updateRequisitionDraft(
   state: InventoryDomainState,
   requisitionId: string,
-  patch: Partial<Pick<Requisition, 'requestDate' | 'requesterName' | 'requesterPosition' | 'receiverName' | 'purpose' | 'requisitionRunningNo'>>,
+  patch: Partial<Pick<Requisition, 'requestDate' | 'requesterName' | 'requesterPosition' | 'receiverName' | 'receiverPosition' | 'purpose' | 'requisitionRunningNo'>>,
 ): {state: InventoryDomainState; requisition: Requisition} {
   const existing = state.requisitions.find(r => r.id === requisitionId);
   if (!existing) throw new Error(`ไม่พบใบเบิกวัสดุรหัส ${requisitionId}`);
@@ -696,6 +698,7 @@ export interface UpdatePendingRequisitionInput {
   requesterPosition?: string;
   requesterId?: string;
   receiverName?: string;
+  receiverPosition?: string;
   receiverId?: string;
   purpose?: string;
   lines: Array<{
@@ -773,6 +776,10 @@ export function updateRequisitionDraftOrPending(
       updatedPayload.receiverName !== undefined
         ? updatedPayload.receiverName.trim() || undefined
         : existing.receiverName,
+    receiverPosition:
+      updatedPayload.receiverPosition !== undefined
+        ? updatedPayload.receiverPosition.trim() || undefined
+        : existing.receiverPosition,
     receiverId: updatedPayload.receiverId !== undefined ? updatedPayload.receiverId : existing.receiverId,
     purpose: updatedPayload.purpose?.trim() || existing.purpose,
     lines: newLines,
@@ -846,6 +853,7 @@ export function cloneRequisitionAsNewDraft(existing: Requisition): {
   requesterPosition: string;
   requesterId?: string;
   receiverName?: string;
+  receiverPosition?: string;
   receiverId?: string;
   purpose: string;
   lines: Array<{materialId: string; requestedQty: number}>;

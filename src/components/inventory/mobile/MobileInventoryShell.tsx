@@ -438,6 +438,7 @@ export function MobileInventoryShell() {
     requesterPosition: string;
     requesterId?: string;
     receiverName?: string;
+    receiverPosition?: string;
     receiverId?: string;
     purpose: string;
     mode: 'RESERVE' | 'COMMIT_NOW';
@@ -595,6 +596,7 @@ export function MobileInventoryShell() {
       requesterPosition: string;
       requesterId?: string;
       receiverName?: string;
+      receiverPosition?: string;
       receiverId?: string;
       purpose: string;
       lines: Array<{materialId: string; requestedQty: number}>;
@@ -777,20 +779,27 @@ export function MobileInventoryShell() {
         <div className="mi-header-top">
           <div className="mi-brand">
             <img
-              src="/chalong-logo.jpg"
-              alt="ตราเทศบาลตำบลฉลอง"
-              width={26}
-              height={26}
+              src="/icons/work-inventory-logo.jpg"
+              alt="ทำงาน ทำงาน ทำงาน พัสดุ"
+              width={32}
+              height={32}
               style={{
-                width: 26,
-                height: 26,
-                borderRadius: '9999px',
+                width: 32,
+                height: 32,
+                borderRadius: 8,
                 objectFit: 'cover',
-                border: '1px solid rgba(228, 228, 231, 0.9)',
+                border: '1px solid rgba(0, 230, 100, 0.45)',
                 flexShrink: 0,
               }}
             />
-            <h1>คลังพัสดุกองสวัสดิการฯ</h1>
+            <div className="mi-brand-stack" aria-label="ทำงาน ทำงาน ทำงาน พัสดุ">
+              <span className="mi-brand-title">
+                <span>ทำงาน</span>
+                <span>ทำงาน</span>
+                <span className="is-accent">ทำงาน</span>
+              </span>
+              <span className="mi-brand-sub">พัสดุ</span>
+            </div>
             <span
               className={`mi-sync-badge ${syncState === 'syncing' ? 'is-syncing' : syncState === 'offline' ? 'is-offline' : ''}`}
             >

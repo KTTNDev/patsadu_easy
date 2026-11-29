@@ -229,6 +229,20 @@ export function buildInv01RequisitionForm(
 
   const receiverName = effectiveReceiverName(requisition);
   const runningNo = thaiText(`${requisition.requisitionRunningNo}/${requisition.fiscalYearBE}`);
+  const requesterPositionText = requisition.requesterPosition?.trim() ?? '';
+  const sameAsRequester =
+    !requisition.receiverName?.trim() ||
+    requisition.receiverName.trim() === requisition.requesterName.trim();
+  const matchedReceiverStaff = !sameAsRequester
+    ? (state.staffDirectory ?? []).find(
+        s =>
+          (requisition.receiverId && s.id === requisition.receiverId) ||
+          s.fullName.trim() === receiverName.trim(),
+      )
+    : undefined;
+  const receiverPositionText =
+    requisition.receiverPosition?.trim() ||
+    (sameAsRequester ? requesterPositionText : matchedReceiverStaff?.position?.trim() ?? '');
 
   return {
     formCode: 'INV-01',
@@ -259,14 +273,14 @@ export function buildInv01RequisitionForm(
       requester: {
         roleLabel: 'ผู้เบิก',
         fullName: thaiText(requisition.requesterName),
-        positionLines: [],
+        positionLines: requesterPositionText ? [thaiText(requesterPositionText)] : [],
       },
       approver: toSig('ผู้อนุมัติ', sigs.divisionDirector),
       issuer: toSig('ผู้จ่ายวัสดุ', sigs.procurementOfficer),
       receiver: {
         roleLabel: 'ผู้รับของ',
         fullName: thaiText(receiverName),
-        positionLines: [],
+        positionLines: receiverPositionText ? [thaiText(receiverPositionText)] : [],
       },
     },
   };

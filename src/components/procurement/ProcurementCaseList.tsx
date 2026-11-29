@@ -1,5 +1,7 @@
 'use client';
-import {Fragment,useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useState,type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
+import {X} from 'lucide-react';
 import type {CaseWorkStatus,StoredCase} from '@/lib/procurement/workspace/model';
 import {
   deriveCaseFiscalYear,
@@ -153,17 +155,31 @@ export function ProcurementCaseList({
       ? `ทะเบียนคุมงานจัดซื้อ (${shown.length} งาน)`
       : `ทะเบียนคุมงานจัดจ้าง (${shown.length} งาน)`;
 
+  const editingCase = useMemo(
+    () => (editingId ? cases.find(c => c.caseInput.id === editingId) ?? null : null),
+    [cases, editingId],
+  );
+
+  useEffect(() => {
+    if (!editingCase) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !savingNote) {
+        e.preventDefault();
+        setEditingId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingCase, savingNote]);
+
   return (
     <div className="pw-workspace">
-      <header className="pw-command">
-        <h1>จัดซื้อจัดจ้าง</h1>
-        <div className="pw-row">
-          <button className="pw-primary" onClick={()=>onStartNew('BUY')}>+ เริ่มงานจัดซื้อ</button>
-          <button className="pw-hire-btn" onClick={()=>onStartNew('HIRE')}>+ เริ่มงานจัดจ้าง</button>
-          <button onClick={onOpenMaster}>ข้อมูลหลัก</button>
-          <button onClick={onOpenArchive}>เอกสารที่จัดเก็บก่อนย้ายระบบ</button>
-        </div>
-      </header>
+      <div className="pw-row" style={{justifyContent: 'flex-end', marginBottom: 10}}>
+        <button className="pw-primary" onClick={()=>onStartNew('BUY')}>+ เริ่มงานจัดซื้อ</button>
+        <button className="pw-hire-btn" onClick={()=>onStartNew('HIRE')}>+ เริ่มงานจัดจ้าง</button>
+        <button onClick={onOpenMaster}>ข้อมูลหลัก</button>
+        <button onClick={onOpenArchive}>เอกสารที่จัดเก็บก่อนย้ายระบบ</button>
+      </div>
 
       {error&&<p role="alert" className="pw-banner pw-error">{error}</p>}
       {noteMessage&&<p role="status" className="pw-banner pw-info">{noteMessage}</p>}
@@ -258,10 +274,7 @@ export function ProcurementCaseList({
 
       <section className="pw-card pw-register-card">
         <div className="pw-register-head">
-          <div>
-            <h2>{heading}</h2>
-            <p className="pw-hint" style={{margin:'2px 0 0'}}>กดชื่อเรื่องเพื่อเปิดจัดการเอกสาร · กดปุ่ม “จดโน้ต” เพื่ออัปเดตสถานะการจองเลขสมุดคุมหรือสิ่งที่ยังขาดได้ทันทีโดยไม่ต้องเปิดหน้าเอกสาร</p>
-          </div>
+          <h2>{heading}</h2>
         </div>
 
         {groups.length?(
@@ -295,11 +308,9 @@ export function ProcurementCaseList({
                         const statusMeta=WORK_STATUS_MAP[statusKey];
                         const noteText=r.tracker?.note?.trim()??'';
                         const isEditing=editingId===r.caseInput.id;
-                        const autoMonthKey=deriveCaseMonthKey({...r,tracker:{...(r.tracker??{status:'RESERVING_NUMBERS',workMonth:'',note:''}),workMonth:''}});
 
                         return (
-                          <Fragment key={r.caseInput.id}>
-                            <tr className={isEditing?'is-editing':undefined}>
+                          <tr key={r.caseInput.id} className={isEditing?'is-editing':undefined}>
                               <td>
                                 <button type="button" className="pw-case-title-btn" onClick={()=>onOpen(r)}>
                                   <span className={`pw-type-badge ${hire?'pw-type-hire':'pw-type-buy'}`}>{hire?'จัดจ้าง':'จัดซื้อ'}</span>
@@ -354,72 +365,6 @@ export function ProcurementCaseList({
                                 </div>
                               </td>
                             </tr>
-                            {isEditing&&(
-                              <tr className="pw-note-editor-row">
-                                <td colSpan={6}>
-                                  <div className="pw-note-drawer">
-                                    <div className="pw-note-drawer-top">
-                                      <div className="pw-note-status-group" role="group" aria-label="เลือกสถานะงาน">
-                                        <span className="pw-filter-label">สถานะงาน</span>
-                                        {WORK_STATUS_LIST.map(item=>(
-                                          <button
-                                            key={item.value}
-                                            type="button"
-                                            className={`pw-status-pick pw-status-${item.value.toLowerCase()}${draftStatus===item.value?' is-selected':''}`}
-                                            aria-pressed={draftStatus===item.value}
-                                            onClick={()=>setDraftStatus(item.value)}
-                                          >
-                                            {item.label}
-                                          </button>
-                                        ))}
-                                      </div>
-                                      <label className="pw-note-month">
-                                        <span>เดือนดำเนินงาน</span>
-                                        <input
-                                          type="month"
-                                          aria-label="เดือนที่ดำเนินงาน"
-                                          value={draftMonth}
-                                          onChange={e=>setDraftMonth(e.target.value)}
-                                        />
-                                        <small className="pw-muted">
-                                          {draftMonth?`แสดงใน ${formatThaiMonthYear(draftMonth)}`:`อัตโนมัติ: ${formatThaiMonthYear(autoMonthKey)}`}
-                                        </small>
-                                      </label>
-                                    </div>
-
-                                    <label className="pw-field">
-                                      <span>บันทึกช่วยจำ (Note) · จองเลขถึงไหนแล้ว / ขาดเอกสารหรือข้อมูลอะไร</span>
-                                      <textarea
-                                        rows={2}
-                                        aria-label="บันทึกช่วยจำงาน"
-                                        placeholder="เช่น จองเลขบันทึก 1–3 ในสมุดคุมแล้ว รอจองเลข 6.1–10 พรุ่งนี้ และรอใบเสนอราคาคู่เทียบ 2 ร้าน"
-                                        value={draftNote}
-                                        onChange={e=>setDraftNote(e.target.value)}
-                                      />
-                                    </label>
-
-                                    <div className="pw-chips" aria-label="ข้อความบันทึกช่วยจำด่วน">
-                                      {NOTE_QUICK_CHIPS.map(chip=>(
-                                        <button key={chip} type="button" onClick={()=>appendChip(chip)}>+ {chip}</button>
-                                      ))}
-                                    </div>
-
-                                    <div className="pw-row pw-note-drawer-foot">
-                                      <button
-                                        type="button"
-                                        className="pw-primary"
-                                        disabled={busy||savingNote}
-                                        onClick={()=>void saveQuickNote(r)}
-                                      >
-                                        {savingNote?'กำลังบันทึก…':'บันทึกโน้ตและสถานะ'}
-                                      </button>
-                                      <button type="button" disabled={savingNote} onClick={()=>setEditingId(null)}>ยกเลิก</button>
-                                    </div>
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </Fragment>
                         );
                       })}
                     </tbody>
@@ -453,6 +398,136 @@ export function ProcurementCaseList({
           <button onClick={()=>onOpenSample('hire')}>เปิดตัวอย่างจัดจ้าง 3,500 บาท · จ้างเหมาซ่อมแซม</button>
         </div>
       </details>
+
+      {editingCase &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="บันทึกช่วยจำและสถานะงานจัดซื้อจัดจ้าง"
+            data-testid="procurement-note-popup"
+            className="pw-note-popup-backdrop"
+            onClick={e => {
+              if (e.target === e.currentTarget && !savingNote) setEditingId(null);
+            }}
+          >
+            <div className="pw-note-popup-dialog">
+              <div className="pw-note-popup-head">
+                <div style={{minWidth: 0}}>
+                  <div style={{fontSize: 11.5, color: '#00E664', fontWeight: 700}}>
+                    บันทึกช่วยจำ &amp; สถานะงาน
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 14.5,
+                      fontWeight: 700,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {editingCase.caseInput.projectTitleShort ||
+                      editingCase.caseInput.budgetLine.categoryType ||
+                      'งานจัดซื้อจัดจ้าง'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingNote}
+                  onClick={() => setEditingId(null)}
+                  aria-label="ปิดหน้าต่างโน้ต"
+                  className="pw-note-popup-close"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="pw-note-drawer" style={{padding: 16, background: 'transparent', border: 0}}>
+                <div className="pw-note-drawer-top">
+                  <div className="pw-note-status-group" role="group" aria-label="เลือกสถานะงาน">
+                    <span className="pw-filter-label">สถานะงาน</span>
+                    {WORK_STATUS_LIST.map(item => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        className={`pw-status-pick pw-status-${item.value.toLowerCase()}${draftStatus === item.value ? ' is-selected' : ''}`}
+                        aria-pressed={draftStatus === item.value}
+                        onClick={() => setDraftStatus(item.value)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="pw-note-month">
+                    <span>เดือนดำเนินงาน</span>
+                    <input
+                      type="month"
+                      aria-label="เดือนที่ดำเนินงาน"
+                      value={draftMonth}
+                      onChange={e => setDraftMonth(e.target.value)}
+                    />
+                    <small className="pw-muted">
+                      {draftMonth
+                        ? `แสดงใน ${formatThaiMonthYear(draftMonth)}`
+                        : `อัตโนมัติ: ${formatThaiMonthYear(
+                            deriveCaseMonthKey({
+                              ...editingCase,
+                              tracker: {
+                                ...(editingCase.tracker ?? {
+                                  status: 'RESERVING_NUMBERS',
+                                  workMonth: '',
+                                  note: '',
+                                }),
+                                workMonth: '',
+                              },
+                            }),
+                          )}`}
+                    </small>
+                  </label>
+                </div>
+
+                <label className="pw-field">
+                  <span>บันทึกช่วยจำ (Note)</span>
+                  <textarea
+                    rows={4}
+                    autoFocus
+                    aria-label="บันทึกช่วยจำงาน"
+                    placeholder="จดบันทึกความคืบหน้า เลขที่จองแล้ว หรือเอกสารที่ยังขาด…"
+                    value={draftNote}
+                    onChange={e => setDraftNote(e.target.value)}
+                  />
+                </label>
+
+                <div className="pw-chips" aria-label="ข้อความบันทึกช่วยจำด่วน">
+                  {NOTE_QUICK_CHIPS.map(chip => (
+                    <button key={chip} type="button" onClick={() => appendChip(chip)}>
+                      + {chip}
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  className="pw-row pw-note-drawer-foot"
+                  style={{justifyContent: 'flex-end', marginTop: 8}}
+                >
+                  <button type="button" disabled={savingNote} onClick={() => setEditingId(null)}>
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    className="pw-primary"
+                    disabled={busy || savingNote}
+                    onClick={() => void saveQuickNote(editingCase)}
+                  >
+                    {savingNote ? 'กำลังบันทึก…' : 'บันทึกโน้ตและสถานะ'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {children}
     </div>

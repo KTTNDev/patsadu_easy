@@ -432,6 +432,7 @@ export interface MobileQuickRequisitionInput {
   requesterPosition?: string;
   requesterId?: string;
   receiverName?: string;
+  receiverPosition?: string;
   receiverId?: string;
   purpose?: string;
   mode: 'RESERVE' | 'COMMIT_NOW';
@@ -455,6 +456,7 @@ export function createMobileRequisition(
     requesterName: input.requesterName.trim(),
     requesterPosition: input.requesterPosition?.trim() || 'เจ้าหน้าที่กองสวัสดิการสังคม',
     receiverName: input.receiverName?.trim() || undefined,
+    receiverPosition: input.receiverPosition?.trim() || undefined,
     purpose: input.purpose?.trim() || 'เบิกวัสดุเพื่อใช้ในการปฏิบัติราชการ (บันทึกจากมือถือ)',
     lines: input.lines,
   });

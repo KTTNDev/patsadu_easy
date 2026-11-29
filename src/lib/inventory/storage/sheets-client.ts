@@ -63,6 +63,7 @@ export const SHEET_HEADERS: Record<InventorySheetTab, readonly string[]> = {
     'signedPhotoUrl',
     'createdAt',
     'updatedAt',
+    'receiverPosition',
   ],
   LedgerEntries: [
     'id',

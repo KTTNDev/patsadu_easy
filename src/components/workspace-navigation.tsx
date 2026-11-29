@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type {WorkspaceView} from "@/lib/workspace-location";
+import {WorkBrandMark} from "./ui/WorkBrandMark";
 export type {WorkspaceView} from "@/lib/workspace-location";
 
 const primaryGroups = [
@@ -63,6 +64,7 @@ type Props = {
   onClose: () => void;
   onNavigate: (view: WorkspaceView) => void;
   onOpenCommandPalette?: () => void;
+  alertSlot?: React.ReactNode;
   onLogout: () => void;
 };
 
@@ -78,6 +80,7 @@ export function WorkspaceNavigation({
   onClose,
   onNavigate,
   onOpenCommandPalette,
+  alertSlot,
   onLogout,
 }: Props) {
   const sidebar = useRef<HTMLElement>(null);
@@ -136,19 +139,14 @@ export function WorkspaceNavigation({
           <a
             className="brand"
             href="#"
-            aria-label="sarabun หน้าหลัก"
-            title={organization || "sarabun"}
+            aria-label="ทำงาน ทำงาน ทำงาน หน้าหลัก"
+            title={organization ? `ทำงาน ทำงาน ทำงาน · ${organization}` : "ทำงาน ทำงาน ทำงาน"}
             onClick={event => {
               event.preventDefault();
-              onNavigate("dashboard");
+              onNavigate("home");
             }}
           >
-            <span className="brand-icon">
-              <Files size={16} strokeWidth={1.85} />
-            </span>
-            <span className="brand-copy">
-              <strong>sarabun</strong>
-            </span>
+            <WorkBrandMark collapsed={collapsed} />
           </a>
           <button
             type="button"
@@ -228,34 +226,45 @@ export function WorkspaceNavigation({
               </nav>
             </div>
           ))}
+
+          <div className="sidebar-group">
+            <div className="nav-caption">เครื่องมือและระบบ</div>
+            <nav aria-label="เครื่องมือและระบบ">
+              <button
+                type="button"
+                data-workspace-category={workspaceCategories.laws}
+                className={view === "laws" ? "active" : ""}
+                aria-current={view === "laws" ? "page" : undefined}
+                aria-label="คลังกฎหมาย"
+                title="คลังกฎหมาย"
+                onClick={() => onNavigate("laws")}
+              >
+                <BookOpen size={16} strokeWidth={1.75} />
+                <span className="nav-label">คลังกฎหมาย</span>
+              </button>
+              <button
+                type="button"
+                data-workspace-category={workspaceCategories.settings}
+                className={view === "settings" ? "active" : ""}
+                aria-current={view === "settings" ? "page" : undefined}
+                aria-label="ตั้งค่าระบบ"
+                title={connected ? "ตั้งค่าระบบ (Drive เชื่อมต่อแล้ว)" : "ตั้งค่าระบบ"}
+                onClick={() => onNavigate("settings")}
+              >
+                <Settings2 size={16} strokeWidth={1.75} />
+                <span className="nav-label">ตั้งค่าระบบ</span>
+                <span
+                  className={`rail-status-dot ${connected ? "is-online" : ""}`}
+                  style={{marginLeft: collapsed ? 0 : "auto"}}
+                  aria-hidden="true"
+                />
+              </button>
+            </nav>
+          </div>
         </div>
 
         <div className="sidebar-bottom">
-          <button
-            type="button"
-            className={`rail-bottom-btn ${view === "laws" ? "active" : ""}`}
-            aria-label="คลังกฎหมาย"
-            title="คลังกฎหมาย"
-            onClick={() => onNavigate("laws")}
-          >
-            <BookOpen size={16} strokeWidth={1.75} />
-            <span className="rail-label">คลังกฎหมาย</span>
-          </button>
-          <button
-            type="button"
-            className={`rail-bottom-btn ${view === "settings" ? "active" : ""}`}
-            aria-label="ตั้งค่าระบบ"
-            title={connected ? "ตั้งค่าระบบ (Drive เชื่อมต่อแล้ว)" : "ตั้งค่าระบบ"}
-            onClick={() => onNavigate("settings")}
-          >
-            <Settings2 size={16} strokeWidth={1.75} />
-            <span className="rail-label">ตั้งค่าระบบ</span>
-            <span
-              className={`rail-status-dot ${connected ? "is-online" : ""}`}
-              style={{marginLeft: collapsed ? 0 : "auto"}}
-              aria-hidden="true"
-            />
-          </button>
+          {alertSlot && <div className="rail-alert-slot">{alertSlot}</div>}
           {!local && (
             <button
               type="button"
@@ -268,6 +277,27 @@ export function WorkspaceNavigation({
               <span className="rail-label">ออกจากระบบ</span>
             </button>
           )}
+          <div
+            className={`sidebar-credit ${collapsed ? "is-collapsed" : ""}`}
+            data-testid="sidebar-developer-credit"
+            title="พัฒนาระบบโดย นายกิตตินันท์ พลรบ · เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง"
+          >
+            <img
+              src="/chalong-logo.jpg"
+              alt="เทศบาลตำบลฉลอง"
+              width={18}
+              height={18}
+              className="sidebar-credit-avatar"
+            />
+            {!collapsed && (
+              <div className="sidebar-credit-text">
+                <div className="sidebar-credit-author">นายกิตตินันท์ พลรบ</div>
+                <div className="sidebar-credit-role">
+                  จพง.ธุรการปฏิบัติงาน · กองสวัสดิการสังคม ทต.ฉลอง
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </aside>
     </>

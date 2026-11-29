@@ -23,8 +23,8 @@ import "./task-alerts.css";
 import "./settings-sections.css";
 import "./phase21-workspace.css";
 export const metadata: Metadata = {
-  title: 'สารบรรณ — พื้นที่ทำงานเอกสารราชการ',
-  description: 'จัดทำ ตรวจทาน และจัดเก็บร่างหนังสือราชการ',
+  title: 'ทำงาน ทำงาน ทำงาน — ระบบงานสารบรรณและคลังพัสดุ',
+  description: 'จัดทำ ตรวจทาน จัดเก็บเอกสารราชการ และบริหารคลังพัสดุ',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
@@ -35,8 +35,8 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: 'พัสดุกองสวัสดิการฯ',
-    statusBarStyle: 'default',
+    title: 'ทำงาน ทำงาน ทำงาน',
+    statusBarStyle: 'black-translucent',
   },
 };
 export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th"><body>{children}</body></html>;}

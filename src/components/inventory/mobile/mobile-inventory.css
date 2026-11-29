@@ -793,3 +793,202 @@
   font-size: 0.86rem;
   font-weight: 600;
 }
+
+/* ==========================================================================
+   Hybrid "ทำงาน ทำงาน ทำงาน พัสดุ" Mobile Theme
+   Obsidian/Charcoal Chrome + Chadchart Green (#00E664) on Active/Hover
+   + Cool Slate Mist Eye-Comfort Content Surfaces (#E6EBF0 / #F2F4F7)
+   ========================================================================== */
+.mi-app {
+  background: #E6EBF0;
+  color: #1E293B;
+}
+
+.mi-header {
+  background: #0D1014;
+  border-bottom: 1px solid #262E39;
+  color: #F8FAFC;
+}
+
+.mi-brand-stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+  min-width: 0;
+}
+
+.mi-brand-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: 'Kanit', var(--font-ui, sans-serif);
+  font-size: 0.84rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  color: #F8FAFC;
+  white-space: nowrap;
+}
+
+.mi-brand-title .is-accent {
+  color: #00E664;
+}
+
+.mi-brand-sub {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #9CA3AF;
+  margin-top: 2px;
+}
+
+.mi-sync-badge {
+  background: #14181F;
+  color: #CBD5E1;
+  border-color: #2A323F;
+}
+
+.mi-sync-badge .mi-dot {
+  background: #00E664;
+}
+
+.mi-icon-btn {
+  background: #181D25;
+  border-color: #2A323F;
+  color: #E2E8F0;
+}
+
+.mi-icon-btn:hover,
+.mi-icon-btn:active {
+  background: #0D1014;
+  border-color: #00E664;
+  color: #00E664;
+}
+
+.mi-search-input {
+  background: #14181F;
+  border-color: #2A323F;
+  color: #F8FAFC;
+}
+
+.mi-search-input::placeholder {
+  color: #8B95A5;
+}
+
+.mi-search-input:focus {
+  background: #1E242D;
+  border-color: #00E664;
+  box-shadow: 0 0 0 2px rgba(0, 230, 100, 0.2);
+}
+
+.mi-search-icon {
+  color: #8B95A5;
+}
+
+.mi-cat-pill {
+  background: #181D25;
+  border-color: #2A323F;
+  color: #CBD5E1;
+}
+
+.mi-cat-pill:hover {
+  border-color: #00E664;
+  color: #00E664;
+}
+
+.mi-cat-pill.is-active {
+  background: #00E664;
+  border-color: #00E664;
+  color: #090B0D;
+  font-weight: 800;
+}
+
+/* Soft Matte Cool Slate Mist Cards & Sheets */
+.mi-card,
+.mi-list-card,
+.mi-empty,
+.mi-sheet {
+  background: #F2F4F7;
+  border-color: #CBD5E1;
+}
+
+.mi-field input,
+.mi-field select,
+.mi-field textarea {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #1E293B;
+}
+
+.mi-field input:focus,
+.mi-field select:focus,
+.mi-field textarea:focus {
+  background: #FFFFFF;
+  border-color: #00B850;
+  box-shadow: 0 0 0 2px rgba(0, 230, 100, 0.22);
+}
+
+/* Dark Obsidian Buttons + Chadchart Green on Hover/Active */
+.mi-btn-primary {
+  background: #0D1014;
+  border: 1px solid #262E39;
+  color: #F8FAFC;
+}
+
+.mi-btn-primary:hover:not(:disabled),
+.mi-btn-primary:active:not(:disabled) {
+  background: #00E664;
+  border-color: #00E664;
+  color: #090B0D;
+}
+
+.mi-chip {
+  background: #181D25;
+  border-color: #2A323F;
+  color: #E2E8F0;
+}
+
+.mi-chip.is-selected {
+  background: #00E664;
+  border-color: #00E664;
+  color: #090B0D;
+}
+
+.mi-chip.is-selected .mi-avatar {
+  background: rgba(9, 11, 13, 0.16);
+  color: #090B0D;
+}
+
+/* Floating Cart Bar & Bottom Navigation Bar */
+.mi-cart-bar {
+  background: #0D1014;
+  border: 1px solid #00E664;
+  color: #F8FAFC;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+.mi-cart-bar button {
+  background: #00E664;
+  color: #090B0D;
+  font-weight: 800;
+}
+
+.mi-nav {
+  background: #0D1014;
+  border-top: 1px solid #262E39;
+}
+
+.mi-nav-btn {
+  color: #8B95A5;
+}
+
+.mi-nav-btn:hover,
+.mi-nav-btn.is-active {
+  color: #00E664;
+}
+
+.mi-nav-btn .mi-badge {
+  background: #00E664;
+  color: #090B0D;
+  font-weight: 800;
+}

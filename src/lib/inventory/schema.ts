@@ -92,6 +92,7 @@ export const RequisitionSchema = z.object({
   requesterPosition: z.string().trim().min(1),
   requesterId: z.string().optional(),
   receiverName: z.string().optional(),
+  receiverPosition: z.string().optional(),
   receiverId: z.string().optional(),
   purpose: z.string().default('เพื่อใช้ในการปฏิบัติราชการ งานกองสวัสดิการสังคม เทศบาลตำบลฉลอง'),
   status: RequisitionStatusSchema,

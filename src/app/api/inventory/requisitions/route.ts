@@ -28,6 +28,7 @@ const CreateReqSchema = z.object({
   requesterPosition: z.string().max(160).optional(),
   requesterId: z.string().optional(),
   receiverName: z.string().max(160).optional(),
+  receiverPosition: z.string().max(160).optional(),
   receiverId: z.string().optional(),
   purpose: z.string().max(400).optional(),
   mode: z.enum(['RESERVE', 'COMMIT_NOW']).default('RESERVE'),

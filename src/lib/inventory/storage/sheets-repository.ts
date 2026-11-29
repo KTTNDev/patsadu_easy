@@ -145,6 +145,7 @@ export function serializeRequisitionRow(req: Requisition): string[] {
     req.signedPhotoUrl ?? '',
     req.createdAt ?? '',
     req.updatedAt ?? '',
+    req.receiverPosition ?? '',
   ];
 }
 
@@ -165,6 +166,7 @@ export function parseRequisitionRow(r: string[]): Requisition | null {
     requesterName: r[4] || '-',
     requesterPosition: r[5] || '-',
     receiverName: optStr(r[6]),
+    receiverPosition: optStr(r[15]),
     purpose: r[7] || 'เพื่อใช้ในการปฏิบัติราชการ',
     status: (r[8] || 'DRAFT') as Requisition['status'],
     lines,

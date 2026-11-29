@@ -3,20 +3,22 @@ import {defaultImageFocus,imageFocusSchema,type ImageFocus} from './image-focus'
 
 // UI configuration only. No document, print, or numbering settings belong here.
 export const homeMenus={
- templates:{label:'หนังสือราชการ',category:'documents',art:'documents'},
+ templates:{label:'สร้างหนังสือใหม่',category:'documents',art:'documents'},
  dashboard:{label:'เอกสารของฉัน',category:'documents',art:'documents'},
+ cases:{label:'แฟ้มงานสารบรรณ',category:'documents',art:'documents'},
+ procurement:{label:'จัดซื้อจัดจ้าง',category:'inventory',art:'inventory'},
+ inventory:{label:'คลังพัสดุและครุภัณฑ์',category:'inventory',art:'inventory'},
+ register:{label:'ทะเบียนรับ–ส่ง',category:'documents',art:'documents'},
  tasks:{label:'งานของฉัน',category:'tasks',art:'tasks'},
  projects:{label:'โครงการประจำปี',category:'projects',art:'projects'},
- register:{label:'ทะเบียนรับ–ส่ง',category:'documents',art:'documents'},
- inventory:{label:'พัสดุและครุภัณฑ์',category:'inventory',art:'inventory'},
- reports:{label:'ภาพรวมและรายงาน',category:'reports',art:'reports'},
- budget:{label:'โอนงบประมาณ',category:'reports',art:'reports'},
+ reports:{label:'รายงานระบบ',category:'reports',art:'reports'},
  office:{label:'งานธุรการ',category:'tasks',art:'tasks'},
  calendar:{label:'ปฏิทินงาน',category:'calendar',art:'projects'},
  bookings:{label:'จองห้องประชุม',category:'calendar',art:'projects'},
  laws:{label:'คลังกฎหมาย',category:'reference',art:'documents'},
  guide:{label:'คู่มือใช้งาน',category:'reference',art:'documents'},
  settings:{label:'ตั้งค่าระบบ',category:'reference',art:'cloud'},
+ budget:{label:'โอนงบประมาณ',category:'reports',art:'reports'},
 } as const;
 export type HomeTarget=keyof typeof homeMenus;
 export const headerMenus={...homeMenus,editor:{label:'หน้าจัดทำร่างหนังสือ',category:'documents',art:'documents'}} as const;
@@ -70,8 +72,15 @@ export function newHomeCard(target:HomeTarget,id:string):HomeCard {
  const menu=homeMenus[target];return {id,target,label:menu.label,visible:true,tone:menu.category,background:'illustration',art:menu.art,image:'',opacity:.5,position:'right',focusY:50,zoom:100};
 }
 export function defaultHomeLayout():HomeLayout {
- return {canvasColor:'',title:'sarabun',showTyping:true,showClock:true,showSummary:true,showTasks:true,showProjects:true,showDocuments:true,cardSize:'comfortable',heroBackground:'coast',heroImage:'',heroMotion:true,heroFocus:defaultImageFocus(),headers:{},clockSize:32,dateSize:12,clockFont:'system',dateFont:'system',
- cards:[newHomeCard('templates','default-documents'),newHomeCard('tasks','default-tasks'),newHomeCard('projects','default-projects')]};
+ return {canvasColor:'',title:'ทำงาน ทำงาน ทำงาน',showTyping:false,showClock:true,showSummary:false,showTasks:false,showProjects:false,showDocuments:false,cardSize:'compact',heroBackground:'plain',heroImage:'',heroMotion:false,heroFocus:defaultImageFocus(),headers:{},clockSize:32,dateSize:12,clockFont:'kanit',dateFont:'ibmplexsansthai',
+ cards:[
+   newHomeCard('templates','default-templates'),
+   newHomeCard('dashboard','default-dashboard'),
+   newHomeCard('cases','default-cases'),
+   newHomeCard('procurement','default-procurement'),
+   newHomeCard('inventory','default-inventory'),
+   newHomeCard('register','default-register'),
+ ]};
 }
 export function homeHeroOpacity(layout:Pick<HomeLayout,'heroOpacity'|'heroBackground'>){return layout.heroOpacity??(layout.heroBackground==='image'?.22:1);}
 export function homeCardImage(card:HomeCard){return card.background==='solid'?'none':`url("${card.background==='image'?card.image:homeArt[card.art]}")`;}

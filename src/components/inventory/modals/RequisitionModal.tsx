@@ -42,6 +42,7 @@ export function RequisitionModal({
   const [requesterName, setRequesterName] = useState('');
   const [requesterPosition, setRequesterPosition] = useState('นักพัฒนาชุมชนปฏิบัติการ');
   const [receiverName, setReceiverName] = useState('');
+  const [receiverPosition, setReceiverPosition] = useState('');
   const [purpose, setPurpose] = useState(`เพื่อใช้ในการปฏิบัติราชการ งาน${defaultDivision} ${defaultMunicipality}`);
   const [lines, setLines] = useState<Array<{materialId: string; requestedQty: string}>>([
     {materialId: firstWithStock, requestedQty: '1'},
@@ -123,6 +124,7 @@ export function RequisitionModal({
           requesterName: requesterName.trim(),
           requesterPosition: requesterPosition.trim(),
           receiverName: receiverName.trim() || undefined,
+          receiverPosition: receiverPosition.trim() || undefined,
           purpose: purpose.trim() || undefined,
           submitImmediately: true,
           lines: lines.map(l => ({
@@ -171,6 +173,14 @@ export function RequisitionModal({
           <label className="inv-field">
             <span>ผู้รับของ (ถ้ามี / รับแทน)</span>
             <input value={receiverName} onChange={e => setReceiverName(e.target.value)} placeholder="เว้นว่าง = ใช้ชื่อผู้เบิก" />
+          </label>
+          <label className="inv-field">
+            <span>ตำแหน่งผู้รับของ</span>
+            <input
+              value={receiverPosition}
+              onChange={e => setReceiverPosition(e.target.value)}
+              placeholder="เว้นว่าง = ใช้ตำแหน่งผู้เบิก"
+            />
           </label>
           <label className="inv-field inv-wide">
             <span>วัตถุประสงค์การเบิก</span>

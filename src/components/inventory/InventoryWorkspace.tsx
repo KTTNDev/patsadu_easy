@@ -138,55 +138,31 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
   return (
     <div className="inv-shell" data-testid="inventory-fifo-workspace">
       <ChalongLoadingOverlay visible={busy} label={busyLabel} />
-      <div className="inv-head-bar">
-        <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
-          <img
-            src="/chalong-logo.jpg"
-            alt="ตราเทศบาลตำบลฉลอง"
-            width={38}
-            height={38}
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: '9999px',
-              objectFit: 'cover',
-              border: '1px solid rgba(228, 228, 231, 0.9)',
-              flexShrink: 0,
-            }}
-          />
-          <div>
-            <h2>คลังพัสดุและครุภัณฑ์</h2>
-            <p>
-              {division} · {municipality}
-            </p>
-          </div>
-        </div>
-        <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังพัสดุและครุภัณฑ์">
-          <button
-            type="button"
-            className="inv-tab-btn"
-            aria-pressed={activeTab === 'materials'}
-            onClick={() => setActiveTab('materials')}
-          >
-            คลังวัสดุ &amp; เบิกจ่าย
-          </button>
-          <button
-            type="button"
-            className="inv-tab-btn"
-            aria-pressed={activeTab === 'assets'}
-            onClick={() => setActiveTab('assets')}
-          >
-            ครุภัณฑ์ &amp; ยืม-คืน
-          </button>
-          <button
-            type="button"
-            className="inv-tab-btn"
-            aria-pressed={activeTab === 'audit'}
-            onClick={() => setActiveTab('audit')}
-          >
-            รายงาน &amp; ตรวจนับประจำปี
-          </button>
-        </div>
+      <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังพัสดุและครุภัณฑ์" style={{marginBottom: 12}}>
+        <button
+          type="button"
+          className="inv-tab-btn"
+          aria-pressed={activeTab === 'materials'}
+          onClick={() => setActiveTab('materials')}
+        >
+          คลังวัสดุ &amp; เบิกจ่าย
+        </button>
+        <button
+          type="button"
+          className="inv-tab-btn"
+          aria-pressed={activeTab === 'assets'}
+          onClick={() => setActiveTab('assets')}
+        >
+          ครุภัณฑ์ &amp; ยืม-คืน
+        </button>
+        <button
+          type="button"
+          className="inv-tab-btn"
+          aria-pressed={activeTab === 'audit'}
+          onClick={() => setActiveTab('audit')}
+        >
+          รายงาน &amp; ตรวจนับประจำปี
+        </button>
       </div>
 
       {notice && (

@@ -230,17 +230,12 @@ export function DocumentDashboard({
 
   return (
     <main className={`page-main notion-home ${styles.dashboard} ${showDetails ? styles.detailed : styles.comfortable}`}>
-      <section className={`${styles.hero} function-banner`}>
-        <div className={styles.heroTop}>
-          <div>
-            <h1>เอกสารของฉัน</h1>
-          </div>
-          {onImport&&<button className="secondary" onClick={onImport}>นำเข้า Word</button>}
-          <button className="primary" onClick={onOpenTemplates}>
-            <Plus size={18} /> สร้างหนังสือ
-          </button>
-        </div>
-      </section>
+      <div className="workspace-action-strip">
+        {onImport&&<button className="secondary" onClick={onImport}>นำเข้า Word</button>}
+        <button className="primary" onClick={onOpenTemplates}>
+          <Plus size={16} /> สร้างหนังสือ
+        </button>
+      </div>
 
       <div className={`${styles.launchpad} ${documents.length ? "" : styles.launchpadEmpty}`}>
         {documents.length > 0 && <section className={styles.resume} aria-label="เอกสารล่าสุด">
