@@ -437,11 +437,12 @@ export function renderInventoryHtml(
     (form.formCode === 'INV-02' && !!form.landscape) || form.formCode === 'MATERIAL_STOCK_CARD';
   const isMemo = form.formCode === 'INV-05';
   const isOptWs = form.formCode === 'OPT_WS_REMAINING';
+  const isInv04 = form.formCode === 'INV-04';
   const isStockCard = form.formCode === 'MATERIAL_STOCK_CARD';
-  const topMm = isStockCard ? 15 : isOptWs ? 20 : isMemo ? 15 : 18;
-  const sideLeftMm = isStockCard ? 18 : isOptWs ? 20 : isMemo ? 30 : 18;
-  const sideRightMm = isStockCard ? 18 : isOptWs ? 20 : isMemo ? 20 : 16;
-  const bottomMm = isStockCard ? 15 : isOptWs ? 20 : 18;
+  const topMm = isLandscape ? 12 : isMemo ? 15 : isOptWs || isInv04 ? 15 : 14;
+  const sideLeftMm = isLandscape ? 14 : isMemo ? 30 : isOptWs || isInv04 ? 16 : 16;
+  const sideRightMm = isLandscape ? 14 : isMemo ? 20 : isOptWs || isInv04 ? 16 : 16;
+  const bottomMm = isLandscape ? 12 : isMemo ? 18 : 14;
 
   let bodyHtml = '';
   switch (form.formCode) {
@@ -480,39 +481,50 @@ export function renderInventoryHtml(
     size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
     margin: ${topMm}mm ${sideRightMm}mm ${bottomMm}mm ${sideLeftMm}mm;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body {
     margin: 0; padding: 0; background: #fff; color: #000;
     font-family: ${SARABUN_RULES.fontFamily};
-    font-size: 16pt; line-height: 1.18;
+    font-size: ${isMemo ? '16pt' : isLandscape ? '14.5pt' : '15.5pt'}; line-height: ${isMemo ? '1.18' : '1.15'};
   }
-  h1 { margin: 0; font-size: 20pt; font-weight: 700; line-height: 1.15; }
-  h2.inv-section-title { margin: 10pt 0 4pt; font-size: 16pt; font-weight: 700; break-after: avoid; page-break-after: avoid; }
-  p { margin: 0 0 4pt; }
-  .inv-indent { text-indent: 25mm; }
+  @media screen {
+    body {
+      padding: ${topMm}mm ${sideRightMm}mm ${bottomMm}mm ${sideLeftMm}mm;
+    }
+  }
+  @media print {
+    body {
+      padding: 0;
+    }
+  }
+  h1 { margin: 0; font-size: ${isLandscape ? '18pt' : '19pt'}; font-weight: 700; line-height: 1.15; }
+  h2.inv-section-title { margin: 8pt 0 4pt; font-size: 15.5pt; font-weight: 700; break-after: avoid; page-break-after: avoid; }
+  p { margin: 0 0 3pt; }
+  .inv-indent { text-indent: 22mm; }
   .inv-page-break { break-before: page; page-break-before: always; }
   .inv-keep-together { break-inside: avoid; page-break-inside: avoid; }
+  .inv-doc { width: 100%; }
 
-  /* Phase 14 Formal Report Cover Page */
-  .inv-cover-page { page-break-after: always; break-after: page; }
+  /* Phase 14 Formal Report Cover Page — fits cleanly on 1 single A4 page (Portrait OR Landscape) */
+  .inv-cover-page { page-break-after: always; break-after: page; break-inside: avoid; page-break-inside: avoid; }
   .inv-cover-frame {
     border: 3px double #000;
-    padding: 18mm 14mm 14mm;
-    min-height: 235mm;
+    padding: ${isLandscape ? '8mm 12mm 8mm' : '14mm 12mm 12mm'};
+    min-height: ${isLandscape ? '176mm' : '256mm'};
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
-  .inv-cover-header { text-align: center; line-height: 1.35; }
-  .inv-cover-title { font-size: 22pt; font-weight: 700; margin-bottom: 10pt; }
-  .inv-cover-fy { font-size: 18pt; font-weight: 700; margin-bottom: 4pt; }
-  .inv-cover-period { font-size: 18pt; font-weight: 700; margin-bottom: 4pt; }
-  .inv-cover-range { font-size: 16pt; margin-bottom: 10pt; }
-  .inv-cover-agency { font-size: 16pt; font-weight: 700; }
-  .inv-cover-summary { margin: 14mm 0; }
-  .inv-cover-table { font-size: 16pt; }
-  .inv-cover-table th, .inv-cover-table td { padding: 5pt 8pt; }
-  .inv-cover-sigs { margin-top: 10mm; }
+  .inv-cover-header { text-align: center; line-height: 1.28; }
+  .inv-cover-title { font-size: ${isLandscape ? '19pt' : '21pt'}; font-weight: 700; margin-bottom: ${isLandscape ? '4pt' : '8pt'}; }
+  .inv-cover-fy { font-size: ${isLandscape ? '16pt' : '17.5pt'}; font-weight: 700; margin-bottom: 2pt; }
+  .inv-cover-period { font-size: ${isLandscape ? '16pt' : '17.5pt'}; font-weight: 700; margin-bottom: 2pt; }
+  .inv-cover-range { font-size: ${isLandscape ? '14.5pt' : '15.5pt'}; margin-bottom: ${isLandscape ? '4pt' : '8pt'}; }
+  .inv-cover-agency { font-size: ${isLandscape ? '15pt' : '16pt'}; font-weight: 700; }
+  .inv-cover-summary { margin: ${isLandscape ? '5mm 0' : '10mm 0'}; }
+  .inv-cover-table { font-size: ${isLandscape ? '14.5pt' : '15.5pt'}; }
+  .inv-cover-table th, .inv-cover-table td { padding: ${isLandscape ? '3.5pt 7pt' : '5pt 8pt'}; }
+  .inv-cover-sigs { margin-top: ${isLandscape ? '4mm' : '8mm'}; }
 
   /* INV-01 ใบเบิกวัสดุ */
   .inv-01-no { text-align: right; font-size: 15pt; margin-bottom: 2pt; }
@@ -556,42 +568,42 @@ export function renderInventoryHtml(
   .inv-memo-recipient { margin: 6pt 0; }
 
   /* Shared Tables (thead repeats cleanly on every PDF page!) */
-  .inv-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 4pt 0 8pt; font-size: 15pt; }
+  .inv-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 3pt 0 6pt; font-size: ${isLandscape ? '13.5pt' : '14.5pt'}; }
   .inv-table thead { display: table-header-group; }
   .inv-table tr { break-inside: avoid; page-break-inside: avoid; }
-  .inv-table th, .inv-table td { border: 1px solid #000; padding: 3pt 4pt; vertical-align: middle; overflow-wrap: break-word; word-break: break-word; line-height: 1.15; }
-  .inv-table th { font-weight: 700; text-align: center; background: #f6f6f6; }
+  .inv-table th, .inv-table td { border: 1px solid #000; padding: 2.5pt 3.5pt; vertical-align: middle; overflow-wrap: break-word; word-break: break-word; line-height: 1.14; }
+  .inv-table th { font-weight: 700; text-align: center; background: #f4f4f4; }
   .inv-table-compact th, .inv-table-compact td { padding: 2pt 3pt; }
-  .inv-table tr.inv-filler td { height: 22pt; }
+  .inv-table tr.inv-filler td { height: ${isLandscape ? '17pt' : '19pt'}; }
   .inv-table tr.inv-subtotal td { background: #fafafa; font-weight: 700; }
   .inv-table tr.inv-grand-total td { background: #f1f1f1; font-weight: 700; }
 
   /* Phase 19: แบบ อปท. - วส. (A4 Portrait) */
-  .optws-top-right { text-align: right; font-size: 16pt; font-weight: 700; margin-bottom: 2pt; }
-  .optws-title-block { text-align: center; margin-bottom: 8pt; }
-  .optws-title-block h1 { font-size: 18pt; font-weight: 700; margin: 0; }
-  .optws-asof { font-size: 16pt; font-weight: 700; margin-top: 2pt; }
-  .optws-header-lines { font-size: 16pt; line-height: 1.45; margin-bottom: 8pt; }
-  .optws-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4pt; margin-bottom: 2pt; }
-  .optws-dot { display: inline-block; border-bottom: 1px dotted #000; padding: 0 4pt; text-align: center; line-height: 1.1; }
-  .optws-sig-cell { font-size: 15pt; line-height: 1.22; }
+  .optws-top-right { text-align: right; font-size: 15pt; font-weight: 700; margin-bottom: 1pt; }
+  .optws-title-block { text-align: center; margin-bottom: 5pt; }
+  .optws-title-block h1 { font-size: 17.5pt; font-weight: 700; margin: 0; }
+  .optws-asof { font-size: 15pt; font-weight: 700; margin-top: 1pt; }
+  .optws-header-lines { font-size: 14.5pt; line-height: 1.35; margin-bottom: 6pt; }
+  .optws-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3pt; margin-bottom: 1.5pt; }
+  .optws-dot { display: inline-block; border-bottom: 1px dotted #000; padding: 0 3pt; text-align: center; line-height: 1.08; }
+  .optws-sig-cell { font-size: 14.5pt; line-height: 1.16; }
 
   /* Phase 19: บัญชีวัสดุ (A4 Landscape 8-Column) */
-  .sc-top-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin-bottom: 4pt; }
+  .sc-top-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin-bottom: 3pt; }
   .sc-top-center { text-align: center; }
-  .sc-top-center h1 { font-size: 18pt; font-weight: 700; margin: 0; }
-  .sc-top-right { text-align: right; font-size: 15pt; line-height: 1.35; }
-  .sc-meta-cols { display: grid; grid-template-columns: 1fr 74mm; gap: 6mm; font-size: 15pt; line-height: 1.4; margin-bottom: 6pt; }
-  .sc-meta-left div, .sc-meta-right div { margin-bottom: 1.5pt; }
-  .inv-sc-table tr.inv-filler td { height: 21pt; }
+  .sc-top-center h1 { font-size: 17.5pt; font-weight: 700; margin: 0; }
+  .sc-top-right { text-align: right; font-size: 14pt; line-height: 1.28; }
+  .sc-meta-cols { display: grid; grid-template-columns: 1fr 70mm; gap: 5mm; font-size: 14pt; line-height: 1.32; margin-bottom: 5pt; }
+  .sc-meta-left div, .sc-meta-right div { margin-bottom: 1pt; }
+  .inv-sc-table tr.inv-filler td { height: 17pt; }
 
-  /* Signatures (Anti-Orphan) */
-  .inv-sig-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm 8mm; margin-top: 10pt; }
-  .inv-sig-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm 8mm; margin-top: 8pt; }
-  .inv-sig-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm 4mm; margin-top: 6pt; }
-  .inv-sig-center-row { max-width: 90mm; margin: 6pt auto 0; }
-  .inv-sig-cell { text-align: center; font-size: 15pt; line-height: 1.18; }
-  .inv-sig-space { height: 24pt; }
+  /* Signatures (Anti-Orphan — compact so 1-page forms stay cleanly on 1 A4 sheet) */
+  .inv-sig-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm 6mm; margin-top: 6pt; }
+  .inv-sig-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 8mm; margin-top: 6pt; }
+  .inv-sig-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm 4mm; margin-top: 5pt; }
+  .inv-sig-center-row { max-width: 86mm; margin: 4pt auto 0; }
+  .inv-sig-cell { text-align: center; font-size: 14.5pt; line-height: 1.15; }
+  .inv-sig-space { height: 18pt; }
   .inv-sig-line { white-space: nowrap; }
 </style>
 </head>

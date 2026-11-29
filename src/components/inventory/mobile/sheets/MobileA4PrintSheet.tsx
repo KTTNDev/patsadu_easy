@@ -99,10 +99,16 @@ export function MobileA4PrintSheet({
     doc.open();
     doc.write(html);
     doc.close();
-    setTimeout(() => {
+    const triggerPrint = () => {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
-    }, 250);
+    };
+    const fontsReady = doc.fonts?.ready;
+    if (fontsReady) {
+      void fontsReady.then(() => setTimeout(triggerPrint, 180));
+    } else {
+      setTimeout(triggerPrint, 300);
+    }
   }
 
   async function handleDownloadDocx() {
