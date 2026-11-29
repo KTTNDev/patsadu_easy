@@ -15,7 +15,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: 'cover',
-  themeColor: '#1d4ed8',
+  themeColor: '#047857',
 };
 
 export default async function MobileInventoryPage() {

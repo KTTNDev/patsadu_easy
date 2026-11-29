@@ -21,5 +21,21 @@ import "./workspace-control-deck.css";
 import "./home-canvas.css";
 import "./task-alerts.css";
 import "./settings-sections.css";
-export const metadata:Metadata={title:"สารบรรณ — พื้นที่ทำงานเอกสารราชการ",description:"จัดทำ ตรวจทาน และจัดเก็บร่างหนังสือราชการ"};
+export const metadata: Metadata = {
+  title: 'สารบรรณ — พื้นที่ทำงานเอกสารราชการ',
+  description: 'จัดทำ ตรวจทาน และจัดเก็บร่างหนังสือราชการ',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: [
+      {url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png'},
+      {url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png'},
+    ],
+    apple: [{url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png'}],
+  },
+  appleWebApp: {
+    capable: true,
+    title: 'พัสดุกองสวัสดิการฯ',
+    statusBarStyle: 'default',
+  },
+};
 export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th"><body>{children}</body></html>;}

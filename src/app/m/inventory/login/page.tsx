@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {Delete, LogIn} from 'lucide-react';
 import {ChalongLoadingOverlay} from '@/components/inventory/ChalongLoadingOverlay';
@@ -12,6 +12,12 @@ export default function MobileInventoryPinLoginPage() {
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+  }, []);
 
   async function submitPin(value: string) {
     if (!value.trim() || busy) return;

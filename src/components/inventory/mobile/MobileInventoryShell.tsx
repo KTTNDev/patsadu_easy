@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Boxes,
   ClipboardCheck,
+  Download,
   FileBarChart2,
   Laptop,
   Monitor,
@@ -106,6 +107,33 @@ export function MobileInventoryShell() {
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
   const [lastCreatedReq, setLastCreatedReq] = useState<LastCreatedReqSummary | null>(null);
   const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{outcome: 'accepted' | 'dismissed'}>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{outcome: 'accepted' | 'dismissed'}>;
+        },
+      );
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
 
   const persistCache = useCallback((next: MobileInventorySyncPayload) => {
     setPayload(next);
@@ -691,6 +719,22 @@ export function MobileInventoryShell() {
           </div>
 
           <div className="mi-header-actions">
+            {installPrompt && (
+              <button
+                type="button"
+                className="mi-icon-btn"
+                style={{background: '#047857', borderColor: '#047857', color: '#fff'}}
+                aria-label="ติดตั้งแอปลงหน้าจอมือถือ"
+                onClick={async () => {
+                  await installPrompt.prompt();
+                  const choice = await installPrompt.userChoice;
+                  if (choice.outcome === 'accepted') setInstallPrompt(null);
+                }}
+              >
+                <Download size={14} />
+                <span>ติดตั้ง</span>
+              </button>
+            )}
             <button
               type="button"
               className="mi-icon-btn"
