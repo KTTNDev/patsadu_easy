@@ -30,7 +30,7 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
   const [preset, setPreset] = useState<ReportPeriodMode>('FULL_YEAR');
   const [customStart, setCustomStart] = useState<string>(`${defaultFy - 544}-10-01`);
   const [customAsOf, setCustomAsOf] = useState<string>(`${defaultFy - 543}-09-30`);
-  const [landscapeStockCard, setLandscapeStockCard] = useState<boolean>(false);
+  const [landscapeStockCard, setLandscapeStockCard] = useState<boolean>(true);
   const [includeCoverPage, setIncludeCoverPage] = useState<boolean>(true);
   const [expandedMaterialId, setExpandedMaterialId] = useState<string | null>(null);
 

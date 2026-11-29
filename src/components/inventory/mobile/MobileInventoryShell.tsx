@@ -305,12 +305,14 @@ export function MobileInventoryShell() {
 
   async function handleSaveItem(input: {
     id?: string;
+    code?: string;
     name: string;
     categoryCode: CategoryCode;
     categoryType: string;
     specification: string;
     unit: string;
     storageLocation: string;
+    maxStockQty?: number | null;
     minStockQty: number;
     photoDriveFileId?: string;
     photoUrl?: string;
@@ -378,6 +380,8 @@ export function MobileInventoryShell() {
 
   async function handleQuickIntake(input: {
     materialId: string;
+    fiscalYearBE?: number;
+    receivedDate?: string;
     initialQty: number;
     unitPrice: number;
     sourceType: StockLotSourceType;
@@ -528,13 +532,14 @@ export function MobileInventoryShell() {
           .map(l => l.fiscalYearBE),
       ) || 2569;
     setPrintTarget({
-      title: `บัญชีวัสดุ (A4 แนวนอน) — ${material.name}`,
+      title: `บัญชีวัสดุ (INV-02 แนวนอน) — ${material.name}`,
       payload: {
-        kind: 'MATERIAL_STOCK_CARD',
+        kind: 'INV-02',
         materialId: material.id,
         fiscalYearBE: fy,
+        landscape: true,
       },
-      docxFilename: `บัญชีวัสดุ-${material.code || material.id}-${fy}.docx`,
+      docxFilename: `INV-02-${material.code || material.id}-${fy}.docx`,
     });
   }
 
@@ -1042,8 +1047,8 @@ export function MobileInventoryShell() {
                   .map(l => l.fiscalYearBE),
               ) || 2569;
             return handleDownloadDocx(
-              {kind: 'MATERIAL_STOCK_CARD', materialId: matId, fiscalYearBE: fy},
-              `บัญชีวัสดุ-${mat?.code || matId}-${fy}.docx`,
+              {kind: 'INV-02', materialId: matId, fiscalYearBE: fy, landscape: true},
+              `INV-02-${mat?.code || matId}-${fy}.docx`,
             );
           }}
         />

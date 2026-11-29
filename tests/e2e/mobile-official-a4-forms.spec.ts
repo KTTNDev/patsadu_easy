@@ -76,7 +76,7 @@ test.describe('Phase 19: Mobile Official A4 Forms (แบบ อปท. - วส
     await printSheet.getByRole('button', {name: 'ปิดหน้าต่างพิมพ์เอกสาร'}).click();
     await expect(printSheet).toBeHidden();
 
-    // 2. Trigger เล่มบัญชีวัสดุ (A4 Landscape)
+    // 2. Trigger เล่มบัญชีวัสดุทั้งกอง (INV-02 Binder A4 Landscape — identical to PC)
     await page.getByTestId('mobile-print-stockcard-binder-btn').click();
     await expect(printSheet).toBeVisible();
     await expect(previewIframe).toBeVisible({timeout: 15000});
@@ -84,9 +84,9 @@ test.describe('Phase 19: Mobile Official A4 Forms (แบบ อปท. - วส
     const stockCardHtml = await previewIframe.getAttribute('srcdoc');
     expect(stockCardHtml).toContain('size: A4 landscape');
     expect(stockCardHtml).toContain('บัญชีวัสดุ');
-    expect(stockCardHtml).toContain('รับจาก/จ่ายให้');
-    expect(stockCardHtml).toContain('ราคาต่อหน่วย บาท');
-    expect(stockCardHtml).toContain('colspan="3"');
+    expect(stockCardHtml).toContain('รับจาก');
+    expect(stockCardHtml).toContain('จำนวนเงิน');
+    expect(stockCardHtml).toContain('รวมทั้งสิ้น');
     expect(stockCardHtml).toContain('จำนวนอย่างสูง');
     expect(stockCardHtml).toContain('จำนวนอย่างต่ำ');
 

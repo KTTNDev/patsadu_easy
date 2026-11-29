@@ -381,25 +381,55 @@ export function MobileReportsCutOffView({
               </button>
             </div>
 
-            <button
-              type="button"
-              className="mi-btn"
-              data-testid="mobile-print-stockcard-binder-btn"
-              disabled={busy || state.materials.length === 0}
-              onClick={() =>
-                onOpenPrint({
-                  title: `เล่มบัญชีวัสดุ (A4 แนวนอน พ.ศ. ${fiscalYearBE})`,
-                  payload: {
-                    kind: 'MATERIAL_STOCK_CARD',
-                    fiscalYearBE,
-                  },
-                  docxFilename: `เล่มบัญชีวัสดุ-แนวนอน-${fiscalYearBE}.docx`,
-                })
-              }
-            >
-              <BookOpen size={16} />
-              พิมพ์เล่มบัญชีวัสดุ (A4 แนวนอน)
-            </button>
+            <div style={{display: 'grid', gridTemplateColumns: '1fr auto', gap: 6}}>
+              <button
+                type="button"
+                className="mi-btn"
+                data-testid="mobile-print-stockcard-binder-btn"
+                disabled={busy || state.materials.length === 0}
+                onClick={() =>
+                  onOpenPrint({
+                    title: `บัญชีวัสดุทั้งกอง (INV-02 แนวนอน พ.ศ. ${fiscalYearBE})`,
+                    payload: {
+                      kind: 'INV-02',
+                      fiscalYearBE,
+                      landscape: true,
+                      periodMode,
+                      periodStart: periodMode === 'FULL_YEAR' ? undefined : resolvedPeriod.startDateISO,
+                      periodEnd: periodMode === 'FULL_YEAR' ? undefined : resolvedPeriod.endDateISO,
+                      includeCoverPage,
+                    },
+                    docxFilename: `บัญชีวัสดุทั้งกอง-${fiscalYearBE}.docx`,
+                  })
+                }
+              >
+                <BookOpen size={16} />
+                พิมพ์เล่มบัญชีวัสดุทั้งกอง (INV-02 แนวนอน)
+              </button>
+              <button
+                type="button"
+                className="mi-btn"
+                aria-label="โหลด Word บัญชีวัสดุทั้งกอง (INV-02)"
+                style={{width: 'auto', padding: '0 10px'}}
+                disabled={busy || state.materials.length === 0}
+                onClick={() =>
+                  void onDownloadDocx(
+                    {
+                      kind: 'INV-02',
+                      fiscalYearBE,
+                      landscape: true,
+                      periodMode,
+                      periodStart: periodMode === 'FULL_YEAR' ? undefined : resolvedPeriod.startDateISO,
+                      periodEnd: periodMode === 'FULL_YEAR' ? undefined : resolvedPeriod.endDateISO,
+                      includeCoverPage,
+                    },
+                    `บัญชีวัสดุทั้งกอง-${fiscalYearBE}.docx`,
+                  )
+                }
+              >
+                <FileDown size={16} />
+              </button>
+            </div>
 
             {onOpenSettings && (
               <button

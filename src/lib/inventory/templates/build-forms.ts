@@ -524,7 +524,7 @@ export function buildInv02StockCardForm(
   return {
     formCode: 'INV-02',
     title: 'บัญชีวัสดุ',
-    landscape: options.landscape ?? false,
+    landscape: options.landscape ?? true,
     coverPage,
     cards,
   };

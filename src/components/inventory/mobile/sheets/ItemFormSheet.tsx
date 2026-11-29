@@ -11,12 +11,14 @@ interface Props {
   onUploadPhoto: (file: File) => Promise<{fileId: string; previewUrl: string}>;
   onSave: (input: {
     id?: string;
+    code?: string;
     name: string;
     categoryCode: CategoryCode;
     categoryType: string;
     specification: string;
     unit: string;
     storageLocation: string;
+    maxStockQty?: number | null;
     minStockQty: number;
     photoDriveFileId?: string;
     photoUrl?: string;
@@ -31,12 +33,16 @@ export function ItemFormSheet({
   onSave,
   onClose,
 }: Props) {
+  const [code, setCode] = useState(editing?.code ?? '');
   const [name, setName] = useState(editing?.name ?? '');
   const [categoryCode, setCategoryCode] = useState<CategoryCode>(editing?.categoryCode ?? '01');
   const [specification, setSpecification] = useState(editing?.specification ?? '');
   const [unit, setUnit] = useState(editing?.unit ?? 'ชิ้น');
   const [storageLocation, setStorageLocation] = useState(
     editing?.storageLocation ?? 'กองสวัสดิการสังคม',
+  );
+  const [maxStockQty, setMaxStockQty] = useState(
+    editing?.maxStockQty != null ? String(editing.maxStockQty) : '',
   );
   const [minStockQty, setMinStockQty] = useState(String(editing?.minStockQty ?? 5));
   const [photoDriveFileId, setPhotoDriveFileId] = useState(editing?.photoDriveFileId);
@@ -86,12 +92,14 @@ export function ItemFormSheet({
     try {
       await onSave({
         id: editing?.id,
+        code: code.trim(),
         name: name.trim(),
         categoryCode,
         categoryType: selectedCategory.categoryName,
         specification: specification.trim(),
         unit: unit.trim(),
         storageLocation: storageLocation.trim() || 'กองสวัสดิการสังคม',
+        maxStockQty: maxStockQty.trim() === '' ? null : Math.max(0, Number(maxStockQty) || 0),
         minStockQty: Math.max(0, Number(minStockQty) || 0),
         photoDriveFileId,
         photoUrl,
@@ -202,6 +210,15 @@ export function ItemFormSheet({
 
           <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10}}>
             <div className="mi-field">
+              <label htmlFor="mi-item-code">รหัสวัสดุ (ถ้ามี)</label>
+              <input
+                id="mi-item-code"
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                placeholder="เช่น 01-001"
+              />
+            </div>
+            <div className="mi-field">
               <label htmlFor="mi-item-loc">ที่เก็บ</label>
               <input
                 id="mi-item-loc"
@@ -209,8 +226,22 @@ export function ItemFormSheet({
                 onChange={e => setStorageLocation(e.target.value)}
               />
             </div>
+          </div>
+
+          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10}}>
             <div className="mi-field">
-              <label htmlFor="mi-item-min">แจ้งเตือนเมื่อเหลือน้อยกว่า</label>
+              <label htmlFor="mi-item-max">จำนวนอย่างสูง</label>
+              <input
+                id="mi-item-max"
+                type="number"
+                min={0}
+                value={maxStockQty}
+                onChange={e => setMaxStockQty(e.target.value)}
+                placeholder="ไม่จำกัด"
+              />
+            </div>
+            <div className="mi-field">
+              <label htmlFor="mi-item-min">จำนวนอย่างต่ำ (แจ้งเตือน)</label>
               <input
                 id="mi-item-min"
                 type="number"

@@ -317,6 +317,7 @@ export interface CreateMaterialInput {
   specification?: string;
   unit: string;
   storageLocation?: string;
+  maxStockQty?: number | null;
   minStockQty?: number;
   photoDriveFileId?: string;
   photoUrl?: string;
@@ -337,6 +338,7 @@ export function createMaterialItem(
     specification: input.specification ?? '',
     unit: input.unit,
     storageLocation: input.storageLocation ?? 'กองสวัสดิการสังคม',
+    maxStockQty: input.maxStockQty ?? null,
     minStockQty: input.minStockQty ?? 5,
     photoDriveFileId: input.photoDriveFileId,
     photoUrl: input.photoUrl,
