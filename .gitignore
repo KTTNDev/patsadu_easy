@@ -31,3 +31,7 @@ references/inventory/
 # Temporary PDF rendering and visual checks
 tmp/pdfs/
 scripts/__pycache__/
+
+# Electron desktop staging & installer output
+electron-stage/
+releases/electron/

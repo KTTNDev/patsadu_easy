@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>ตั้งค่าเริ่มต้น — ทำงาน ทำงาน ทำงาน v1.0.0</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #E6EBF0;
+      color: #1E293B;
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: #0D1014;
+      color: #F8FAFC;
+      padding: 18px 24px;
+      border-bottom: 1px solid #262E39;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      line-height: 0.95;
+      font-weight: 900;
+      font-style: italic;
+      font-size: 20px;
+    }
+    .brand .l1 { color: #F8FAFC; }
+    .brand .l2 { color: #94A3B8; margin-left: 12px; }
+    .brand .l3 { color: #00E664; margin-left: 24px; }
+    .head-meta { text-align: right; }
+    .head-meta h1 { font-size: 15px; font-weight: 700; color: #F8FAFC; }
+    .head-meta p { font-size: 11.5px; color: #9CA3AF; margin-top: 2px; }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 14px 24px 0;
+    }
+    .step-pill {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #F2F4F7;
+      border: 1px solid #CBD5E1;
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748B;
+      cursor: pointer;
+      text-align: center;
+    }
+    .step-pill.active {
+      background: #14181F;
+      border-color: #00E664;
+      color: #00E664;
+    }
+
+    main {
+      flex: 1;
+      padding: 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: #F2F4F7;
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 18px;
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card.active { display: flex; }
+    .card h2 { font-size: 15px; font-weight: 700; color: #0F172A; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12.5px; font-weight: 600; color: #334155; }
+    .field input, .field textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #0F172A;
+      font: inherit;
+    }
+    .field input:focus, .field textarea:focus {
+      outline: none;
+      background: #FFFFFF;
+      border-color: #00B850;
+      box-shadow: 0 0 0 2px rgba(0, 230, 100, 0.22);
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .path-preview {
+      background: #E6EBF0;
+      border: 1px dashed #94A3B8;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      color: #334155;
+      display: grid;
+      gap: 4px;
+    }
+    .path-preview code { font-family: Consolas, monospace; color: #0F172A; }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1E293B;
+      cursor: pointer;
+    }
+    .check-row input { width: 16px; height: 16px; accent-color: #00B850; }
+    .status-box {
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      display: none;
+    }
+    .status-box.ok { display: block; background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+    .status-box.err { display: block; background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+
+    footer {
+      background: #0D1014;
+      border-top: 1px solid #262E39;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    button {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid #2A323F;
+      background: #181D25;
+      color: #E2E8F0;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    button:hover:not(:disabled) {
+      border-color: #00E664;
+      color: #00E664;
+      background: #0D1014;
+    }
+    button.primary {
+      background: #00E664;
+      border-color: #00E664;
+      color: #090B0D;
+      font-weight: 700;
+    }
+    button.primary:hover:not(:disabled) {
+      background: #00FF66;
+      color: #090B0D;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .credit { font-size: 11px; color: #9CA3AF; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="l1">ทำงาน</span>
+      <span class="l2">ทำงาน</span>
+      <span class="l3">ทำงาน</span>
+    </div>
+    <div class="head-meta">
+      <h1>ตั้งค่าเริ่มต้นโปรแกรม (v1.0.0)</h1>
+      <p>เลือกพื้นที่เก็บไฟล์ ข้อมูลหน่วยงาน และการเชื่อมต่อคลาวด์</p>
+    </div>
+  </header>
+
+  <div class="steps">
+    <div class="step-pill active" data-step="1">1. พื้นที่เก็บไฟล์</div>
+    <div class="step-pill" data-step="2">2. ข้อมูลหน่วยงาน</div>
+    <div class="step-pill" data-step="3">3. Google Sheets (เสริม)</div>
+  </div>
+
+  <main>
+    <div id="statusBox" class="status-box"></div>
+
+    <!-- Step 1 -->
+    <section class="card active" id="step-1">
+      <h2>1. เลือกโฟลเดอร์พื้นที่เก็บฐานข้อมูลและเอกสาร</h2>
+      <div class="field">
+        <label for="dataDir">โฟลเดอร์เก็บข้อมูลหลัก</label>
+        <div class="row">
+          <input id="dataDir" type="text" readonly />
+          <button type="button" id="btnPickFolder">เลือกโฟลเดอร์…</button>
+        </div>
+      </div>
+      <div class="path-preview">
+        <div>ฐานข้อมูล SQLite: <code id="previewDb"></code></div>
+        <div>ไฟล์แนบและเอกสาร Export: <code id="previewFiles"></code></div>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="launchOnStartup" />
+        เปิดโปรแกรมอัตโนมัติเมื่อเปิดเครื่อง Windows
+      </label>
+    </section>
+
+    <!-- Step 2 -->
+    <section class="card" id="step-2">
+      <h2>2. ข้อมูลหน่วยงานเริ่มต้น</h2>
+      <div class="field">
+        <label for="orgName">ชื่อหน่วยงาน / เทศบาล</label>
+        <input id="orgName" type="text" placeholder="เทศบาลตำบลฉลอง" />
+      </div>
+      <div class="field">
+        <label for="deptName">ชื่อกอง / ฝ่าย</label>
+        <input id="deptName" type="text" placeholder="กองสวัสดิการสังคม" />
+      </div>
+      <div class="field">
+        <label for="portInput">พอร์ตภายในเครื่อง (ค่าเริ่มต้น 3140)</label>
+        <input id="portInput" type="number" min="3000" max="65000" />
+      </div>
+    </section>
+
+    <!-- Step 3 -->
+    <section class="card" id="step-3">
+      <h2>3. เชื่อมต่อ Google Sheets คลังพัสดุ (ข้ามได้หากใช้แบบ Offline)</h2>
+      <label class="check-row">
+        <input type="checkbox" id="googleSheetsEnabled" />
+        เปิดใช้งานการซิงก์คลังพัสดุกับ Google Sheets
+      </label>
+      <div id="sheetsFields" style="display:none; flex-direction:column; gap:10px;">
+        <div class="row">
+          <button type="button" id="btnPickJson">นำเข้าไฟล์ Service Account (.json)…</button>
+          <span id="saStatus" style="font-size:12px; color:#475569;"></span>
+        </div>
+        <div class="field">
+          <label for="sheetId">Google Spreadsheet ID</label>
+          <input id="sheetId" type="text" placeholder="1MKLt9qpzg_97NNBZhn..." />
+        </div>
+        <div class="field">
+          <label for="driveFolderId">Google Drive Folder ID (เก็บรูปพัสดุ — เว้นว่างได้)</label>
+          <input id="driveFolderId" type="text" placeholder="1VNAbpL1yPJORNfa..." />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span class="credit">พัฒนาระบบโดย นายกิตตินันท์ พลรบ · กองสวัสดิการสังคม เทศบาลตำบลฉลอง</span>
+    <div class="row">
+      <button type="button" id="btnPrev" disabled>ย้อนกลับ</button>
+      <button type="button" id="btnNext" class="primary">ถัดไป</button>
+      <button type="button" id="btnFinish" class="primary" style="display:none;">บันทึกและเริ่มใช้งาน</button>
+    </div>
+  </footer>
+
+  <script>
+    let step = 1;
+    let saEmail = '';
+    let saPrivateKey = '';
+
+    const els = {
+      dataDir: document.getElementById('dataDir'),
+      previewDb: document.getElementById('previewDb'),
+      previewFiles: document.getElementById('previewFiles'),
+      launchOnStartup: document.getElementById('launchOnStartup'),
+      orgName: document.getElementById('orgName'),
+      deptName: document.getElementById('deptName'),
+      portInput: document.getElementById('portInput'),
+      googleSheetsEnabled: document.getElementById('googleSheetsEnabled'),
+      sheetsFields: document.getElementById('sheetsFields'),
+      sheetId: document.getElementById('sheetId'),
+      driveFolderId: document.getElementById('driveFolderId'),
+      saStatus: document.getElementById('saStatus'),
+      statusBox: document.getElementById('statusBox'),
+      btnPrev: document.getElementById('btnPrev'),
+      btnNext: document.getElementById('btnNext'),
+      btnFinish: document.getElementById('btnFinish'),
+    };
+
+    function updatePreviews() {
+      const dir = els.dataDir.value || '';
+      els.previewDb.textContent = dir ? dir + '\\ฐานข้อมูล\\sarabun.sqlite' : '';
+      els.previewFiles.textContent = dir ? dir + '\\เอกสารส่งออก' : '';
+    }
+
+    function showStatus(text, isErr) {
+      els.statusBox.textContent = text;
+      els.statusBox.className = 'status-box ' + (isErr ? 'err' : 'ok');
+    }
+
+    function setStep(next) {
+      step = Math.max(1, Math.min(3, next));
+      document.querySelectorAll('.card').forEach((c, idx) => c.classList.toggle('active', idx + 1 === step));
+      document.querySelectorAll('.step-pill').forEach((p, idx) => p.classList.toggle('active', idx + 1 === step));
+      els.btnPrev.disabled = step === 1;
+      els.btnNext.style.display = step < 3 ? 'inline-block' : 'none';
+      els.btnFinish.style.display = step === 3 ? 'inline-block' : 'none';
+    }
+
+    document.querySelectorAll('.step-pill').forEach(p => {
+      p.addEventListener('click', () => setStep(Number(p.dataset.step)));
+    });
+    els.btnPrev.addEventListener('click', () => setStep(step - 1));
+    els.btnNext.addEventListener('click', () => setStep(step + 1));
+
+    els.googleSheetsEnabled.addEventListener('change', () => {
+      els.sheetsFields.style.display = els.googleSheetsEnabled.checked ? 'flex' : 'none';
+    });
+
+    document.getElementById('btnPickFolder').addEventListener('click', async () => {
+      const picked = await window.desktopWizard.pickFolder();
+      if (picked) {
+        els.dataDir.value = picked;
+        updatePreviews();
+      }
+    });
+
+    document.getElementById('btnPickJson').addEventListener('click', async () => {
+      const res = await window.desktopWizard.pickServiceAccountJson();
+      if (!res) return;
+      if (res.error) {
+        showStatus(res.error, true);
+        return;
+      }
+      saEmail = res.email;
+      saPrivateKey = res.privateKey;
+      els.saStatus.textContent = 'นำเข้าแล้ว: ' + saEmail;
+      showStatus('อ่านไฟล์ Service Account สำเร็จ (' + saEmail + ')', false);
+    });
+
+    els.btnFinish.addEventListener('click', async () => {
+      if (!els.dataDir.value.trim()) {
+        setStep(1);
+        showStatus('กรุณาเลือกโฟลเดอร์เก็บข้อมูล', true);
+        return;
+      }
+      if (els.googleSheetsEnabled.checked && (!els.sheetId.value.trim() || !saEmail || !saPrivateKey)) {
+        showStatus('กรุณานำเข้าไฟล์ Service Account JSON และกรอก Spreadsheet ID', true);
+        return;
+      }
+      els.btnFinish.disabled = true;
+      els.btnFinish.textContent = 'กำลังเริ่มโปรแกรม…';
+      try {
+        const res = await window.desktopWizard.saveAndLaunch({
+          dataDir: els.dataDir.value.trim(),
+          organizationName: els.orgName.value.trim() || 'เทศบาลตำบลฉลอง',
+          departmentName: els.deptName.value.trim() || 'กองสวัสดิการสังคม',
+          port: Number(els.portInput.value) || 3140,
+          launchOnStartup: els.launchOnStartup.checked,
+          googleSheetsEnabled: els.googleSheetsEnabled.checked,
+          inventorySpreadsheetId: els.sheetId.value.trim(),
+          inventoryDriveFolderId: els.driveFolderId.value.trim(),
+          googleServiceAccountEmail: saEmail,
+          googlePrivateKey: saPrivateKey,
+        });
+        if (res && res.error) {
+          showStatus(res.error, true);
+          els.btnFinish.disabled = false;
+          els.btnFinish.textContent = 'บันทึกและเริ่มใช้งาน';
+        }
+      } catch (e) {
+        showStatus('เริ่มโปรแกรมไม่สำเร็จ: ' + (e.message || e), true);
+        els.btnFinish.disabled = false;
+        els.btnFinish.textContent = 'บันทึกและเริ่มใช้งาน';
+      }
+    });
+
+    window.desktopWizard.getConfig().then(cfg => {
+      els.dataDir.value = cfg.dataDir || '';
+      els.orgName.value = cfg.organizationName || 'เทศบาลตำบลฉลอง';
+      els.deptName.value = cfg.departmentName || 'กองสวัสดิการสังคม';
+      els.portInput.value = cfg.port || 3140;
+      els.launchOnStartup.checked = Boolean(cfg.launchOnStartup);
+      els.googleSheetsEnabled.checked = Boolean(cfg.googleSheetsEnabled);
+      els.sheetsFields.style.display = els.googleSheetsEnabled.checked ? 'flex' : 'none';
+      els.sheetId.value = cfg.inventorySpreadsheetId || '';
+      els.driveFolderId.value = cfg.inventoryDriveFolderId || '';
+      saEmail = cfg.googleServiceAccountEmail || '';
+      saPrivateKey = cfg.googlePrivateKey || '';
+      if (saEmail) els.saStatus.textContent = 'ตั้งค่าไว้แล้ว: ' + saEmail;
+      updatePreviews();
+    });
+  </script>
+</body>
+</html>

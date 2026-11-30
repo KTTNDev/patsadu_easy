@@ -264,42 +264,23 @@ export function WorkspaceNavigation({
           </div>
         </div>
 
-        <div className="sidebar-bottom">
-          {alertSlot && <div className="rail-alert-slot">{alertSlot}</div>}
-          {!local && (
-            <button
-              type="button"
-              className="rail-bottom-btn"
-              aria-label="ออกจากระบบ"
-              title="ออกจากระบบ"
-              onClick={onLogout}
-            >
-              <LogOut size={16} strokeWidth={1.75} />
-              <span className="rail-label">ออกจากระบบ</span>
-            </button>
-          )}
-          <div
-            className={`sidebar-credit ${isCollapsed ? "is-collapsed" : ""}`}
-            data-testid="sidebar-developer-credit"
-            title="พัฒนาระบบโดย นายกิตตินันท์ พลรบ · เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง"
-          >
-            <img
-              src="/chalong-logo.jpg"
-              alt="เทศบาลตำบลฉลอง"
-              width={18}
-              height={18}
-              className="sidebar-credit-avatar"
-            />
-            {!isCollapsed && (
-              <div className="sidebar-credit-text">
-                <div className="sidebar-credit-author">นายกิตตินันท์ พลรบ</div>
-                <div className="sidebar-credit-role">
-                  จพง.ธุรการปฏิบัติงาน · กองสวัสดิการสังคม ทต.ฉลอง
-                </div>
-              </div>
+        {(alertSlot || !local) && (
+          <div className="sidebar-bottom">
+            {alertSlot && <div className="rail-alert-slot">{alertSlot}</div>}
+            {!local && (
+              <button
+                type="button"
+                className="rail-bottom-btn"
+                aria-label="ออกจากระบบ"
+                title="ออกจากระบบ"
+                onClick={onLogout}
+              >
+                <LogOut size={16} strokeWidth={1.75} />
+                <span className="rail-label">ออกจากระบบ</span>
+              </button>
             )}
           </div>
-        </div>
+        )}
       </aside>
     </>
   );

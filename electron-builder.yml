@@ -1,0 +1,36 @@
+appId: th.go.chalong.workworkwork
+productName: WorkWorkWork
+copyright: Copyright © 2026 Kittinan Phonrob · Chalong Municipality
+directories:
+  output: releases/electron
+files:
+  - electron/**/*
+  - package.json
+extraResources:
+  - from: electron-stage/app
+    to: standalone
+    filter:
+      - "**/*"
+      - "!**/.env*"
+  - from: electron-stage/app-icon.png
+    to: app-icon.png
+win:
+  icon: electron-stage/app-icon.ico
+  artifactName: WorkWorkWork-Setup-1.0.0.exe
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ทำงาน ทำงาน ทำงาน
+  deleteAppDataOnUninstall: false
+  unicode: true
+  installerLanguages:
+    - th_TH
+    - en_US
