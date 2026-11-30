@@ -12,6 +12,8 @@ extraResources:
     filter:
       - "**/*"
       - "!**/.env*"
+  - from: electron-stage/runtime
+    to: runtime
   - from: electron-stage/app-icon.png
     to: app-icon.png
 win:

@@ -93,22 +93,37 @@ function findFreePort(startPort) {
   });
 }
 
-function waitForServer(port, timeoutMs = 45000) {
+function resolveNodeBinary() {
+  const candidates = [
+    path.join(process.resourcesPath, 'runtime', 'node.exe'),
+    path.join(__dirname, '..', 'electron-stage', 'runtime', 'node.exe'),
+    path.join(__dirname, '..', '.desktop', 'runtime', 'node.exe'),
+  ];
+  const found = candidates.find(p => fs.existsSync(p));
+  return found || 'node.exe';
+}
+
+function waitForServer(port, timeoutMs = 45000, getEarlyError = () => '') {
   const startedAt = Date.now();
   return new Promise((resolve, reject) => {
     const check = () => {
+      const early = getEarlyError();
+      if (early) {
+        reject(new Error(early));
+        return;
+      }
       if (Date.now() - startedAt > timeoutMs) {
         reject(new Error('เซิร์ฟเวอร์ใช้เวลาเริ่มต้นนานเกินกำหนด'));
         return;
       }
-      const req = http.get(`http://127.0.0.1:${port}/`, res => {
+      const req = http.get(`http://127.0.0.1:${port}/api/health`, res => {
         res.resume();
         resolve();
       });
-      req.on('error', () => setTimeout(check, 350));
+      req.on('error', () => setTimeout(check, 300));
       req.setTimeout(1500, () => {
         req.destroy();
-        setTimeout(check, 350);
+        setTimeout(check, 300);
       });
     };
     check();
@@ -143,7 +158,6 @@ async function startEmbeddedServer(cfg) {
 
   const env = {
     ...process.env,
-    ELECTRON_RUN_AS_NODE: '1',
     NODE_ENV: 'production',
     PORT: String(activePort),
     HOSTNAME: '127.0.0.1',
@@ -171,20 +185,33 @@ async function startEmbeddedServer(cfg) {
     delete env.INVENTORY_DRIVE_FOLDER_ID;
   }
 
-  serverProcess = spawn(process.execPath, [serverJs], {
+  let stderrBuf = '';
+  let earlyExitErr = '';
+  const nodeBin = resolveNodeBinary();
+
+  serverProcess = spawn(nodeBin, [serverJs], {
     cwd: standaloneDir,
     env,
     stdio: 'pipe',
     windowsHide: true,
   });
 
+  serverProcess.stderr?.on('data', chunk => {
+    stderrBuf = (stderrBuf + chunk.toString('utf8')).slice(-1200);
+  });
+
+  serverProcess.on('error', err => {
+    earlyExitErr = `ไม่สามารถเปิด Node.js runtime (${nodeBin}): ${err.message}`;
+  });
+
   serverProcess.on('exit', code => {
     if (!isQuitting && code !== 0 && code !== null) {
-      console.error('[electron] Next.js server exited with code', code);
+      earlyExitErr = `เซิร์ฟเวอร์หยุดทำงาน (code ${code})${stderrBuf ? `\n${stderrBuf.trim()}` : ''}`;
+      console.error('[electron] Next.js server exited with code', code, stderrBuf);
     }
   });
 
-  await waitForServer(activePort);
+  await waitForServer(activePort, 45000, () => earlyExitErr);
 }
 
 function showSplash() {

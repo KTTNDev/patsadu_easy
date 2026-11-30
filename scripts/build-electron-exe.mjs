@@ -90,6 +90,11 @@ async function main() {
     {recursive: true},
   );
 
+  // Bundle standalone Node.js runtime so packaged Electron app never relies on ELECTRON_RUN_AS_NODE
+  const runtimeStageDir = path.join(stageDir, 'runtime');
+  fs.mkdirSync(runtimeStageDir, {recursive: true});
+  fs.copyFileSync(process.execPath, path.join(runtimeStageDir, 'node.exe'));
+
   console.log('=== [4/4] Packaging Electron Windows NSIS Installer (.exe) ===');
   runCmd('npx.cmd', ['electron-builder', '--config', 'electron-builder.yml', '--win', 'nsis']);
 
