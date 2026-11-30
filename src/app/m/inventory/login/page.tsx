@@ -1,22 +1,47 @@
 'use client';
-import {useEffect, useState} from 'react';
-import {useRouter} from 'next/navigation';
-import {Delete, LogIn} from 'lucide-react';
+import {Suspense, useEffect, useState} from 'react';
+import {useRouter, useSearchParams} from 'next/navigation';
+import {Delete, LogIn, ShieldAlert} from 'lucide-react';
 import {ChalongLoadingOverlay} from '@/components/inventory/ChalongLoadingOverlay';
 import {DeveloperCreditFooter} from '@/components/inventory/DeveloperCreditFooter';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'BACK'] as const;
 
-export default function MobileInventoryPinLoginPage() {
+const ERROR_TEXT: Record<string, string> = {
+  unauthorized: 'อีเมลนี้ยังไม่มีสิทธิ์เข้าใช้งานระบบ กรุณาติดต่อผู้ดูแลระบบเพื่อเพิ่มชื่อในตาราง AuthorizedUsers',
+  cancelled: 'ยกเลิกการเข้าสู่ระบบด้วย Google แล้ว',
+  invalid_state: 'เซสชันการเข้าสู่ระบบหมดอายุ กรุณากดเข้าสู่ระบบใหม่อีกครั้ง',
+  unverified_email: 'บัญชี Google นี้ยังไม่ได้ยืนยันอีเมล',
+  not_configured: 'ยังไม่ได้ตั้งค่า GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET บนเซิร์ฟเวอร์',
+  token_failed: 'ไม่สามารถเชื่อมต่อกับ Google OAuth ได้ กรุณาลองใหม่',
+  userinfo_failed: 'ไม่สามารถดึงข้อมูลบัญชี Google ได้ กรุณาลองใหม่',
+  server_error: 'เกิดข้อผิดพลาดในการตรวจสอบสิทธิ์ กรุณาลองใหม่อีกครั้ง',
+};
+
+function MobileInventoryLoginInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [googleConfigured, setGoogleConfigured] = useState(true);
+  const [pinEnabled, setPinEnabled] = useState(false);
+
+  const urlError = searchParams.get('error') ?? '';
+  const deniedEmail = searchParams.get('email') ?? '';
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
+    fetch('/api/inventory/auth/me', {cache: 'no-store'})
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: {googleConfigured?: boolean; pinEnabled?: boolean} | null) => {
+        if (!data) return;
+        setGoogleConfigured(Boolean(data.googleConfigured));
+        setPinEnabled(Boolean(data.pinEnabled));
+      })
+      .catch(() => undefined);
   }, []);
 
   async function submitPin(value: string) {
@@ -58,6 +83,12 @@ export default function MobileInventoryPinLoginPage() {
     setPin(prev => prev + k);
   }
 
+  const displayError =
+    error ||
+    (urlError
+      ? `${ERROR_TEXT[urlError] || 'เข้าสู่ระบบไม่สำเร็จ'}${deniedEmail ? ` (${deniedEmail})` : ''}`
+      : '');
+
   return (
     <main
       style={{
@@ -71,11 +102,11 @@ export default function MobileInventoryPinLoginPage() {
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
-      <ChalongLoadingOverlay visible={busy} label="กำลังตรวจสอบรหัส PIN และเข้าสู่ระบบ…" />
+      <ChalongLoadingOverlay visible={busy} label="กำลังตรวจสอบสิทธิ์และเข้าสู่ระบบ…" />
       <section
         style={{
           width: '100%',
-          maxWidth: 360,
+          maxWidth: 372,
           background: '#fff',
           border: '1px solid rgba(228, 228, 231, 0.9)',
           borderRadius: 20,
@@ -106,117 +137,165 @@ export default function MobileInventoryPinLoginPage() {
             คลังพัสดุกองสวัสดิการสังคม
           </h1>
           <p style={{margin: '4px 0 0', fontSize: '0.8rem', color: '#71717a'}}>
-            เทศบาลตำบลฉลอง · กรอกรหัส PIN เข้าใช้งาน
+            เทศบาลตำบลฉลอง · ยืนยันตัวตนก่อนเข้าใช้งาน
           </p>
         </div>
 
-        <input
-          type="password"
-          inputMode="numeric"
-          aria-label="รหัส PIN เข้าใช้งาน"
-          value={pin}
-          onChange={e => {
-            setError('');
-            setPin(e.target.value.replace(/\D/g, '').slice(0, 12));
-          }}
-          onKeyDown={e => {
-            if (e.key === 'Enter') void submitPin(pin);
-          }}
-          placeholder="••••••"
-          style={{
-            width: '100%',
-            minHeight: 50,
-            textAlign: 'center',
-            fontSize: '1.5rem',
-            letterSpacing: '0.35em',
-            borderRadius: 12,
-            border: '1.5px solid #cbd5e1',
-            background: '#f8fafc',
-            color: '#0f172a',
-          }}
-        />
-
-        {error && (
+        {displayError && (
           <div
             role="alert"
             style={{
               width: '100%',
               background: '#fef2f2',
-              border: '1px solid #fca5a5',
-              color: '#b91c1c',
-              borderRadius: 10,
-              padding: '8px 12px',
-              fontSize: '0.82rem',
-              textAlign: 'center',
-              fontWeight: 600,
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              color: '#991b1b',
+              borderRadius: 12,
+              padding: '10px 12px',
+              fontSize: '0.78rem',
+              lineHeight: 1.45,
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 8,
             }}
           >
-            {error}
+            <ShieldAlert size={16} style={{flexShrink: 0, marginTop: 1}} />
+            <span>{displayError}</span>
           </div>
         )}
 
-        <div
-          style={{
-            width: '100%',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: 10,
-          }}
-        >
-          {KEYS.map(k => (
-            <button
-              key={k}
-              type="button"
-              disabled={busy}
-              aria-label={k === 'BACK' ? 'ลบตัวเลขล่าสุด' : k === 'C' ? 'ล้างรหัส' : `เลข ${k}`}
-              onClick={() => handleKey(k)}
+        {googleConfigured && (
+          <a
+            href="/api/inventory/auth/google"
+            onClick={() => setBusy(true)}
+            style={{
+              width: '100%',
+              minHeight: 46,
+              borderRadius: 12,
+              background: '#18181b',
+              color: '#fff',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              boxShadow: '0 4px 14px rgba(24, 24, 27, 0.16)',
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.2-4.8 9.2-7.3 0-.5-.1-.9-.1-1.3H12z"
+              />
+            </svg>
+            <span>เข้าสู่ระบบด้วย Google</span>
+          </a>
+        )}
+
+        {(pinEnabled || !googleConfigured) && (
+          <>
+            {googleConfigured && (
+              <div style={{fontSize: '0.72rem', color: '#a1a1aa'}}>หรือกรอกรหัส PIN</div>
+            )}
+
+            <input
+              type="password"
+              inputMode="numeric"
+              aria-label="รหัส PIN เข้าใช้งาน"
+              value={pin}
+              onChange={e => {
+                setError('');
+                setPin(e.target.value.replace(/\D/g, '').slice(0, 12));
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') void submitPin(pin);
+              }}
+              placeholder="กรอกรหัส PIN"
               style={{
-                minHeight: 54,
-                borderRadius: 14,
-                border: '1px solid #e2e8f0',
-                background: k === 'C' || k === 'BACK' ? '#f1f5f9' : '#fff',
-                color: '#0f172a',
-                fontSize: k === 'C' ? '0.9rem' : '1.25rem',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
+                width: '100%',
+                height: 46,
+                textAlign: 'center',
+                fontSize: '1.25rem',
+                letterSpacing: '0.28em',
+                borderRadius: 12,
+                border: '1px solid #d4d4d8',
+                background: '#fafafa',
+                color: '#18181b',
+              }}
+            />
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: 8,
+                width: '100%',
               }}
             >
-              {k === 'BACK' ? <Delete size={20} /> : k === 'C' ? 'ล้าง' : k}
-            </button>
-          ))}
-        </div>
+              {KEYS.map(k => (
+                <button
+                  key={k}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleKey(k)}
+                  style={{
+                    height: 48,
+                    borderRadius: 12,
+                    border: '1px solid rgba(228, 228, 231, 0.9)',
+                    background: k === 'C' || k === 'BACK' ? '#f4f4f5' : '#fff',
+                    color: '#18181b',
+                    fontSize: '1rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {k === 'BACK' ? <Delete size={18} /> : k}
+                </button>
+              ))}
+            </div>
 
-        <button
-          type="button"
-          disabled={busy || !pin.length}
-          onClick={() => void submitPin(pin)}
-          style={{
-            width: '100%',
-            minHeight: 48,
-            borderRadius: 12,
-            border: 'none',
-            background: '#047857',
-            color: '#fff',
-            fontSize: '0.95rem',
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            cursor: 'pointer',
-            opacity: busy || !pin.length ? 0.55 : 1,
-          }}
-        >
-          <LogIn size={18} />
-          {busy ? 'กำลังตรวจสอบ…' : 'เข้าสู่ระบบคลังพัสดุ'}
-        </button>
+            <button
+              type="button"
+              disabled={busy || !pin}
+              onClick={() => void submitPin(pin)}
+              style={{
+                width: '100%',
+                minHeight: 46,
+                borderRadius: 12,
+                border: 0,
+                background: '#047857',
+                color: '#fff',
+                fontSize: '0.92rem',
+                fontWeight: 700,
+                cursor: busy || !pin ? 'not-allowed' : 'pointer',
+                opacity: busy || !pin ? 0.55 : 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+              }}
+            >
+              <LogIn size={17} />
+              <span>เข้าสู่ระบบด้วย PIN</span>
+            </button>
+          </>
+        )}
       </section>
-      <div style={{width: '100%', maxWidth: 360}}>
+      <div style={{width: '100%', maxWidth: 372}}>
         <DeveloperCreditFooter compact />
       </div>
     </main>
+  );
+}
+
+export default function MobileInventoryPinLoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <MobileInventoryLoginInner />
+    </Suspense>
   );
 }

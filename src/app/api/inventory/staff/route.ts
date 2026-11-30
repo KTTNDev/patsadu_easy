@@ -14,6 +14,7 @@ import {
   listActiveStaffSorted,
   updateStaffMember,
 } from '@/lib/inventory/mobile-service';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -89,6 +90,12 @@ export async function POST(request: Request) {
       updatedAt: record.updatedAt,
     });
     const createdStaff = sync.staffDirectory.find(s => s.id === createdStaffId);
+    await recordInventoryAudit(request, {
+      action: 'CREATE',
+      entityType: 'STAFF',
+      entityId: createdStaffId,
+      summary: `เพิ่มรายชื่อเจ้าหน้าที่: ${input.fullName} (${input.position})`,
+    });
     return Response.json({staff: createdStaff, sync}, {headers: PRIVATE_HEADERS});
   } catch (e) {
     return exportFailure(e);

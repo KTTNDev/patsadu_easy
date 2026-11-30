@@ -17,6 +17,7 @@ import {
 } from '@/lib/inventory/mobile-service';
 import {InventoryConflictError} from '@/lib/inventory/repository';
 import {ISODateSchema} from '@/lib/inventory/schema';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -61,6 +62,14 @@ export async function POST(request: Request) {
       createdId = res.requisition.id;
       return res.state;
     });
+    const createdReq = record.data.requisitions.find(r => r.id === createdId);
+    await recordInventoryAudit(request, {
+      action: input.mode === 'COMMIT_NOW' ? 'COMMIT' : 'CREATE',
+      entityType: 'REQUISITION',
+      entityId: createdId,
+      summary: `${input.mode === 'COMMIT_NOW' ? 'เบิกและตัดสต๊อกทันที' : 'สร้างใบเบิกวัสดุ'} ${createdReq ? `${createdReq.requisitionRunningNo}/${createdReq.fiscalYearBE}` : ''} (${input.requesterName}, ${input.lines.length} รายการ)`,
+      detail: {requesterName: input.requesterName, mode: input.mode, lineCount: input.lines.length},
+    });
     return Response.json(
       {
         createdId,
@@ -102,6 +111,13 @@ export async function PATCH(request: Request) {
         };
       }
       return res.state;
+    });
+    const targetReq = record.data.requisitions.find(r => r.id === input.requisitionId);
+    await recordInventoryAudit(request, {
+      action: input.action === 'COMMIT_AFTER_SIGNATURE' ? 'COMMIT' : 'CANCEL',
+      entityType: 'REQUISITION',
+      entityId: input.requisitionId,
+      summary: `${input.action === 'COMMIT_AFTER_SIGNATURE' ? 'ยืนยันจ่ายและตัดสต๊อกใบเบิก' : 'ยกเลิกใบเบิก'} ${targetReq ? `${targetReq.requisitionRunningNo}/${targetReq.fiscalYearBE} (${targetReq.requesterName})` : input.requisitionId}`,
     });
     return Response.json(
       {

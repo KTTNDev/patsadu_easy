@@ -85,6 +85,7 @@ export function WorkspaceNavigation({
 }: Props) {
   const sidebar = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const isCollapsed = collapsed && !mobileOpen;
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -133,7 +134,7 @@ export function WorkspaceNavigation({
         ref={sidebar}
         className={`sidebar ${mobileOpen ? "open" : ""}`}
         aria-label="เมนูหลัก"
-        data-rail-collapsed={collapsed}
+        data-rail-collapsed={isCollapsed}
       >
         <div className="sidebar-heading">
           <a
@@ -146,7 +147,7 @@ export function WorkspaceNavigation({
               onNavigate("home");
             }}
           >
-            <WorkBrandMark collapsed={collapsed} />
+            <WorkBrandMark collapsed={isCollapsed} />
           </a>
           <button
             type="button"
@@ -255,7 +256,7 @@ export function WorkspaceNavigation({
                 <span className="nav-label">ตั้งค่าระบบ</span>
                 <span
                   className={`rail-status-dot ${connected ? "is-online" : ""}`}
-                  style={{marginLeft: collapsed ? 0 : "auto"}}
+                  style={{marginLeft: isCollapsed ? 0 : "auto"}}
                   aria-hidden="true"
                 />
               </button>
@@ -278,7 +279,7 @@ export function WorkspaceNavigation({
             </button>
           )}
           <div
-            className={`sidebar-credit ${collapsed ? "is-collapsed" : ""}`}
+            className={`sidebar-credit ${isCollapsed ? "is-collapsed" : ""}`}
             data-testid="sidebar-developer-credit"
             title="พัฒนาระบบโดย นายกิตตินันท์ พลรบ · เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง"
           >
@@ -289,7 +290,7 @@ export function WorkspaceNavigation({
               height={18}
               className="sidebar-credit-avatar"
             />
-            {!collapsed && (
+            {!isCollapsed && (
               <div className="sidebar-credit-text">
                 <div className="sidebar-credit-author">นายกิตตินันท์ พลรบ</div>
                 <div className="sidebar-credit-role">

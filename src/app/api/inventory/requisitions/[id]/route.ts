@@ -14,6 +14,7 @@ import {
 import {buildMobileSyncPayload} from '@/lib/inventory/mobile-service';
 import {InventoryConflictError} from '@/lib/inventory/repository';
 import {ISODateSchema} from '@/lib/inventory/schema';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -51,6 +52,13 @@ export async function PATCH(
     const record = await repo.update(
       state => updateRequisitionDraftOrPending(state, id, input).state,
     );
+    const edited = record.data.requisitions.find(r => r.id === id);
+    await recordInventoryAudit(request, {
+      action: 'UPDATE',
+      entityType: 'REQUISITION',
+      entityId: id,
+      summary: `แก้ไขใบเบิกวัสดุ ${edited ? `${edited.requisitionRunningNo}/${edited.fiscalYearBE} (${edited.requesterName})` : id}`,
+    });
     return Response.json(
       {
         requisitionId: id,
@@ -86,6 +94,13 @@ export async function DELETE(
       const res = deleteOrCancelRequisition(state, id);
       action = res.action;
       return res.state;
+    });
+    const finalAction = action as 'DELETED' | 'CANCELLED';
+    await recordInventoryAudit(request, {
+      action: finalAction === 'DELETED' ? 'DELETE' : 'CANCEL',
+      entityType: 'REQUISITION',
+      entityId: id,
+      summary: `${finalAction === 'DELETED' ? 'ลบใบเบิกวัสดุ' : 'ยกเลิกใบเบิกวัสดุ'} (${id})`,
     });
     return Response.json(
       {

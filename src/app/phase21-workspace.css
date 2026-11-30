@@ -300,13 +300,13 @@ body {
   min-width: 0;
 }
 
-.app-shell.sidebar-collapsed .brand-copy,
-.app-shell.sidebar-collapsed .rail-label,
-.app-shell.sidebar-collapsed .nav-label,
-.app-shell.sidebar-collapsed .nav-count,
-.app-shell.sidebar-collapsed .nav-caption,
-.app-shell.sidebar-collapsed .account-copy,
-.app-shell.sidebar-collapsed .rail-kbd {
+.sidebar[data-rail-collapsed="true"] .brand-copy,
+.sidebar[data-rail-collapsed="true"] .rail-label,
+.sidebar[data-rail-collapsed="true"] .nav-label,
+.sidebar[data-rail-collapsed="true"] .nav-count,
+.sidebar[data-rail-collapsed="true"] .nav-caption,
+.sidebar[data-rail-collapsed="true"] .account-copy,
+.sidebar[data-rail-collapsed="true"] .rail-kbd {
   display: none !important;
 }
 
@@ -1065,6 +1065,26 @@ body {
   .app-shell .sidebar,
   .app-shell.sidebar-collapsed .sidebar {
     width: 220px;
+    align-items: stretch;
+    padding: 10px 8px;
+  }
+  .app-shell.sidebar-collapsed .sidebar.open .sidebar-heading {
+    flex-direction: row;
+    padding: 0 2px;
+  }
+  .app-shell.sidebar-collapsed .sidebar.open .rail-cmd-trigger,
+  .app-shell.sidebar-collapsed .sidebar.open .new-document,
+  .app-shell.sidebar-collapsed .sidebar.open nav button,
+  .app-shell.sidebar-collapsed .sidebar.open .sidebar-bottom .rail-bottom-btn {
+    width: 100%;
+    padding: 0 9px;
+    justify-content: flex-start;
+  }
+  .app-shell.sidebar-collapsed .sidebar.open .new-document {
+    justify-content: center;
+  }
+  .app-shell.sidebar-collapsed .sidebar.open .new-document span {
+    display: inline;
   }
 }
 

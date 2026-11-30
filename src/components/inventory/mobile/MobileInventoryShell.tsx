@@ -12,6 +12,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  ShieldCheck,
   ShoppingBag,
   Users,
   X,
@@ -53,6 +54,7 @@ import {ItemFormSheet} from './sheets/ItemFormSheet';
 import {QuickIntakeSheet} from './sheets/QuickIntakeSheet';
 import {MobileA4PrintSheet} from './sheets/MobileA4PrintSheet';
 import {OptWsSettingsSheet} from './sheets/OptWsSettingsSheet';
+import {SecurityAuditSheet} from './sheets/SecurityAuditSheet';
 import './mobile-inventory.css';
 
 type MobileTab = 'withdraw' | 'pending' | 'manage' | 'assets' | 'reports';
@@ -106,6 +108,7 @@ export function MobileInventoryShell() {
   const [intakeMaterialId, setIntakeMaterialId] = useState<string | undefined>(undefined);
   const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
+  const [securitySheetOpen, setSecuritySheetOpen] = useState(false);
   const [lastCreatedReq, setLastCreatedReq] = useState<LastCreatedReqSummary | null>(null);
   const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
   const [installPrompt, setInstallPrompt] = useState<{
@@ -827,6 +830,15 @@ export function MobileInventoryShell() {
             <button
               type="button"
               className="mi-icon-btn"
+              aria-label="ความปลอดภัยและประวัติการใช้งาน"
+              title="บัญชี สิทธิ์ผู้ใช้งาน ล้างแคช และประวัติ"
+              onClick={() => setSecuritySheetOpen(true)}
+            >
+              <ShieldCheck size={15} />
+            </button>
+            <button
+              type="button"
+              className="mi-icon-btn"
               aria-label="รายชื่อเจ้าหน้าที่"
               title="รายชื่อเจ้าหน้าที่ (DB)"
               onClick={() => setStaffSheetOpen(true)}
@@ -1233,6 +1245,15 @@ export function MobileInventoryShell() {
           busy={busy}
           onSave={handleSaveReportSettings}
           onClose={() => setSettingsSheetOpen(false)}
+        />
+      )}
+
+      {securitySheetOpen && (
+        <SecurityAuditSheet
+          onClose={() => setSecuritySheetOpen(false)}
+          onAfterClearCache={async () => {
+            await syncNow(true);
+          }}
         />
       )}
 

@@ -1,11 +1,11 @@
 import {NextResponse, type NextRequest} from 'next/server';
 import {
   INVENTORY_TOKEN_COOKIE,
+  isInventoryAuthRequired,
   isInventoryOnlyMode,
-  isPinAuthEnabled,
   resolvePinAuthSecret,
-  verifyInventoryPinToken,
-} from '@/lib/auth/pin-auth';
+  verifyInventorySessionToken,
+} from '@/lib/auth/inventory-auth';
 
 const INVENTORY_ONLY_REDIRECT_PREFIXES = [
   '/procurement',
@@ -33,8 +33,8 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // 2. Lightweight PIN JWT protection for /m/inventory/* and /api/inventory/*
-  if (isPinAuthEnabled()) {
+  // 2. Google OAuth / PIN JWT protection for /m/inventory/* and /api/inventory/*
+  if (isInventoryAuthRequired()) {
     const isMobilePage =
       pathname === '/m/inventory' ||
       (pathname.startsWith('/m/inventory/') && !pathname.startsWith('/m/inventory/login'));
@@ -43,11 +43,11 @@ export async function proxy(request: NextRequest) {
 
     if (isMobilePage || isInventoryApi) {
       const token = request.cookies.get(INVENTORY_TOKEN_COOKIE)?.value ?? '';
-      const valid = await verifyInventoryPinToken(token, resolvePinAuthSecret());
-      if (!valid) {
+      const session = await verifyInventorySessionToken(token, resolvePinAuthSecret());
+      if (!session) {
         if (isInventoryApi) {
           return NextResponse.json(
-            {error: 'กรุณาเข้าสู่ระบบด้วยรหัส PIN ก่อนใช้งาน'},
+            {error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน'},
             {status: 401},
           );
         }

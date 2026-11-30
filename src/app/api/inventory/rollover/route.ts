@@ -10,6 +10,7 @@ import {
   rolloverFiscalYear,
 } from '@/lib/inventory/fifo-engine';
 import {buildMobileSyncPayload} from '@/lib/inventory/mobile-service';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -37,6 +38,13 @@ export async function POST(request: Request) {
       totalCarriedQty = res.totalCarriedQty;
       totalCarriedAmount = res.totalCarriedAmount;
       return res.state;
+    });
+
+    await recordInventoryAudit(request, {
+      action: 'ROLLOVER',
+      entityType: 'FISCAL_YEAR',
+      entityId: `${fromFiscalYearBE}->${targetFy}`,
+      summary: `ปิดงบและยกยอดปีงบ ${fromFiscalYearBE} → ${targetFy} (${carriedLotCount} ล็อต)`,
     });
 
     return Response.json(

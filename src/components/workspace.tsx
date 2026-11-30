@@ -82,7 +82,7 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
   const [wordImportOpen,setWordImportOpen]=useState(false);
   const [draft,setDraft]=useState<Draft>(newDraft()),[saved,setSaved]=useState<SavedDraft|null>(null),[baseline,setBaseline]=useState(JSON.stringify(newDraft()));
   const [toast,setToast]=useState<{text:string;error?:boolean}|null>(null),[pending,startTransition]=useTransition(),[mobileNav,setMobileNav]=useState(false);
-  const [sidebarCollapsed,setSidebarCollapsed]=useState(true);
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
   const [commandOpen,setCommandOpen]=useState(false);
   const [deleteDocTarget,setDeleteDocTarget]=useState<SavedDraft|null>(null);
   const [paneMode,setPaneMode]=useState<EditorPaneMode>("split");

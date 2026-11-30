@@ -28,6 +28,7 @@ import {
   AssetLoanSchema,
   ISODateSchema,
 } from '@/lib/inventory/schema';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -112,6 +113,12 @@ export async function POST(request: Request) {
         createdId = res.asset.id;
         return res.state;
       });
+      await recordInventoryAudit(request, {
+        action: 'CREATE',
+        entityType: 'ASSET',
+        entityId: createdId,
+        summary: `เพิ่มครุภัณฑ์ใหม่: ${input.name} (${input.assetCode})`,
+      });
       return Response.json(
         {
           createdId,
@@ -129,6 +136,12 @@ export async function POST(request: Request) {
       const input = UpdateAssetActionSchema.parse(raw);
       const {id, ...patch} = input;
       const record = await repo.update(state => updateAssetItem(state, id, patch).state);
+      await recordInventoryAudit(request, {
+        action: 'UPDATE',
+        entityType: 'ASSET',
+        entityId: id,
+        summary: `แก้ไขครุภัณฑ์: ${patch.name ?? id}`,
+      });
       return Response.json(
         {
           assetId: id,
@@ -151,6 +164,12 @@ export async function POST(request: Request) {
           note: input.note,
         }).state,
       );
+      await recordInventoryAudit(request, {
+        action: 'MOVE_LOCATION',
+        entityType: 'ASSET',
+        entityId: input.assetId,
+        summary: `ย้ายสถานที่ครุภัณฑ์ไปยัง "${input.toLocation}"`,
+      });
       return Response.json(
         {
           assetId: input.assetId,
@@ -298,6 +317,13 @@ export async function DELETE(request: Request) {
     if (resultAction === 'DELETED' && cleanupPhotoFileId) {
       void deleteInventoryPhoto(cleanupPhotoFileId).catch(() => undefined);
     }
+
+    await recordInventoryAudit(request, {
+      action: resultAction === 'DELETED' ? 'DELETE' : 'ARCHIVE',
+      entityType: 'ASSET',
+      entityId: input.id,
+      summary: `${resultAction === 'DELETED' ? 'ลบครุภัณฑ์' : 'เก็บถาวรครุภัณฑ์'} (${input.id})${input.reason ? ` · ${input.reason}` : ''}`,
+    });
 
     return Response.json(
       {

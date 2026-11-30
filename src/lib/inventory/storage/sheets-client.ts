@@ -6,6 +6,8 @@ export const INVENTORY_SHEET_TABS = [
   'Assets',
   'AssetLoans',
   'StaffDirectory',
+  'AuthorizedUsers',
+  'AuditLog',
 ] as const;
 
 export type InventorySheetTab = (typeof INVENTORY_SHEET_TABS)[number];
@@ -132,6 +134,27 @@ export const SHEET_HEADERS: Record<InventorySheetTab, readonly string[]> = {
     'isActive',
     'updatedAt',
   ],
+  AuthorizedUsers: [
+    'email',
+    'fullName',
+    'position',
+    'role',
+    'isActive',
+    'addedAt',
+    'addedBy',
+  ],
+  AuditLog: [
+    'id',
+    'timestamp',
+    'actorEmail',
+    'actorName',
+    'actorPosition',
+    'action',
+    'entityType',
+    'entityId',
+    'summary',
+    'detailJson',
+  ],
 };
 
 export interface GoogleSheetsClientOptions {
@@ -225,8 +248,8 @@ export class GoogleSheetsClient {
     tabs.forEach((tab, idx) => {
       const vr = res.valueRanges?.[idx];
       const rows = vr?.values ?? [];
-      // Strip header row if row 0 matches column 0 ('id')
-      out[tab] = rows.length > 0 && rows[0]?.[0] === 'id' ? rows.slice(1) : rows;
+      const firstHeader = SHEET_HEADERS[tab][0];
+      out[tab] = rows.length > 0 && rows[0]?.[0] === firstHeader ? rows.slice(1) : rows;
     });
     return out;
   }

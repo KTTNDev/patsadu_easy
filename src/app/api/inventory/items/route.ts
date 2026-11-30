@@ -16,6 +16,7 @@ import {
 } from '@/lib/inventory/delete-guard';
 import {deleteInventoryPhoto} from '@/lib/inventory/media/drive-photo-service';
 import {CategoryCodeSchema} from '@/lib/inventory/schema';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -67,6 +68,12 @@ export async function POST(request: Request) {
       createdId = res.material.id;
       return res.state;
     });
+    await recordInventoryAudit(request, {
+      action: 'CREATE',
+      entityType: 'MATERIAL',
+      entityId: createdId,
+      summary: `เพิ่มรายการวัสดุใหม่: ${input.name} (${input.unit})`,
+    });
     return Response.json(
       {
         createdId,
@@ -89,6 +96,13 @@ export async function PATCH(request: Request) {
     const {id, ...patch} = UpdateItemSchema.parse(await readExportJson(request));
     const repo = getActiveInventoryRepository();
     const record = await repo.update(state => updateMaterialItem(state, id, patch).state);
+    const updated = record.data.materials.find(m => m.id === id);
+    await recordInventoryAudit(request, {
+      action: 'UPDATE',
+      entityType: 'MATERIAL',
+      entityId: id,
+      summary: `แก้ไขข้อมูลวัสดุ: ${updated?.name ?? patch.name ?? id}`,
+    });
     return Response.json(
       {
         updatedId: id,
@@ -121,6 +135,12 @@ export async function DELETE(request: Request) {
     if (action === 'DELETED' && cleanupPhotoId) {
       await deleteInventoryPhoto(cleanupPhotoId);
     }
+    await recordInventoryAudit(request, {
+      action: action === 'DELETED' ? 'DELETE' : 'ARCHIVE',
+      entityType: 'MATERIAL',
+      entityId: id,
+      summary: `${action === 'DELETED' ? 'ลบรายการวัสดุ' : 'เก็บถาวรรายการวัสดุ'} (${id})${reason ? ` · ${reason}` : ''}`,
+    });
     return Response.json(
       {
         id,

@@ -10,6 +10,7 @@ import {
   recordMobileStockIntake,
 } from '@/lib/inventory/mobile-service';
 import {CategoryCodeSchema, ISODateSchema, StockLotSourceTypeSchema} from '@/lib/inventory/schema';
+import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -52,6 +53,14 @@ export async function POST(request: Request) {
       lotId = res.lotId;
       materialId = res.materialId;
       return res.state;
+    });
+    const mat = record.data.materials.find(m => m.id === materialId);
+    await recordInventoryAudit(request, {
+      action: 'INTAKE',
+      entityType: 'STOCK_LOT',
+      entityId: lotId,
+      summary: `รับพัสดุเข้าคลัง: ${mat?.name ?? input.newMaterial?.name ?? materialId} จำนวน ${input.initialQty} ${mat?.unit ?? ''} (ราคา ${input.unitPrice} บ.)`,
+      detail: {materialId, qty: input.initialQty, unitPrice: input.unitPrice, ref: input.referenceDocNo},
     });
     return Response.json(
       {
