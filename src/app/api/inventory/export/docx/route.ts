@@ -86,7 +86,7 @@ export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
     const req = DocxExportSchema.parse(await readExportJson(request));
-    const state = (await getActiveInventoryRepository().load()).data;
+    const state = (await getActiveInventoryRepository().load({bypassCache: true})).data;
     const ctx = resolveInventoryContext();
 
     let bytes: Buffer;

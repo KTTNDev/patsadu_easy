@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
     const req = PdfExportSchema.parse(await readExportJson(request));
-    const state = (await getActiveInventoryRepository().load()).data;
+    const state = (await getActiveInventoryRepository().load({bypassCache: true})).data;
     const ctx = resolveInventoryContext();
 
     if (process.env.NEXT_PUBLIC_APP_MODE === 'INVENTORY_ONLY') {
