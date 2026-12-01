@@ -1106,6 +1106,7 @@ body {
     width: 220px;
     align-items: stretch;
     padding: 10px 8px;
+    z-index: 60 !important;
   }
   .app-shell.sidebar-collapsed .sidebar.open .sidebar-heading {
     flex-direction: row;
