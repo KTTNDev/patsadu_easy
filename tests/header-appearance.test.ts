@@ -8,7 +8,7 @@ it('reads legacy layout without losing the old left/center/right card positions'
 });
 it('supports every menu plus the editor, with separate validated background settings',()=>{
  const layout=defaultHomeLayout();for(const key of Object.keys(headerMenus) as HeaderTarget[])layout.headers[key]={...defaultHeaderAppearance(key),background:'solid',tone:'calendar'};
- const parsed=homeLayoutSchema.parse(layout);expect(Object.keys(parsed.headers)).toHaveLength(15);expect(headerAppearanceStyle(parsed.headers.tasks!)['--custom-header-surface']).toBe('var(--category-calendar)');
+ const parsed=homeLayoutSchema.parse(layout);expect(Object.keys(parsed.headers)).toHaveLength(Object.keys(headerMenus).length);expect(headerAppearanceStyle(parsed.headers.tasks!)['--custom-header-surface']).toBe('var(--category-calendar)');
  parsed.headers.tasks!.tone='reports';expect(parsed.headers.inventory!.tone).toBe('calendar');
 });
 it('rejects unrecognized menus, remote/HTML images and unbounded focus settings',()=>{

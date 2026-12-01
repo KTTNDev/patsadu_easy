@@ -142,6 +142,12 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       }else p(`${e(d.recorder)}\n${e(d.recorderRole)}`,"closing");
       break;
     }
+    case "blank": {
+      if(d.headerSubtitle.trim())p(e(d.headerSubtitle),"center title");
+      body();
+      if(d.otherShowSignatures)signature();
+      break;
+    }
     case "other": {
       if(!procurement){p(e(d.subject),"center title");p(e(d.organization),"center");p(e(date),"center");body();if(d.otherShowSignatures)signature();break;}
       const heading=()=>`<header class="procurement-heading">${d.layout==='procurement-po'?`<div class="center-emblem">${emblem}</div>`:''}<h1>${e(d.subject)}</h1>${(d.procurementForm?.headingLines??[]).filter(line=>!photos).map(line=>`<p>${e(line)}</p>`).join('')}</header>`;
@@ -161,7 +167,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       break;
     }
   }
-  const allowReviewArea=["internal","memorandum"].includes(d.type)||d.type==='other'&&d.otherShowSignatures&&!procurement;
+  const allowReviewArea=["internal","memorandum"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures&&!procurement);
   if(!proposerOnly&&allowReviewArea) {
     for(const person of d.proposers) blocks.push(`<div class="signature"><div class="sign-space"></div><p>(${e(person.name)})</p><p>${e(person.position)}</p></div>`);
   }

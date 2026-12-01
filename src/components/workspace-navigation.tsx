@@ -26,11 +26,16 @@ export type {WorkspaceView} from "@/lib/workspace-location";
 
 const primaryGroups = [
   {
+    label: "หน้าหลัก",
+    items: [
+      {view: "home" as const, label: "หน้าหลัก", icon: Home},
+    ],
+  },
+  {
     label: "เอกสารและแฟ้มงาน",
     items: [
       {view: "dashboard" as const, label: "เอกสารของฉัน", icon: Files},
       {view: "cases" as const, label: "แฟ้มงานสารบรรณ", icon: FolderOpen},
-      {view: "register" as const, label: "ทะเบียนรับ–ส่ง", icon: BookOpen},
     ],
   },
   {
@@ -38,16 +43,6 @@ const primaryGroups = [
     items: [
       {view: "procurement" as const, label: "จัดซื้อจัดจ้าง", icon: BriefcaseBusiness},
       {view: "inventory" as const, label: "คลังพัสดุ", icon: Package},
-      {view: "reports" as const, label: "รายงานระบบ", icon: BarChart3},
-    ],
-  },
-  {
-    label: "งานประจำ",
-    items: [
-      {view: "home" as const, label: "โต๊ะทำงาน", icon: Home},
-      {view: "tasks" as const, label: "งานของฉัน", icon: ListTodo},
-      {view: "calendar" as const, label: "ปฏิทินงาน", icon: CalendarDays},
-      {view: "bookings" as const, label: "จองห้องประชุม", icon: DoorOpen},
     ],
   },
 ] as const;
@@ -136,39 +131,31 @@ export function WorkspaceNavigation({
         aria-label="เมนูหลัก"
         data-rail-collapsed={isCollapsed}
       >
-        <div className="sidebar-heading">
-          <a
-            className="brand"
-            href="#"
-            aria-label="ทำงาน ทำงาน ทำงาน หน้าหลัก"
-            title={organization ? `ทำงาน ทำงาน ทำงาน · ${organization}` : "ทำงาน ทำงาน ทำงาน"}
-            onClick={event => {
-              event.preventDefault();
-              onNavigate("home");
-            }}
-          >
-            <WorkBrandMark collapsed={isCollapsed} />
-          </a>
-          <button
-            type="button"
-            className="sidebar-toggle"
-            aria-label={collapsed ? "ขยายแถบเมนู" : "ย่อแถบเมนู"}
-            title={collapsed ? "ขยายแถบเมนู ([)" : "ย่อแถบเมนู ([)"}
-            aria-expanded={!collapsed}
-            onClick={onToggle}
-          >
-            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-          </button>
-          <button
-            type="button"
-            ref={close}
-            className="sidebar-mobile-close"
-            aria-label="ปิดเมนู"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </div>
+        {(!isCollapsed || mobileOpen) && (
+          <div className="sidebar-heading">
+            <a
+              className="brand"
+              href="#"
+              aria-label="ทำงาน ทำงาน ทำงาน หน้าหลัก"
+              title={organization ? `ทำงาน ทำงาน ทำงาน · ${organization}` : "ทำงาน ทำงาน ทำงาน"}
+              onClick={event => {
+                event.preventDefault();
+                onNavigate("home");
+              }}
+            >
+              <WorkBrandMark collapsed={false} />
+            </a>
+            <button
+              type="button"
+              ref={close}
+              className="sidebar-mobile-close"
+              aria-label="ปิดเมนู"
+              onClick={onClose}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        )}
 
         {onOpenCommandPalette && (
           <button

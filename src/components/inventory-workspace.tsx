@@ -24,7 +24,7 @@ export function InventoryWorkspace({organization, department, onDirty, onBusy}: 
   }, [fifoBusy, onBusy]);
 
   return (
-    <section aria-label="คลังพัสดุและครุภัณฑ์" style={{padding: '16px 20px'}}>
+    <section aria-label="คลังพัสดุและครุภัณฑ์" style={{padding: '10px 16px'}}>
       <FifoInventoryWorkspace
         organization={organization}
         department={department}

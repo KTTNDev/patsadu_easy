@@ -120,6 +120,12 @@ export const NUMBER_REQUIRED_ISSUE="ตรวจและระบุเลข�
 export function documentChecks(d:Draft):DocumentCheck[]{
  const checks:DocumentCheck[]=[];
  const check=(section:string,label:string,complete:unknown)=>checks.push({id:label,section,label,complete:!!complete});
+ if(d.type==='blank'){
+  check('header','ระบุชื่อร่างในรายการเอกสาร',d.subject.trim());
+  if(d.confidentiality!=='ปกติ')check('header','เลขที่ชุดต้องไม่เกินจำนวนชุดทั้งหมด',d.secretSetNumber<=d.secretSetTotal);
+  if(d.otherShowSignatures){check('signing','ระบุชื่อผู้ลงนาม',d.signer.trim());check('signing','ระบุตำแหน่งผู้ลงนาม',d.position.trim());}
+  return checks;
+ }
  check('header','ระบุเรื่องหนังสือ',d.subject.trim());
  check('header','ระบุวันที่หนังสือก่อนตรวจทานและส่งออก',d.date);
  check(d.type==='stamped'?'signing':'header','ระบุส่วนราชการเจ้าของหนังสือ',d.organization.trim());

@@ -79,7 +79,7 @@ export function defaultHomeLayout():HomeLayout {
    newHomeCard('cases','default-cases'),
    newHomeCard('procurement','default-procurement'),
    newHomeCard('inventory','default-inventory'),
-   newHomeCard('register','default-register'),
+   newHomeCard('laws','default-laws'),
  ]};
 }
 export function homeHeroOpacity(layout:Pick<HomeLayout,'heroOpacity'|'heroBackground'>){return layout.heroOpacity??(layout.heroBackground==='image'?.22:1);}

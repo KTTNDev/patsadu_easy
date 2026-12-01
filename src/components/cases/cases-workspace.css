@@ -638,9 +638,166 @@
 
 .cf-empty {
   text-align: center;
-  padding: 36px 20px;
+  padding: 28px 16px;
   border: 1.5px dashed #cbd5e1;
-  border-radius: 12px;
+  border-radius: 10px;
   color: #475569;
   background: #f8fafc;
+}
+
+/* Compact high-density layout for แฟ้มงานสารบรรณ */
+.cf-shell {
+  gap: 10px;
+  padding: 10px 16px 20px;
+}
+
+.cf-filter-bar {
+  gap: 8px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #F2F4F7;
+  border-color: #CBD5E1;
+}
+
+.cf-filter-bar input,
+.cf-filter-bar select {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+
+.cf-btn {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+
+.cf-btn-xs {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.cf-table-card {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.cf-table-wrap {
+  overflow-x: auto;
+}
+
+.cf-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.cf-table thead th {
+  padding: 7px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748B;
+  background: #F2F4F7;
+  border-bottom: 1px solid #E2E8F0;
+  white-space: nowrap;
+}
+
+.cf-table tbody td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #EEF2F6;
+  vertical-align: middle;
+}
+
+.cf-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cf-table tbody tr:hover td {
+  background: #F8FAFC;
+}
+
+.cf-title-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cf-row-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #EEF2F6;
+  border: 1px solid #E2E8F0;
+  color: #05386B;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cf-row-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cf-row-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F172A;
+  line-height: 1.35;
+}
+
+.cf-title-btn:hover strong {
+  color: #05386B;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cf-row-text small {
+  font-size: 11.5px;
+  color: #64748B;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 460px;
+}
+
+.cf-cell-main {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #1E293B;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-cell-sub {
+  display: block;
+  font-size: 11.5px;
+  color: #64748B;
+}
+
+.cf-col-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cf-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
 }

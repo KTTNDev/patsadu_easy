@@ -7,10 +7,10 @@ for(const template of templates)test(`${template.id}: fill, save, reopen, edit a
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  page.on('response',response=>{if(response.url().endsWith('/pdf'))console.log('PDF response',response.status());});
  page.on('requestfailed',request=>console.log('Failed request',new URL(request.url()).pathname,request.failure()?.errorText));
- await page.goto('/');await page.getByRole('button',{name:'สร้างหนังสือใหม่',exact:true}).click();
+ await page.goto('/');await page.getByRole('button',{name:'สร้างหนังสือใหม่',exact:true}).first().click();
  await page.locator('.template-card').filter({has:page.getByRole('heading',{name:template.name,exact:true})}).click();
  await page.getByRole('button',{name:'ใช้ข้อมูลตัวอย่าง',exact:true}).click();
- const label=['stamped','certificate'].includes(template.id)?'ชื่อร่างในรายการเอกสาร':template.id==='minutes'?'ชื่อการประชุม':'เรื่อง / ชื่อร่าง';
+ const label=['stamped','certificate','blank'].includes(template.id)?'ชื่อร่างในรายการเอกสาร':template.id==='minutes'?'ชื่อการประชุม':'เรื่อง / ชื่อร่าง';
  const subject=`ตรวจครบวงจร ${template.id} ${Date.now()}`;
  await page.getByLabel(label).fill(subject);
  const body=await page.locator('#document-body').inputValue();expect(body.length).toBeGreaterThan(50);
@@ -33,7 +33,7 @@ for(const template of templates)test(`${template.id}: fill, save, reopen, edit a
  await preview.locator('.page').first().screenshot({path:`output/system-audit/${template.id}-document.png`});expect(errors).toEqual([]);
 });
 test('sample replacement can be cancelled and cannot erase the current number',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'สร้างหนังสือใหม่',exact:true}).click();await page.locator('.template-card').filter({has:page.getByRole('heading',{name:'หนังสือภายใน',exact:true})}).click();
+ await page.goto('/');await page.getByRole('button',{name:'สร้างหนังสือใหม่',exact:true}).first().click();await page.locator('.template-card').filter({has:page.getByRole('heading',{name:'หนังสือภายใน',exact:true})}).click();
  await page.locator('#document-body').fill('ข้อความที่ต้องเก็บไว้');await page.getByLabel('เลขที่หนังสือ',{exact:true}).fill('ทส ทดสอบ/999');
  page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('button',{name:'ใช้ข้อมูลตัวอย่าง',exact:true}).click();await expect(page.locator('#document-body')).toHaveValue('ข้อความที่ต้องเก็บไว้');
  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'ใช้ข้อมูลตัวอย่าง',exact:true}).click();

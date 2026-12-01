@@ -54,7 +54,7 @@ type Props = {
   onDelete: (document: SavedDraft) => void;
 };
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 15;
 const formatter = new Intl.DateTimeFormat("th-TH", {
   day: "numeric",
   month: "short",
@@ -230,37 +230,11 @@ export function DocumentDashboard({
 
   return (
     <main className={`page-main notion-home ${styles.dashboard} ${showDetails ? styles.detailed : styles.comfortable}`}>
-      <div className="workspace-action-strip">
-        {onImport&&<button className="secondary" onClick={onImport}>นำเข้า Word</button>}
-        <button className="primary" onClick={onOpenTemplates}>
-          <Plus size={16} /> สร้างหนังสือ
-        </button>
-      </div>
-
-      <div className={`${styles.launchpad} ${documents.length ? "" : styles.launchpadEmpty}`}>
-        {documents.length > 0 && <section className={styles.resume} aria-label="เอกสารล่าสุด">
-          <h2>กลับมาทำต่อ</h2>
-          <div className={styles.resumeList}>{[...documents].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,3).map(document=>(
-            <button key={document.id} aria-label={`ทำต่อ: ${document.subject}`} onClick={()=>onOpen(document)}>
-              <FilePenLine size={20} aria-hidden="true"/>
-              <span><strong>{document.subject||"ยังไม่ระบุเรื่อง"}</strong><small>{template(document.type).name} · แก้ไข {formatter.format(new Date(document.updatedAt))}</small></span>
-              <ChevronRight size={16} aria-hidden="true"/>
-            </button>
-          ))}</div>
-        </section>}
-        <section className={styles.quickCreate} aria-label="สร้างเอกสารที่ใช้บ่อย">
-          <div className={styles.quickHeading}><h2>เริ่มหนังสือใหม่</h2><button onClick={onOpenTemplates}>แบบทั้งหมด <ChevronRight size={15}/></button></div>
-          <div className={styles.quickChoices}>{templates.filter((item)=>["external","internal","order","announcement"].includes(item.id)).map(item=>(
-            <button key={item.id} onClick={()=>onCreate(item.id)}><FilePlus2 size={18} aria-hidden="true"/>{item.name}</button>
-          ))}</div>
-        </section>
-      </div>
-
       <section className={styles.workspace} aria-label="รายการเอกสาร">
         <div className={styles.listHeader}>
           <h2 className={styles.srOnly}>เอกสารในระบบ</h2>
           <div className={styles.heroSearch}>
-          <Search size={21} />
+          <Search size={16} />
           <input
             ref={searchRef}
             aria-label="ค้นหาเอกสารทุกข้อมูล"
@@ -270,34 +244,46 @@ export function DocumentDashboard({
           />
           {query && (
             <button aria-label="ล้างคำค้น" onClick={() => setQuery("")}>
-              <X size={17} />
+              <X size={15} />
             </button>
           )}
           <kbd>/</kbd>
           </div>
           <div className={styles.headerActions}>
-            <button aria-label="แสดงรายละเอียดเพิ่มเติม" aria-pressed={showDetails} onClick={()=>setShowDetails(value=>!value)}><Files size={16}/>{showDetails?"ย่อรายละเอียด":"รายละเอียด"}</button>
+            <button aria-label="แสดงรายละเอียดเพิ่มเติม" aria-pressed={showDetails} onClick={()=>setShowDetails(value=>!value)}><Files size={14}/>{showDetails?"ย่อ":"รายละเอียด"}</button>
             <button aria-expanded={showFilters} aria-controls="document-filters" className={showFilters ? styles.filterActive : ""} onClick={() => setShowFilters((value) => !value)}>
-              <SlidersHorizontal size={16} /> ตัวกรอง
+              <SlidersHorizontal size={14} /> ตัวกรอง
               {activeFilterCount > 0 && <span>{activeFilterCount}</span>}
             </button>
-            <button aria-label="รีเฟรชรายการ" title="รีเฟรชรายการ" disabled={pending} onClick={onRefresh}><RefreshCw size={17} /></button>
+            <button aria-label="รีเฟรชรายการ" title="รีเฟรชรายการ" disabled={pending} onClick={onRefresh}><RefreshCw size={15} /></button>
+            {onImport&&<button className={styles.secondaryBtn} onClick={onImport}>นำเข้า Word</button>}
+            <button className={styles.primaryBtn} onClick={onOpenTemplates}>
+              <Plus size={15} /> สร้างหนังสือ
+            </button>
           </div>
         </div>
 
-      <section className={styles.metrics} aria-label="สรุปสถานะเอกสาร">
-        {[
-          { label: "ทั้งหมด", value: documents.length, icon: Files, tone: "green", filter: "all" as const },
-          { label: "กำลังร่าง", value: documents.length - reviewed, icon: FilePenLine, tone: "amber", filter: "draft" as const },
-          { label: "ตรวจทานแล้ว", value: reviewed, icon: CheckCircle2, tone: "blue", filter: "reviewed" as const },
-          { label: "อยู่บน Drive", value: synced, icon: Cloud, tone: "violet", filter: "synced" as const },
-        ].map((metric) => (
-          <button key={metric.label} className={styles.metric} aria-pressed={metric.filter === "synced" ? syncFilter === "synced" : syncFilter === "all" && statusFilter === metric.filter} onClick={() => chooseStatus(metric.filter)}>
-            <span className={`${styles.metricIcon} ${styles[metric.tone]}`}><metric.icon size={18} /></span>
-            <span><small>{metric.label}</small><strong>{toArabicDigits(metric.value.toLocaleString("en-US"))}</strong></span>
-          </button>
-        ))}
-      </section>
+        <div className={styles.compactSubBar}>
+          <div className={styles.metrics} role="group" aria-label="สรุปสถานะเอกสาร">
+            {[
+              { label: "ทั้งหมด", value: documents.length, icon: Files, tone: "green", filter: "all" as const },
+              { label: "กำลังร่าง", value: documents.length - reviewed, icon: FilePenLine, tone: "amber", filter: "draft" as const },
+              { label: "ตรวจทานแล้ว", value: reviewed, icon: CheckCircle2, tone: "blue", filter: "reviewed" as const },
+              { label: "Drive", value: synced, icon: Cloud, tone: "violet", filter: "synced" as const },
+            ].map((metric) => (
+              <button key={metric.label} className={styles.metric} aria-pressed={metric.filter === "synced" ? syncFilter === "synced" : syncFilter === "all" && statusFilter === metric.filter} onClick={() => chooseStatus(metric.filter)}>
+                <span className={`${styles.metricIcon} ${styles[metric.tone]}`}><metric.icon size={14} /></span>
+                <span><small>{metric.label}</small><strong>{toArabicDigits(metric.value.toLocaleString("en-US"))}</strong></span>
+              </button>
+            ))}
+          </div>
+
+          <div className={styles.quickCreateBar} aria-label="สร้างเอกสารที่ใช้บ่อย">
+            {templates.filter((item)=>["external","internal","order","announcement","blank"].includes(item.id)).map(item=>(
+              <button key={item.id} type="button" onClick={()=>onCreate(item.id)}><FilePlus2 size={13} aria-hidden="true"/>{item.name}</button>
+            ))}
+          </div>
+        </div>
 
         <div id="document-filters" inert={!showFilters} className={`${styles.filters} ${showFilters ? styles.filtersOpen : ""}`}>
           <label>ประเภท<select aria-label="ประเภท" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as DocumentType | "all")}><option value="all">ทุกประเภท</option>{templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -306,16 +292,16 @@ export function DocumentDashboard({
           <label>ปีเอกสาร<select value={yearFilter} onChange={(event) => setYearFilter(event.target.value)}><option value="all">ทุกปี</option>{years.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
           <label>แฟ้มงาน<select aria-label="แฟ้มงาน" value={caseFolderFilter} onChange={(event) => setCaseFolderFilter(event.target.value)}><option value="all">ทุกแฟ้มงาน</option><option value="in-folder">เฉพาะเอกสารในแฟ้มงาน</option><option value="standalone">เอกสารเดี่ยว (ไม่อยู่ในแฟ้ม)</option>{caseFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
           <label>แก้ไขเมื่อ<select value={periodFilter} onChange={(event) => setPeriodFilter(event.target.value as PeriodFilter)}><option value="all">ทุกช่วงเวลา</option><option value="7">7 วันที่ผ่านมา</option><option value="30">30 วันที่ผ่านมา</option><option value="90">90 วันที่ผ่านมา</option></select></label>
-          {hasSearch && <button className={styles.clearFilters} onClick={clearFilters}><X size={15} />ล้างตัวกรอง</button>}
+          {hasSearch && <button className={styles.clearFilters} onClick={clearFilters}><X size={14} />ล้างตัวกรอง</button>}
         </div>
 
         <div className={styles.resultBar}>
           <div className={styles.activeSummary}>
-            <FolderSearch size={16} />
+            <FolderSearch size={14} />
             <span>{hasSearch ? `พบ ${toArabicDigits(filtered.length.toLocaleString("en-US"))} จาก ${toArabicDigits(documents.length.toLocaleString("en-US"))} รายการ` : `${toArabicDigits(documents.length.toLocaleString("en-US"))} รายการ`}</span>
             {query && <span className={styles.queryChip}>“{query}”</span>}
           </div>
-          <label className={styles.sort}><ArrowDownAZ size={15} /><span>เรียงตาม</span><select aria-label="เรียงเอกสาร" value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)}><option value="updated-desc">แก้ไขล่าสุด</option><option value="updated-asc">เก่าสุด</option><option value="subject">ชื่อเรื่อง ก–ฮ</option><option value="number">เลขที่หนังสือ</option></select></label>
+          <label className={styles.sort}><ArrowDownAZ size={14} /><span>เรียงตาม</span><select aria-label="เรียงเอกสาร" value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)}><option value="updated-desc">แก้ไขล่าสุด</option><option value="updated-asc">เก่าสุด</option><option value="subject">ชื่อเรื่อง ก–ฮ</option><option value="number">เลขที่หนังสือ</option></select></label>
         </div>
 
         {visible.length ? (

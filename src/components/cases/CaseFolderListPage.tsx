@@ -377,58 +377,90 @@ export function CaseFolderListPage({
           </p>
         </div>
       ) : (
-        <div className="cf-folder-grid">
-          {filteredFolders.map(folder => {
-            const linkedCount = folder.items.filter(i => i.kind === 'LINKED_MODULE_REF').length;
-            const docCount = folder.items.filter(i => i.kind === 'CORE_DOCUMENT').length;
-            return (
-              <article key={folder.id} className="cf-folder-card" data-folder-card-id={folder.id}>
-                <div className="cf-folder-card-top">
-                  <h3>{folder.title}</h3>
-                  <span className="cf-pill cf-pill-blue">{STATUS_LABELS[folder.status]}</span>
-                </div>
-                <div className="cf-folder-meta">
-                  <span>ปีงบประมาณ {folder.fiscalYearBE}</span>
-                  <span>· {folder.category}</span>
-                  <span>· เอกสาร Core {docCount} ฉบับ</span>
-                  {linkedCount > 0 && <span>· ผูกงานระบบอื่น {linkedCount} รายการ</span>}
-                </div>
-                {folder.description && (
-                  <p style={{margin: 0, fontSize: '0.84rem', color: '#475569'}}>
-                    {folder.description}
-                  </p>
-                )}
-                <div className="cf-folder-card-actions">
-                  <button
-                    type="button"
-                    className="cf-btn cf-btn-primary cf-btn-sm"
-                    onClick={() => setActiveFolderId(folder.id)}
-                  >
-                    <FolderOpen size={14} />
-                    เปิดแฟ้มงาน
-                  </button>
-                  <button
-                    type="button"
-                    className="cf-btn cf-btn-sm"
-                    disabled={busy}
-                    onClick={() => void handleSafeClone({folderId: folder.id})}
-                  >
-                    <Copy size={14} />
-                    คัดลอกแฟ้ม
-                  </button>
-                  <button
-                    type="button"
-                    className="cf-btn cf-btn-sm cf-btn-danger"
-                    disabled={busy}
-                    onClick={() => setDeleteFolderTarget({id: folder.id, title: folder.title})}
-                  >
-                    <Trash2 size={14} />
-                    ลบ
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+        <div className="cf-table-card">
+          <div className="cf-table-wrap">
+            <table className="cf-table">
+              <thead>
+                <tr>
+                  <th>ชื่อแฟ้มงาน / รายละเอียด</th>
+                  <th>ปีงบประมาณ / หมวดหมู่</th>
+                  <th>เอกสารในแฟ้ม</th>
+                  <th>สถานะ</th>
+                  <th className="cf-col-actions">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredFolders.map(folder => {
+                  const linkedCount = folder.items.filter(i => i.kind === 'LINKED_MODULE_REF').length;
+                  const docCount = folder.items.filter(i => i.kind === 'CORE_DOCUMENT').length;
+                  return (
+                    <tr key={folder.id} data-folder-card-id={folder.id}>
+                      <td>
+                        <button
+                          type="button"
+                          className="cf-title-btn"
+                          onClick={() => setActiveFolderId(folder.id)}
+                        >
+                          <span className="cf-row-icon" aria-hidden="true">
+                            <FolderOpen size={15} />
+                          </span>
+                          <span className="cf-row-text">
+                            <strong>{folder.title}</strong>
+                            {folder.description && <small>{folder.description}</small>}
+                          </span>
+                        </button>
+                      </td>
+                      <td>
+                        <span className="cf-cell-main">ปีงบ {folder.fiscalYearBE}</span>
+                        <small className="cf-cell-sub">{folder.category}</small>
+                      </td>
+                      <td>
+                        <span className="cf-cell-main">{docCount} ฉบับ</span>
+                        {linkedCount > 0 && (
+                          <small className="cf-cell-sub">ผูกระบบอื่น {linkedCount} รายการ</small>
+                        )}
+                      </td>
+                      <td>
+                        <span className="cf-pill cf-pill-blue">{STATUS_LABELS[folder.status]}</span>
+                      </td>
+                      <td className="cf-col-actions">
+                        <div className="cf-row-actions">
+                          <button
+                            type="button"
+                            className="cf-btn cf-btn-primary cf-btn-xs"
+                            onClick={() => setActiveFolderId(folder.id)}
+                          >
+                            <FolderOpen size={13} />
+                            เปิดแฟ้มงาน
+                          </button>
+                          <button
+                            type="button"
+                            className="cf-btn cf-btn-xs"
+                            disabled={busy}
+                            title="คัดลอกแฟ้ม"
+                            onClick={() => void handleSafeClone({folderId: folder.id})}
+                          >
+                            <Copy size={13} />
+                            คัดลอกแฟ้ม
+                          </button>
+                          <button
+                            type="button"
+                            className="cf-btn cf-btn-xs cf-btn-danger"
+                            disabled={busy}
+                            title="ลบแฟ้ม"
+                            onClick={() => setDeleteFolderTarget({id: folder.id, title: folder.title})}
+                          >
+                            <Trash2 size={13} />
+                            ลบ
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

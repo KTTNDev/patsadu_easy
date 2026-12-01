@@ -201,3 +201,216 @@
 @media(max-width:600px){.actionGroup{flex-wrap:wrap}.peekButton{margin-left:auto}}
 
 .documentTitle[aria-pressed=true] strong {color:var(--ui-accent-hover);text-decoration:underline;text-underline-offset:4px}
+
+/* Compact high-density layout for เอกสารของฉัน */
+.dashboard {
+  padding-top: 10px !important;
+  padding-bottom: 20px !important;
+}
+.workspace {
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #F8FAFC;
+}
+.listHeader {
+  padding: 10px 14px;
+  gap: 8px;
+  background: #F2F4F7;
+  border-bottom: 1px solid #E2E8F0;
+}
+.heroSearch {
+  height: 34px;
+  padding: 0 10px;
+  gap: 7px;
+  border-radius: 8px;
+  background: #FFFFFF;
+}
+.heroSearch input {
+  font-size: 13px;
+}
+.headerActions {
+  gap: 6px;
+}
+.headerActions button {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.secondaryBtn {
+  background: #FFFFFF;
+  color: #1E293B !important;
+  border: 1px solid #CBD5E1 !important;
+  font-weight: 600;
+}
+.secondaryBtn:hover {
+  background: #E2E8F0 !important;
+}
+.primaryBtn {
+  background: #0D1014 !important;
+  color: #F8FAFC !important;
+  border: 1px solid #262E39 !important;
+  font-weight: 600;
+}
+.primaryBtn:hover {
+  background: #00E664 !important;
+  color: #08120B !important;
+  border-color: #00E664 !important;
+}
+.compactSubBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: #F2F4F7;
+  border-bottom: 1px solid #E2E8F0;
+}
+.metrics {
+  padding: 0;
+  gap: 4px;
+}
+.metric {
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12px;
+}
+.metric small,
+.metric strong {
+  font-size: 12px;
+}
+.metric[aria-pressed="true"] {
+  background: #14181F;
+  color: #00E664;
+  border-color: #262E39;
+  border-radius: 999px;
+}
+.quickCreateBar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.quickCreateBar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.quickCreateBar button:hover {
+  border-color: #00B850;
+  color: #0F172A;
+  background: #ECFDF5;
+}
+.filters {
+  padding: 10px 14px;
+  gap: 8px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+}
+.resultBar {
+  min-height: 34px;
+  padding: 4px 14px;
+  background: #FFFFFF;
+  border-top: 0;
+}
+.activeSummary {
+  font-size: 12px;
+}
+.sort select {
+  font-size: 12px;
+  min-height: 26px;
+}
+.table th {
+  padding: 7px 12px;
+  font-size: 11.5px;
+}
+.table td,
+.comfortable .table td {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.table th:first-child,
+.table td:first-child {
+  padding-left: 14px;
+}
+.fileIcon,
+.comfortable .fileIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #EEF2F6;
+  border: 1px solid #E2E8F0;
+}
+.documentTitle {
+  gap: 9px;
+}
+.documentTitle strong,
+.comfortable .documentTitle strong {
+  font-size: 13.5px;
+  line-height: 1.4;
+  -webkit-line-clamp: 1;
+}
+.documentTitle small {
+  margin-top: 1px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.status {
+  padding: 2px 7px;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.sync,
+.signedBadge {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.peekButton,
+.rowActions a,
+.rowActions button {
+  min-width: 28px;
+  min-height: 28px;
+  width: 28px;
+  height: 28px;
+}
+.rowActions a[download] {
+  width: auto;
+  padding: 0 7px !important;
+  height: 26px;
+  line-height: 24px;
+}
+.footer {
+  padding: 7px 14px;
+}
+.pagination button {
+  width: 28px;
+  height: 28px;
+}
+.empty {
+  padding: 32px 16px;
+}
+@media (max-width: 900px) {
+  .quickCreateBar {
+    display: none;
+  }
+}

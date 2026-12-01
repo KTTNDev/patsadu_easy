@@ -56,6 +56,15 @@ export function HomeShortcutCard({card, onClick}: {card: HomeCard; onClick: () =
   );
 }
 
+const HIDDEN_HOME_TARGETS = new Set<HomeTarget>([
+  'budget',
+  'register',
+  'tasks',
+  'reports',
+  'calendar',
+  'bookings',
+]);
+
 export function HomeShortcuts({
   layout,
   onChoose,
@@ -63,7 +72,7 @@ export function HomeShortcuts({
   layout: HomeLayout;
   onChoose: (target: HomeTarget) => void;
 }) {
-  const visible = layout.cards.filter(c => c.visible && c.target !== 'budget');
+  const visible = layout.cards.filter(c => c.visible && !HIDDEN_HOME_TARGETS.has(c.target));
   if (!visible.length) {
     return (
       <div className="home-shortcuts-empty">

@@ -14,7 +14,7 @@ let folder:string;
 beforeEach(()=>{folder=fs.mkdtempSync(path.join(os.tmpdir(),'sarabun-home-'));vi.stubEnv('DATABASE_PATH',path.join(folder,'data.sqlite'));vi.stubEnv('SARABUN_SOURCE_DIR',folder);fs.mkdirSync(path.join(folder,'scripts'));fs.copyFileSync('scripts/restore-backup.mjs',path.join(folder,'scripts/restore-backup.mjs'));setStorage(path.join(folder,'files'),'','');});
 afterEach(()=>{db().close();(globalThis as unknown as {sarabunDb?:unknown}).sarabunDb=undefined;vi.unstubAllEnvs();vi.clearAllMocks();});
 it('preserves current Home defaults and returns independent editable copies',()=>{
- const first=defaultHomeLayout(),second=defaultHomeLayout();expect(homeLayoutSchema.safeParse(first).success).toBe(true);expect(first.cards.map(c=>c.target)).toEqual(['templates','tasks','projects']);first.cards[0].label='เปลี่ยน';expect(second.cards[0].label).toBe('หนังสือราชการ');expect(readHomeLayout().version).toBe(0);
+ const first=defaultHomeLayout(),second=defaultHomeLayout();expect(homeLayoutSchema.safeParse(first).success).toBe(true);expect(first.cards.map(c=>c.target)).toEqual(['templates','dashboard','cases','procurement','inventory','laws']);first.cards[0].label='เปลี่ยน';expect(second.cards[0].label).toBe('สร้างหนังสือใหม่');expect(readHomeLayout().version).toBe(0);
 });
 it('rejects arbitrary destinations, remote images, HTML data URLs, duplicates and incomplete image choices',()=>{
  const layout=defaultHomeLayout();

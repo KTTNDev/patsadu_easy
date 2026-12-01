@@ -12,6 +12,7 @@ export const templates = [
   { id: "minutes", name: "รายงานการประชุม", group: "หลักฐานในราชการ", description: "บันทึกความคิดเห็น ผู้เข้าร่วม และมติที่ประชุม", source: "REGULATION", mark: false },
   { id: "memorandum", name: "บันทึก", group: "หลักฐานในราชการ", description: "ข้อความเสนอผู้บังคับบัญชา สั่งการ หรือติดต่อเจ้าหน้าที่", source: "REGULATION", mark: false },
   { id: "other", name: "หนังสืออื่น", group: "หลักฐานในราชการ", description: "เอกสารหลักฐานตามลักษณะงาน ต้องกำหนดแบบเฉพาะเพิ่มเติม", source: "CUSTOM", mark: false },
+  { id: "blank", name: "หนังสือเปล่า (อิสระ)", group: "หลักฐานในราชการ", description: "กระดาษ A4 เปล่าไม่มีเนื้อหาตั้งต้น เพิ่มกล่องข้อความ หัวข้อ หรือตารางได้เองทั้งหมด", source: "CUSTOM", mark: false },
 ] as const;
 export type DocumentType = typeof templates[number]["id"];
 export const template = (id: DocumentType) => templates.find(t => t.id === id)!;
