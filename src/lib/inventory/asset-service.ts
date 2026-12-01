@@ -19,6 +19,31 @@ export function effectiveAssetLocation(asset: Pick<AssetItem, 'storageLocation' 
   return (asset.storageLocation || asset.assignedLocation || '').trim();
 }
 
+export const ASSET_CATEGORIES: readonly string[] = [
+  'ครุภัณฑ์สำนักงาน',
+  'ครุภัณฑ์คอมพิวเตอร์',
+  'ครุภัณฑ์ไฟฟ้าและวิทยุ',
+  'ครุภัณฑ์โฆษณาและเผยแพร่',
+  'ครุภัณฑ์ยานพาหนะและขนส่ง',
+  'ครุภัณฑ์งานบ้านงานครัว',
+  'ครุภัณฑ์ก่อสร้าง',
+  'ครุภัณฑ์การเกษตร',
+  'ครุภัณฑ์วิทยาศาสตร์หรือการแพทย์',
+  'ครุภัณฑ์กีฬา',
+  'ครุภัณฑ์ดนตรีและนาฏศิลป์',
+  'ครุภัณฑ์สำรวจ',
+  'ครุภัณฑ์อื่น',
+];
+
+export function extractSavedAssetCategories(assets: readonly AssetItem[]): string[] {
+  const seen = new Set<string>(ASSET_CATEGORIES);
+  for (const a of assets) {
+    const cat = (a.categoryCode ?? '').trim();
+    if (cat) seen.add(cat);
+  }
+  return Array.from(seen);
+}
+
 export function extractSavedAssetLocations(assets: readonly AssetItem[]): string[] {
   const seen = new Set<string>();
   const ordered: string[] = [];
@@ -214,6 +239,7 @@ export function updateAssetItem(
     assetCode: patch.assetCode !== undefined ? patch.assetCode.trim() : existing.assetCode,
     name: patch.name !== undefined ? patch.name.trim() : existing.name,
     brandModel: patch.brandModel !== undefined ? patch.brandModel.trim() : existing.brandModel,
+    categoryCode: patch.categoryCode !== undefined ? patch.categoryCode.trim() : existing.categoryCode,
     storageLocation: nextLoc,
     assignedLocation: nextLoc || existing.assignedLocation || 'กองสวัสดิการสังคม',
     acquisitionPrice: nextPrice,

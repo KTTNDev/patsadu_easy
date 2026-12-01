@@ -14,6 +14,7 @@ import {
 import type {AssetConditionStatus, AssetItem, AssetLoan, InventoryDomainState} from '@/lib/inventory/types';
 import {
   effectiveAssetLocation,
+  extractSavedAssetCategories,
   extractSavedAssetLocations,
   mapLegacyConditionToStatus,
 } from '@/lib/inventory/asset-service';
@@ -61,6 +62,7 @@ function blankForm(defaultLocation: string) {
     assetCode: '',
     name: '',
     brandModel: '',
+    categoryCode: 'ครุภัณฑ์สำนักงาน',
     acquisitionDate: todayIso(),
     acquisitionPrice: '0',
     storageLocation: defaultLocation || 'ห้องธุรการ',
@@ -95,6 +97,7 @@ export function AssetRegistryTab({
   onExport,
 }: Props) {
   const [activeTab, setActiveTab] = useState<RegistryTab>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [locationFilter, setLocationFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState<ReturnType<typeof blankForm> | null>(null);
@@ -128,6 +131,7 @@ export function AssetRegistryTab({
   const visibleAssets = useMemo(() => state.assets.filter(a => !a.isArchived), [state.assets]);
   const assetById = useMemo(() => new Map(state.assets.map(a => [a.id, a])), [state.assets]);
   const savedLocations = useMemo(() => extractSavedAssetLocations(state.assets), [state.assets]);
+  const savedCategories = useMemo(() => extractSavedAssetCategories(state.assets), [state.assets]);
 
   const activeLoans = useMemo(
     () => state.assetLoans.filter(l => l.status === 'ACTIVE_LOAN' || l.status === 'PENDING_SIGNATURE'),
@@ -175,14 +179,15 @@ export function AssetRegistryTab({
         if (activeTab === 'LOANED' && status !== 'LOANED') return false;
         if (activeTab === 'ISSUES' && status !== 'MAINTENANCE' && status !== 'DISPOSED') return false;
         const loc = effectiveAssetLocation(a);
+        if (categoryFilter !== 'ALL' && (a.categoryCode || '') !== categoryFilter) return false;
         if (locationFilter !== 'ALL' && loc !== locationFilter) return false;
         if (!q) return true;
-        return [a.assetCode, a.name, a.brandModel, loc, a.custodianName, a.note]
+        return [a.assetCode, a.name, a.brandModel, a.categoryCode, loc, a.custodianName, a.note]
           .join(' ')
           .toLowerCase()
           .includes(q);
       });
-  }, [visibleAssets, activeLoanByAssetId, activeTab, locationFilter, search]);
+  }, [visibleAssets, activeLoanByAssetId, activeTab, categoryFilter, locationFilter, search]);
 
   const allLocationLogs = useMemo(() => {
     const rows: Array<{
@@ -237,6 +242,7 @@ export function AssetRegistryTab({
         assetCode: adding.assetCode.trim(),
         name: adding.name.trim(),
         brandModel: adding.brandModel.trim(),
+        categoryCode: adding.categoryCode.trim(),
         acquisitionDate: adding.acquisitionDate,
         acquiredDate: adding.acquisitionDate,
         acquisitionPrice: price,
@@ -375,6 +381,27 @@ export function AssetRegistryTab({
           </div>
 
           <select
+            aria-label="กรองตามประเภทครุภัณฑ์"
+            value={categoryFilter}
+            onChange={e => setCategoryFilter(e.target.value)}
+            style={{
+              border: '1px solid rgba(228,228,231,0.9)',
+              borderRadius: 8,
+              padding: '0 10px',
+              height: 34,
+              fontSize: 12.5,
+              background: '#FFFFFF',
+            }}
+          >
+            <option value="ALL">ทุกประเภทครุภัณฑ์</option>
+            {savedCategories.map(cat => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          <select
             aria-label="กรองตามสถานที่จัดเก็บ"
             value={locationFilter}
             onChange={e => setLocationFilter(e.target.value)}
@@ -484,6 +511,21 @@ export function AssetRegistryTab({
                 onChange={e => setAdding(v => v && {...v, name: e.target.value})}
                 placeholder="เช่น เครื่องโปรเจกเตอร์ Epson"
               />
+            </label>
+            <label className="inv-field">
+              <span>ประเภทครุภัณฑ์ *</span>
+              <input
+                required
+                list="pc-asset-categories"
+                value={adding.categoryCode}
+                onChange={e => setAdding(v => v && {...v, categoryCode: e.target.value})}
+                placeholder="เลือกหรือพิมพ์ประเภทครุภัณฑ์"
+              />
+              <datalist id="pc-asset-categories">
+                {savedCategories.map(cat => (
+                  <option key={cat} value={cat} />
+                ))}
+              </datalist>
             </label>
             <label className="inv-field">
               <span>ยี่ห้อ / รุ่น</span>
@@ -634,9 +676,16 @@ export function AssetRegistryTab({
                             </div>
                             <div style={{minWidth: 0}}>
                               <div style={{fontWeight: 600, color: '#09090B', fontSize: 13.5}}>{asset.name}</div>
-                              {asset.brandModel && (
-                                <div style={{fontSize: 11.5, color: '#71717A'}}>{asset.brandModel}</div>
-                              )}
+                              <div style={{display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 1}}>
+                                {asset.categoryCode && (
+                                  <span style={{fontSize: 11, fontWeight: 600, padding: '1px 6px', borderRadius: 999, background: '#EFF6FF', color: '#1D4ED8'}}>
+                                    {asset.categoryCode}
+                                  </span>
+                                )}
+                                {asset.brandModel && (
+                                  <span style={{fontSize: 11.5, color: '#71717A'}}>{asset.brandModel}</span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>

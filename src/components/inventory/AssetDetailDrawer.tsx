@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import type {AssetConditionStatus, AssetItem, AssetLoan} from '@/lib/inventory/types';
-import {effectiveAssetLocation, mapLegacyConditionToStatus} from '@/lib/inventory/asset-service';
+import {ASSET_CATEGORIES, effectiveAssetLocation, mapLegacyConditionToStatus} from '@/lib/inventory/asset-service';
 import {DELETE_CONFIRM_KEYWORD} from '@/lib/inventory/delete-guard';
 import {toArabicDigits} from '@/lib/inventory/arabic-format';
 
@@ -90,6 +90,7 @@ export function AssetDetailDrawer({
   // Edit form states
   const [editCode, setEditCode] = useState('');
   const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('');
   const [editBrand, setEditBrand] = useState('');
   const [editLoc, setEditLoc] = useState('');
   const [editCustodian, setEditCustodian] = useState('');
@@ -114,6 +115,7 @@ export function AssetDetailDrawer({
     setMoveNote('');
     setEditCode(asset.assetCode);
     setEditName(asset.name);
+    setEditCategory(asset.categoryCode ?? '');
     setEditBrand(asset.brandModel ?? '');
     setEditLoc(effectiveAssetLocation(asset));
     setEditCustodian(asset.custodianName ?? 'เจ้าหน้าที่พัสดุ');
@@ -210,6 +212,7 @@ export function AssetDetailDrawer({
         id: asset.id,
         assetCode: editCode.trim(),
         name: editName.trim(),
+        categoryCode: editCategory.trim(),
         brandModel: editBrand.trim(),
         storageLocation: editLoc.trim(),
         assignedLocation: editLoc.trim(),
@@ -747,6 +750,20 @@ export function AssetDetailDrawer({
               <label className="inv-field">
                 <span>ชื่อครุภัณฑ์ *</span>
                 <input required value={editName} onChange={e => setEditName(e.target.value)} />
+              </label>
+              <label className="inv-field">
+                <span>ประเภทครุภัณฑ์</span>
+                <input
+                  list="drawer-asset-categories"
+                  value={editCategory}
+                  onChange={e => setEditCategory(e.target.value)}
+                  placeholder="เลือกหรือพิมพ์ประเภทครุภัณฑ์"
+                />
+                <datalist id="drawer-asset-categories">
+                  {ASSET_CATEGORIES.map(cat => (
+                    <option key={cat} value={cat} />
+                  ))}
+                </datalist>
               </label>
               <label className="inv-field">
                 <span>ยี่ห้อ / รุ่น</span>

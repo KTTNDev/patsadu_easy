@@ -136,7 +136,7 @@ const ActionSchema = z.discriminatedUnion('action', [
       assetCode: z.string().trim().min(1),
       name: z.string().trim().min(1),
       brandModel: z.string().default(''),
-      categoryCode: z.string().max(80).optional(),
+      categoryCode: z.string().max(120).optional(),
       acquiredDate: ISODateSchema.optional(),
       acquisitionDate: ISODateSchema.optional(),
       acquisitionCost: z.number().finite().nonnegative().optional(),

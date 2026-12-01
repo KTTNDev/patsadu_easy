@@ -1,13 +1,14 @@
 'use client';
 import {useState} from 'react';
 import {Camera, MapPin, X} from 'lucide-react';
-import {effectiveAssetLocation} from '@/lib/inventory/asset-service';
+import {ASSET_CATEGORIES, effectiveAssetLocation} from '@/lib/inventory/asset-service';
 import type {AssetConditionStatus, AssetItem} from '@/lib/inventory/types';
 
 export interface AssetFormSaveInput {
   id?: string;
   assetCode: string;
   name: string;
+  categoryCode: string;
   brandModel: string;
   storageLocation: string;
   custodianName: string;
@@ -39,6 +40,7 @@ export function AssetFormSheet({
   const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Bangkok'});
   const [assetCode, setAssetCode] = useState(editing?.assetCode ?? '');
   const [name, setName] = useState(editing?.name ?? '');
+  const [categoryCode, setCategoryCode] = useState(editing?.categoryCode || 'ครุภัณฑ์สำนักงาน');
   const [brandModel, setBrandModel] = useState(editing?.brandModel ?? '');
   const [storageLocation, setStorageLocation] = useState(
     editing ? effectiveAssetLocation(editing) : 'ห้องธุรการ',
@@ -95,6 +97,7 @@ export function AssetFormSheet({
         id: editing?.id,
         assetCode: assetCode.trim(),
         name: name.trim(),
+        categoryCode: categoryCode.trim(),
         brandModel: brandModel.trim(),
         storageLocation: storageLocation.trim(),
         custodianName: custodianName.trim() || 'เจ้าหน้าที่พัสดุ',
@@ -182,6 +185,22 @@ export function AssetFormSheet({
               onChange={e => setName(e.target.value)}
               placeholder="เช่น คอมพิวเตอร์โน้ตบุ๊ก"
             />
+          </div>
+
+          <div className="mi-field">
+            <label htmlFor="mi-asset-category">ประเภทครุภัณฑ์</label>
+            <input
+              id="mi-asset-category"
+              list="mi-asset-categories"
+              value={categoryCode}
+              onChange={e => setCategoryCode(e.target.value)}
+              placeholder="เลือกหรือพิมพ์ประเภทครุภัณฑ์"
+            />
+            <datalist id="mi-asset-categories">
+              {ASSET_CATEGORIES.map(cat => (
+                <option key={cat} value={cat} />
+              ))}
+            </datalist>
           </div>
 
           <div className="mi-field">

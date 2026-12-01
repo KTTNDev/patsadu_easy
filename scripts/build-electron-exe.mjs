@@ -72,7 +72,10 @@ async function main() {
   fs.mkdirSync(appStageDir, {recursive: true});
 
   const standaloneSrc = path.join(root, '.next-desktop', 'standalone');
-  for (const name of ['.next-desktop', 'node_modules', 'server.js', 'package.json']) {
+  const depsStageDir = path.join(stageDir, 'standalone-deps');
+  fs.rmSync(depsStageDir, {recursive: true, force: true});
+
+  for (const name of ['.next-desktop', 'server.js', 'package.json']) {
     const from = path.join(standaloneSrc, name);
     if (!fs.existsSync(from)) {
       throw new Error(`Missing standalone artifact: ${from}`);
@@ -83,6 +86,15 @@ async function main() {
       filter: file => !path.basename(file).startsWith('.env'),
     });
   }
+  const standaloneNodeModules = path.join(standaloneSrc, 'node_modules');
+  if (!fs.existsSync(standaloneNodeModules)) {
+    throw new Error(`Missing standalone node_modules: ${standaloneNodeModules}`);
+  }
+  // Stage outside any "node_modules" directory name so electron-builder never strips it
+  fs.cpSync(standaloneNodeModules, depsStageDir, {
+    recursive: true,
+    dereference: true,
+  });
   fs.cpSync(path.join(root, 'public'), path.join(appStageDir, 'public'), {recursive: true});
   fs.cpSync(
     path.join(root, '.next-desktop', 'static'),
@@ -97,6 +109,22 @@ async function main() {
 
   console.log('=== [4/4] Packaging Electron Windows NSIS Installer (.exe) ===');
   runCmd('npx.cmd', ['electron-builder', '--config', 'electron-builder.yml', '--win', 'nsis']);
+
+  // Verify bundled standalone runtime can resolve 'next' before declaring build success
+  const unpackedStandalone = path.join(root, 'releases', 'electron', 'win-unpacked', 'resources', 'standalone');
+  const unpackedNode = path.join(root, 'releases', 'electron', 'win-unpacked', 'resources', 'runtime', 'node.exe');
+  const nextPkg = path.join(unpackedStandalone, 'node_modules', 'next', 'package.json');
+  if (!fs.existsSync(nextPkg)) {
+    throw new Error(`Packaged standalone is missing next module: ${nextPkg}`);
+  }
+  const verify = spawnSync(unpackedNode, ['-e', "console.log('Verified next:', require.resolve('next'))"], {
+    cwd: unpackedStandalone,
+    encoding: 'utf8',
+  });
+  if (verify.status !== 0) {
+    throw new Error(`Bundled node.exe failed to resolve next:\n${verify.stderr || verify.stdout}`);
+  }
+  console.log(`✅ ${verify.stdout.trim()}`);
 
   const installerPath = path.join(root, 'releases', 'electron', 'WorkWorkWork-Setup-1.0.0.exe');
   if (fs.existsSync(installerPath)) {

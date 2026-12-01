@@ -12,6 +12,10 @@ extraResources:
     filter:
       - "**/*"
       - "!**/.env*"
+  - from: electron-stage/standalone-deps
+    to: standalone/node_modules
+    filter:
+      - "**/*"
   - from: electron-stage/runtime
     to: runtime
   - from: electron-stage/app-icon.png
