@@ -4,17 +4,20 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
   FileEdit,
   FileText,
+  Info,
   Layers,
   Link2,
   Paperclip,
   RefreshCw,
   Save,
-  ShieldCheck,
+  SlidersHorizontal,
   Upload,
 } from 'lucide-react';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
@@ -114,8 +117,11 @@ export function CaseFolderWorkspace({
   const [previewHeight, setPreviewHeight] = useState<number>(1123);
   const [previewPages, setPreviewPages] = useState<number>(0);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewZoom, setPreviewZoom] = useState(65);
+  const [previewZoom, setPreviewZoom] = useState(80);
   const [highlightBlanks, setHighlightBlanks] = useState(true);
+  const [showHintsPanel, setShowHintsPanel] = useState(false);
+  const [showVarsBar, setShowVarsBar] = useState(false);
+  const [showDocOptions, setShowDocOptions] = useState(false);
   const [serverIssues, setServerIssues] = useState<CaseValidationIssue[] | null>(null);
   const [linkModalStageId, setLinkModalStageId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -530,40 +536,68 @@ export function CaseFolderWorkspace({
   const isBusy = busy || uploadBusy;
 
   return (
-    <div className="cf-shell" data-case-folder-id={folder.id}>
-      <header className="cf-header">
-        <div style={{display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap'}}>
+    <div className="cf-shell cf-workspace-shell" data-case-folder-id={folder.id}>
+      <header className="cf-compact-header">
+        <div className="cf-compact-header-left">
           <button
             type="button"
-            className="cf-btn cf-btn-sm"
+            className="cf-btn cf-btn-xs"
             onClick={() => {
               if (dirty && !confirm('มีการแก้ไขที่ยังไม่บันทึก ต้องการกลับหน้ารายการแฟ้มหรือไม่?')) return;
               onBack();
             }}
           >
-            <ArrowLeft size={15} />
-            กลับรายการแฟ้ม
+            <ArrowLeft size={14} />
+            กลับ
           </button>
-          <div>
-            <h1>{folder.title}</h1>
-            <p>
-              ปีงบประมาณ พ.ศ. {folder.fiscalYearBE} · หมวด: {folder.category} ·{' '}
-              {dirty ? 'มีการแก้ไขที่ยังไม่บันทึก' : 'บันทึกแล้ว'}
-            </p>
+          <div className="cf-compact-title-wrap">
+            <h1 title={folder.title}>{folder.title}</h1>
+            <span className="cf-compact-sub">
+              ปีงบ {folder.fiscalYearBE} · {folder.category} · {dirty ? 'ยังไม่บันทึก' : 'บันทึกแล้ว'}
+            </span>
           </div>
         </div>
 
-        <div className="cf-actions">
+        <div className="cf-compact-actions">
+          {/* Collapsible Hint / Validation Notice Pill */}
+          <button
+            type="button"
+            className={`cf-hint-toggle ${validationIssues.length > 0 ? 'has-warn' : 'is-ok'}`}
+            aria-expanded={showHintsPanel}
+            onClick={() => setShowHintsPanel(v => !v)}
+            title="คลิกดูหรือย่อผลการตรวจสอบและคำแนะนำ"
+          >
+            {validationIssues.length > 0 ? (
+              <>
+                <AlertTriangle size={13} />
+                <span>แจ้งเตือน ({validationIssues.length})</span>
+              </>
+            ) : (
+              <>
+                <Info size={13} />
+                <span>คำแนะนำ / ตรวจแล้ว</span>
+              </>
+            )}
+            {showHintsPanel ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </button>
+
+          {/* Collapsible Shared Case Variables Pill */}
+          <button
+            type="button"
+            className={`cf-btn cf-btn-xs ${showVarsBar ? 'cf-btn-active' : ''}`}
+            aria-expanded={showVarsBar}
+            onClick={() => setShowVarsBar(v => !v)}
+            title="ตัวแปรกลางประจำแฟ้ม"
+          >
+            <SlidersHorizontal size={13} />
+            <span>ตัวแปรแฟ้ม ({Object.keys(folder.variables || {}).length})</span>
+          </button>
+
           <select
             aria-label="สถานะแฟ้มงาน"
             value={folder.status}
             onChange={e => setFolder(f => ({...f, status: e.target.value as CaseFolderStatus}))}
-            style={{
-              border: '1px solid #cbd5e1',
-              borderRadius: 8,
-              padding: '7px 10px',
-              fontSize: '0.84rem',
-            }}
+            className="cf-compact-select"
           >
             <option value="ACTIVE">กำลังดำเนินการ</option>
             <option value="COMPLETED">เสร็จสิ้น</option>
@@ -572,320 +606,292 @@ export function CaseFolderWorkspace({
 
           <button
             type="button"
-            className="cf-btn"
+            className="cf-btn cf-btn-xs"
             disabled={isBusy}
             onClick={() => void handleBlueprintClick()}
+            title="บันทึกเป็นแม่แบบ"
           >
-            <Layers size={15} />
-            บันทึกเป็นแม่แบบ
+            <Layers size={13} />
+            แม่แบบ
           </button>
 
           <button
             type="button"
-            className="cf-btn"
+            className="cf-btn cf-btn-xs"
             disabled={isBusy}
             onClick={() => void handleSafeCloneClick()}
+            title="คัดลอกแฟ้มสำหรับปีงบใหม่"
           >
-            <Copy size={15} />
-            Safe Clone
+            <Copy size={13} />
+            คัดลอก
           </button>
 
           <button
             type="button"
-            className="cf-btn cf-btn-accent"
+            className="cf-btn cf-btn-accent cf-btn-xs"
             disabled={isBusy}
             onClick={() => setExportOpen(true)}
           >
-            <Download size={15} />
-            ส่งออก PDF / ชุด Word (.zip)
+            <Download size={13} />
+            ส่งออก PDF/Word
           </button>
 
           <button
             type="button"
-            className="cf-btn cf-btn-primary"
+            className="cf-btn cf-btn-primary cf-btn-xs"
             disabled={isBusy}
             onClick={() => void handleSave()}
           >
-            <Save size={15} />
-            {busy ? 'กำลังบันทึก…' : 'บันทึกแฟ้มงาน'}
+            <Save size={13} />
+            {busy ? 'กำลังบันทึก…' : 'บันทึก'}
           </button>
         </div>
       </header>
 
       {notice && (
-        <div className="cf-notice" role="status">
+        <div className="cf-notice cf-compact-banner" role="status">
           <span>{notice}</span>
-          <button type="button" className="cf-btn cf-btn-sm" onClick={() => setNotice('')}>
+          <button type="button" className="cf-btn cf-btn-xs" onClick={() => setNotice('')}>
             ปิด
           </button>
         </div>
       )}
       {error && (
-        <div className="cf-error" role="alert">
+        <div className="cf-error cf-compact-banner" role="alert">
           <span>{error}</span>
-          <button type="button" className="cf-btn cf-btn-sm" onClick={() => setError('')}>
+          <button type="button" className="cf-btn cf-btn-xs" onClick={() => setError('')}>
             ปิด
           </button>
         </div>
       )}
 
-      {/* Top Strip: Shared Case Variables */}
-      <CaseVariablesBar
-        variables={folder.variables}
-        onChange={nextVars => setFolder(f => ({...f, variables: nextVars}))}
-      />
+      {/* Collapsible Validation & Hint Drawer (Hidden by default so preview stays huge) */}
+      {showHintsPanel && (
+        <div className="cf-validation-box cf-collapsible-hint" aria-label="ผลการตรวจสอบความถูกต้อง">
+          <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
+            <strong style={{fontSize: 12.5}}>
+              {errorCount === 0 && warnCount === 0 ? (
+                <>
+                  <CheckCircle2 size={14} style={{display: 'inline', marginRight: 4, color: '#16a34a'}} />
+                  ลำดับเลข วันที่ และอ้างอิงถูกต้องทั้งหมด
+                </>
+              ) : (
+                <>
+                  <AlertTriangle size={14} style={{display: 'inline', marginRight: 4, color: '#d97706'}} />
+                  พบข้อควรตรวจสอบ {validationIssues.length} รายการ
+                </>
+              )}
+            </strong>
+            <button type="button" className="cf-btn cf-btn-xs" onClick={() => setShowHintsPanel(false)}>
+              ย่อเก็บ
+            </button>
+          </div>
+          {validationIssues.length > 0 && (
+            <ul style={{margin: '5px 0 0', paddingLeft: 18, fontSize: 12}}>
+              {validationIssues.slice(0, 8).map((iss, idx) => (
+                <li
+                  key={`${iss.code}-${iss.itemIds[0] ?? 'all'}-${idx}`}
+                  style={{color: iss.severity === 'ERROR' ? '#b91c1c' : '#92400e'}}
+                >
+                  {iss.messageTh}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="cf-hint-tips">
+            <span>คลิกรายการทางซ้ายเพื่อดูพรีวิว A4 ทางขวา · กด &ldquo;แก้ไขใน Editor&rdquo; เพื่อแก้ไขข้อความ/ลายเซ็น · เลื่อนสกอร์ลซ้าย-ขวาแยกอิสระ</span>
+          </div>
+        </div>
+      )}
 
-      {/* Core-Native 2-Pane Workspace: Left = Roadmap, Right = Inspector & Live Core A4 Preview */}
-      <div
-        className="cf-workspace-grid"
-        style={{gridTemplateColumns: 'minmax(320px, 400px) minmax(0, 1fr)'}}
-      >
-        <RoadmapSidebar
-          folder={folder}
-          draftsById={draftsById}
-          availableCoreDrafts={availableCoreDrafts}
-          selectedItemId={selectedItem?.id ?? null}
-          linkedSummaries={linkedSummaries}
-          onSelectItem={setSelectedItemId}
-          onCreateCoreDoc={(tplId, stageId) => void handleCreateCoreDoc(tplId, stageId)}
-          onAttachCoreDoc={(docId, stageId) => void handleAttachCoreDoc(docId, stageId)}
-          onAddExternalSlot={handleAddExternalSlot}
-          onOpenLinkModule={stageId => setLinkModalStageId(stageId)}
-          onAddStage={handleAddStage}
-          onMoveItem={handleMoveItem}
-          onDeleteItem={handleDeleteItem}
-          onDownloadRoadmap={() => void handleDownloadRoadmap()}
-          busy={isBusy}
+      {/* Collapsible Shared Case Variables */}
+      {showVarsBar && (
+        <CaseVariablesBar
+          variables={folder.variables}
+          onChange={nextVars => setFolder(f => ({...f, variables: nextVars}))}
         />
+      )}
 
-        <section className="cf-panel cf-preview-col" aria-label="รายละเอียดรายการและพรีวิว A4 (Core)">
-          <div className="cf-panel-head">
-            <h2>
-              <ShieldCheck size={16} style={{display: 'inline', marginRight: 5}} />
-              รายละเอียดเอกสาร &amp; พรีวิว A4 (Core Engine)
-            </h2>
-            <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
-              <select
-                aria-label="ขนาดพรีวิว A4"
-                value={previewZoom}
-                onChange={e => setPreviewZoom(Number(e.target.value))}
-                style={{
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 6,
-                  padding: '3px 6px',
-                  fontSize: '0.78rem',
-                }}
-              >
-                <option value={50}>50%</option>
-                <option value={65}>65%</option>
-                <option value={80}>80%</option>
-                <option value={95}>95%</option>
-              </select>
-              {previewLoading && <RefreshCw size={14} className="spin" />}
-            </div>
-          </div>
+      {/* Split 2-Pane Workspace with Independent Scrollbars: Left = Roadmap, Right = Large A4 Preview */}
+      <div className="cf-workspace-split">
+        <div className="cf-roadmap-pane">
+          <RoadmapSidebar
+            folder={folder}
+            draftsById={draftsById}
+            availableCoreDrafts={availableCoreDrafts}
+            selectedItemId={selectedItem?.id ?? null}
+            linkedSummaries={linkedSummaries}
+            onSelectItem={setSelectedItemId}
+            onCreateCoreDoc={(tplId, stageId) => void handleCreateCoreDoc(tplId, stageId)}
+            onAttachCoreDoc={(docId, stageId) => void handleAttachCoreDoc(docId, stageId)}
+            onAddExternalSlot={handleAddExternalSlot}
+            onOpenLinkModule={stageId => setLinkModalStageId(stageId)}
+            onAddStage={handleAddStage}
+            onMoveItem={handleMoveItem}
+            onDeleteItem={handleDeleteItem}
+            onDownloadRoadmap={() => void handleDownloadRoadmap()}
+            busy={isBusy}
+          />
+        </div>
 
-          {/* Validator Banner */}
-          <div className="cf-validation-box" aria-label="ผลการตรวจสอบความถูกต้อง">
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-              <strong>
-                {errorCount === 0 && warnCount === 0 ? (
-                  <>
-                    <CheckCircle2
-                      size={14}
-                      style={{display: 'inline', marginRight: 4, color: '#16a34a'}}
-                    />
-                    ลำดับเลข วันที่ และอ้างอิงถูกต้อง
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle
-                      size={14}
-                      style={{display: 'inline', marginRight: 4, color: '#d97706'}}
-                    />
-                    พบข้อควรตรวจสอบ {validationIssues.length} รายการ
-                  </>
-                )}
-              </strong>
-              <label style={{fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: 4}}>
-                <input
-                  type="checkbox"
-                  checked={highlightBlanks}
-                  onChange={e => setHighlightBlanks(e.target.checked)}
-                />
-                ไฮไลต์ช่องว่าง
-              </label>
-            </div>
-            {validationIssues.length > 0 && (
-              <ul style={{margin: '6px 0 0', paddingLeft: 18, fontSize: '0.8rem'}}>
-                {validationIssues.slice(0, 8).map((iss, idx) => (
-                  <li
-                    key={`${iss.code}-${iss.itemIds[0] ?? 'all'}-${idx}`}
-                    style={{color: iss.severity === 'ERROR' ? '#b91c1c' : '#92400e'}}
-                  >
-                    {iss.messageTh}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
+        <section className="cf-panel cf-preview-pane" aria-label="รายละเอียดรายการและพรีวิว A4">
           {!selectedItem ? (
-            <div className="cf-empty">
-              <h3>เริ่มสร้างหรือผูกเอกสารแรกในแฟ้มนี้</h3>
-              <p>
-                กดปุ่ม &ldquo;+ สร้างเอกสารในระบบ Core (13 แบบฟอร์ม)&rdquo; หรือ &ldquo;+ ผูกเอกสารที่มีอยู่แล้วใน Core&rdquo; ทางซ้ายมือ
-              </p>
+            <div className="cf-empty" style={{margin: 'auto'}}>
+              <h3>เลือกหรือสร้างเอกสารทางซ้าย</h3>
+              <p style={{fontSize: 12.5}}>คลิกรายการในลายแทงประจำแฟ้มเพื่อตรวจสอบพรีวิว A4</p>
             </div>
           ) : selectedItem.kind === 'CORE_DOCUMENT' ? (
             <>
-              <div
-                style={{
-                  background: '#f8fafc',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: 10,
-                  padding: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: 8,
-                  }}
-                >
-                  <div>
-                    <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
-                      <FileText size={15} style={{display: 'inline', marginRight: 5, color: '#2563eb'}} />
-                      {selectedDraft ? selectedDraft.subject || template(selectedDraft.type).name : 'ไม่พบเอกสารในระบบ Core'}
-                    </div>
-                    <div style={{fontSize: '0.8rem', color: '#475569', marginTop: 2}}>
-                      {selectedDraft ? (
-                        <>
-                          แบบฟอร์ม Core: <strong>{template(selectedDraft.type).name}</strong> · เลขที่:{' '}
-                          {selectedDraft.number || 'รอจองเลข'} · สถานะ:{' '}
-                          {statusLabels[selectedDraft.status]} · รหัสอ้างอิง:{' '}
-                          <code>{`{{ref:${selectedDraft.id}:short}}`}</code>
-                        </>
-                      ) : (
-                        'เอกสารต้นฉบับอยู่ในถังขยะหรือถูกลบออกจากระบบ Core แล้ว'
-                      )}
-                    </div>
-                  </div>
-                  <div className="cf-actions">
-                    {selectedDraft && onOpenDocument && (
-                      <button
-                        type="button"
-                        className="cf-btn cf-btn-primary cf-btn-sm"
-                        disabled={isBusy}
-                        onClick={() => onOpenDocument(selectedDraft)}
-                      >
-                        <FileEdit size={13} />
-                        แก้ไขใน Core Editor
-                        <ExternalLink size={12} />
-                      </button>
-                    )}
-                    {selectedDraft && (
-                      <button
-                        type="button"
-                        className="cf-btn cf-btn-sm"
-                        disabled={isBusy}
-                        onClick={() => void handleDownloadSingleWord(selectedItem)}
-                      >
-                        <Download size={13} />
-                        โหลด .docx
-                      </button>
-                    )}
-                  </div>
+              {/* Single Slim Document Toolbar */}
+              <div className="cf-preview-toolbar">
+                <div className="cf-preview-doc-info">
+                  <FileText size={14} style={{color: '#05386B', flexShrink: 0}} />
+                  <strong title={selectedDraft?.subject || ''}>
+                    {selectedDraft ? selectedDraft.subject || template(selectedDraft.type).name : 'ไม่พบเอกสารในระบบ'}
+                  </strong>
+                  {selectedDraft && (
+                    <span className="cf-preview-meta-pill">
+                      {template(selectedDraft.type).name} · {selectedDraft.number || 'รอเลขที่'} · {statusLabels[selectedDraft.status]}
+                    </span>
+                  )}
                 </div>
 
-                <div className="cf-form-grid">
-                  <div className="cf-field">
-                    <label htmlFor="cf-core-copies">จำนวนชุดที่ต้องพิมพ์</label>
+                <div className="cf-preview-toolbar-actions">
+                  {selectedDraft && onOpenDocument && (
+                    <button
+                      type="button"
+                      className="cf-btn cf-btn-primary cf-btn-xs"
+                      disabled={isBusy}
+                      onClick={() => onOpenDocument(selectedDraft)}
+                    >
+                      <FileEdit size={13} />
+                      แก้ไขใน Editor
+                      <ExternalLink size={11} />
+                    </button>
+                  )}
+                  {selectedDraft && (
+                    <button
+                      type="button"
+                      className="cf-btn cf-btn-xs"
+                      disabled={isBusy}
+                      onClick={() => void handleDownloadSingleWord(selectedItem)}
+                    >
+                      <Download size={13} />
+                      .docx
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`cf-btn cf-btn-xs ${showDocOptions ? 'cf-btn-active' : ''}`}
+                    aria-expanded={showDocOptions}
+                    onClick={() => setShowDocOptions(v => !v)}
+                    title="ตั้งค่าจำนวนชุดพิมพ์ / อัปโหลดฉบับแก้ไขภายนอก"
+                  >
+                    <SlidersHorizontal size={12} />
+                    <span>ชุดพิมพ์ ({selectedItem.copies})</span>
+                  </button>
+                  <label className="cf-zoom-check" title="ไฮไลต์ช่องว่างที่ยังไม่กรอก">
                     <input
-                      id="cf-core-copies"
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={selectedItem.copies}
-                      onChange={e =>
-                        handleUpdateItem({
-                          ...selectedItem,
-                          copies: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
-                        })
-                      }
+                      type="checkbox"
+                      checked={highlightBlanks}
+                      onChange={e => setHighlightBlanks(e.target.checked)}
                     />
-                  </div>
-                  <div className="cf-field">
-                    <label htmlFor="cf-core-copynote">หมายเหตุชุดพิมพ์ / ฉบับแก้ไขภายนอก</label>
-                    <input
-                      id="cf-core-copynote"
-                      value={selectedItem.externalOverrideNote ?? ''}
-                      onChange={e =>
-                        handleUpdateItem({...selectedItem, externalOverrideNote: e.target.value})
-                      }
-                      placeholder="เช่น ตัวจริง 1 ชุด + คู่ฉบับ 1 ชุด"
-                    />
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 8,
-                    fontSize: '0.8rem',
-                    color: '#475569',
-                  }}
-                >
-                  <span>
-                    {selectedItem.externalOverrideAttachmentId
-                      ? `ใช้ไฟล์แก้ไขภายนอกแทน: ${selectedItem.externalOverrideNote || selectedItem.externalOverrideAttachmentId}`
-                      : 'ใช้ร่างเอกสารจากระบบ Core โดยตรง (รองรับการอัปโหลดฉบับแก้ไขภายนอก .docx/.pdf)'}
-                  </span>
-                  <div style={{display: 'flex', gap: 6}}>
-                    <label className="cf-btn cf-btn-sm" style={{cursor: 'pointer'}}>
-                      <Upload size={12} />
-                      อัปโหลดฉบับแก้ไขภายนอก
-                      <input
-                        type="file"
-                        accept=".pdf,.docx,image/*"
-                        style={{display: 'none'}}
-                        disabled={isBusy}
-                        onChange={e => {
-                          void handleUploadForSelected(e.target.files?.[0]);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    {selectedItem.externalOverrideAttachmentId && (
-                      <button
-                        type="button"
-                        className="cf-btn cf-btn-sm cf-btn-danger"
-                        onClick={() =>
-                          handleUpdateItem({
-                            ...selectedItem,
-                            externalOverrideAttachmentId: undefined,
-                            externalOverrideNote: undefined,
-                          })
-                        }
-                      >
-                        กลับไปใช้ฉบับ Core
-                      </button>
-                    )}
-                  </div>
+                    <span>ช่องว่าง</span>
+                  </label>
+                  <select
+                    aria-label="ขนาดพรีวิว A4"
+                    value={previewZoom}
+                    onChange={e => setPreviewZoom(Number(e.target.value))}
+                    className="cf-compact-select"
+                  >
+                    <option value={60}>60%</option>
+                    <option value={70}>70%</option>
+                    <option value={80}>80%</option>
+                    <option value={90}>90%</option>
+                    <option value={100}>100%</option>
+                  </select>
+                  {previewPages > 0 && <span className="cf-page-count">{previewPages} หน้า</span>}
+                  {previewLoading && <RefreshCw size={13} className="spin" />}
                 </div>
               </div>
 
+              {/* Collapsible Print Copies & External Override Drawer */}
+              {showDocOptions && (
+                <div className="cf-doc-options-drawer">
+                  <div className="cf-form-grid">
+                    <div className="cf-field">
+                      <label htmlFor="cf-core-copies">จำนวนชุดที่ต้องพิมพ์</label>
+                      <input
+                        id="cf-core-copies"
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={selectedItem.copies}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            copies: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="cf-field">
+                      <label htmlFor="cf-core-copynote">หมายเหตุชุดพิมพ์ / ฉบับแก้ไขภายนอก</label>
+                      <input
+                        id="cf-core-copynote"
+                        value={selectedItem.externalOverrideNote ?? ''}
+                        onChange={e =>
+                          handleUpdateItem({...selectedItem, externalOverrideNote: e.target.value})
+                        }
+                        placeholder="เช่น ตัวจริง 1 ชุด + คู่ฉบับ 1 ชุด"
+                      />
+                    </div>
+                  </div>
+                  <div className="cf-doc-options-footer">
+                    <span>
+                      {selectedDraft ? <>รหัสอ้างอิง: <code>{`{{ref:${selectedDraft.id}:short}}`}</code> · </> : null}
+                      {selectedItem.externalOverrideAttachmentId
+                        ? `ใช้ไฟล์ภายนอกแทน: ${selectedItem.externalOverrideNote || selectedItem.externalOverrideAttachmentId}`
+                        : 'ใช้ร่างจากระบบโดยตรง'}
+                    </span>
+                    <div style={{display: 'flex', gap: 6}}>
+                      <label className="cf-btn cf-btn-xs" style={{cursor: 'pointer'}}>
+                        <Upload size={12} />
+                        อัปโหลดฉบับแก้ไขภายนอก
+                        <input
+                          type="file"
+                          accept=".pdf,.docx,image/*"
+                          style={{display: 'none'}}
+                          disabled={isBusy}
+                          onChange={e => {
+                            void handleUploadForSelected(e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {selectedItem.externalOverrideAttachmentId && (
+                        <button
+                          type="button"
+                          className="cf-btn cf-btn-xs cf-btn-danger"
+                          onClick={() =>
+                            handleUpdateItem({
+                              ...selectedItem,
+                              externalOverrideAttachmentId: undefined,
+                              externalOverrideNote: undefined,
+                            })
+                          }
+                        >
+                          กลับไปใช้ฉบับเดิม
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Full-Height Independently Scrollable A4 Preview Canvas */}
               {selectedDraft && (
-                <div className="cf-preview-stage" style={{minHeight: 540}}>
+                <div className="cf-preview-scroll-stage">
                   {previewHtml ? (
                     <div
                       style={{
@@ -894,6 +900,9 @@ export function CaseFolderWorkspace({
                         margin: '0 auto',
                         position: 'relative',
                         overflow: 'hidden',
+                        boxShadow: '0 6px 24px rgba(15, 23, 42, 0.14)',
+                        borderRadius: 4,
+                        background: '#FFFFFF',
                       }}
                     >
                       <iframe
@@ -911,18 +920,14 @@ export function CaseFolderWorkspace({
                       />
                     </div>
                   ) : (
-                    <div className="cf-empty">กำลังสร้างพรีวิว A4 จากเครื่องยนต์ Core…</div>
-                  )}
-                  {previewPages > 0 && (
-                    <div style={{textAlign: 'center', fontSize: '0.78rem', color: '#64748b', marginTop: 6}}>
-                      ทั้งหมด {previewPages} หน้า A4 (ตรงกับ PDF / Word 100%)
-                    </div>
+                    <div className="cf-empty">กำลังสร้างพรีวิว A4…</div>
                   )}
                 </div>
               )}
             </>
           ) : selectedItem.kind === 'EXTERNAL_FILE_SLOT' ? (
-            <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+            <div className="cf-preview-scroll-stage" style={{padding: 16}}>
+              <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680}}>
               <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
                 <Paperclip size={15} style={{display: 'inline', marginRight: 5}} />
                 เอกสารภายนอก / แผ่นคั่นประจำแฟ้ม
@@ -1029,13 +1034,15 @@ export function CaseFolderWorkspace({
                 </label>
                 {selectedItem.attachmentId && (
                   <span className="cf-pill cf-pill-green">
-                    แนบไฟล์ในคลัง Core แล้ว ({selectedItem.attachmentId.slice(0, 8)}…)
+                    แนบไฟล์ในคลังแล้ว ({selectedItem.attachmentId.slice(0, 8)}…)
                   </span>
                 )}
               </div>
+              </div>
             </div>
           ) : (
-            <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+            <div className="cf-preview-scroll-stage" style={{padding: 16}}>
+              <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680}}>
               <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
                 <Link2 size={15} style={{display: 'inline', marginRight: 5, color: '#7c3aed'}} />
                 งานเชื่อมโยงจากโมดูลอื่น (Live Reference)
@@ -1084,6 +1091,7 @@ export function CaseFolderWorkspace({
                 />
                 <span>รวมไฟล์ PDF ของโมดูลนี้เข้าเล่มพิมพ์อัตโนมัติ</span>
               </label>
+              </div>
             </div>
           )}
         </section>
