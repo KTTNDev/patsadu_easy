@@ -339,12 +339,6 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
       ]}/>
     </main>}
     {view==="guide"&&<WorkspaceGuide/>}
-    <footer className="ws-fixed-credit-footer" data-testid="developer-credit-footer">
-      <img src="/chalong-logo.jpg" alt="เทศบาลตำบลฉลอง" width={15} height={15} className="ws-fcf-avatar"/>
-      <span className="ws-fcf-author">พัฒนาระบบโดย นายกิตตินันท์ พลรบ</span>
-      <span className="ws-fcf-sep" aria-hidden="true">·</span>
-      <span className="ws-fcf-role">เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง</span>
-    </footer>
     </div>{toast&&<div role={toast.error?"alert":"status"} className={`toast ${toast.error?"toast-error":""}`}>{toast.error?<X size={19}/>:<CheckCircle2 size={19}/>}<span>{toast.text}</span><button aria-label="ปิดข้อความ" onClick={()=>setToast(null)}><X size={15}/></button></div>}
   </div>;
 }

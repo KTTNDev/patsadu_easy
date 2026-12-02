@@ -804,8 +804,8 @@
 
 /* ── Inside Case Folder: Compact Independent-Scroll Split Workspace ── */
 .cf-workspace-shell {
-  height: calc(100vh - 76px);
-  max-height: calc(100vh - 76px);
+  height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px);
   padding: 8px 14px 10px;
   gap: 8px;
   overflow: hidden;

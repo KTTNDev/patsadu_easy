@@ -251,23 +251,42 @@ export function WorkspaceNavigation({
           </div>
         </div>
 
-        {(alertSlot || !local) && (
-          <div className="sidebar-bottom">
-            {alertSlot && <div className="rail-alert-slot">{alertSlot}</div>}
-            {!local && (
-              <button
-                type="button"
-                className="rail-bottom-btn"
-                aria-label="ออกจากระบบ"
-                title="ออกจากระบบ"
-                onClick={onLogout}
-              >
-                <LogOut size={16} strokeWidth={1.75} />
-                <span className="rail-label">ออกจากระบบ</span>
-              </button>
+        <div className="sidebar-bottom">
+          {alertSlot && <div className="rail-alert-slot">{alertSlot}</div>}
+          {!local && (
+            <button
+              type="button"
+              className="rail-bottom-btn"
+              aria-label="ออกจากระบบ"
+              title="ออกจากระบบ"
+              onClick={onLogout}
+            >
+              <LogOut size={16} strokeWidth={1.75} />
+              <span className="rail-label">ออกจากระบบ</span>
+            </button>
+          )}
+          <div
+            className="sidebar-credit-footer"
+            data-testid="sidebar-developer-credit"
+            title="พัฒนาระบบโดย นายกิตตินันท์ พลรบ · เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง"
+          >
+            <img
+              src="/chalong-logo.jpg"
+              alt="เทศบาลตำบลฉลอง"
+              width={20}
+              height={20}
+              className="sidebar-credit-avatar"
+            />
+            {!isCollapsed && (
+              <div className="sidebar-credit-text">
+                <strong className="sidebar-credit-author">พัฒนาระบบโดย นายกิตตินันท์ พลรบ</strong>
+                <span className="sidebar-credit-role">
+                  เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง
+                </span>
+              </div>
             )}
           </div>
-        )}
+        </div>
       </aside>
     </>
   );
