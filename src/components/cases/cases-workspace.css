@@ -818,24 +818,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
   padding: 7px 12px;
   background: #F2F4F7;
   border: 1px solid #CBD5E1;
   border-radius: 9px;
+  overflow: hidden;
 }
 
 .cf-compact-header-left {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  flex: 1 1 240px;
+  flex: 1 1 0;
+  overflow: hidden;
 }
 
 .cf-compact-title-wrap {
   min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -861,7 +865,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .cf-compact-select {
@@ -1015,19 +1020,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 7px 12px;
   background: #F2F4F7;
   border-bottom: 1px solid #CBD5E1;
+  overflow: hidden;
 }
 
 .cf-preview-doc-info {
   min-width: 0;
-  flex: 1 1 200px;
+  flex: 1 1 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
 }
 
 .cf-preview-doc-info strong {
@@ -1037,7 +1043,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 340px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cf-preview-meta-pill {
@@ -1047,13 +1055,15 @@
   padding: 1px 7px;
   border-radius: 999px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cf-preview-toolbar-actions {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .cf-zoom-check {
