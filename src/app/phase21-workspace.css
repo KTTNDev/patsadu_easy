@@ -735,6 +735,38 @@ body {
   color: #06140A !important;
 }
 
+.topbar-compact-btn.topbar-save-btn {
+  background: #00E664 !important;
+  border-color: #00E664 !important;
+  color: #06140A !important;
+  font-weight: 700 !important;
+  padding: 0 12px !important;
+}
+
+.topbar-compact-btn.topbar-save-btn:hover:not(:disabled) {
+  background: #00F56B !important;
+  border-color: #00F56B !important;
+  color: #041008 !important;
+}
+
+.topbar-save-kbd {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(6, 20, 10, 0.14);
+  color: #06140A;
+  font-family: ui-monospace, monospace;
+}
+
+@media (max-width: 1320px) {
+  .pane-mode-btn span,
+  .topbar-breadcrumb-sub,
+  .topbar-save-kbd {
+    display: none;
+  }
+}
+
 .pane-mode-group {
   display: inline-flex;
   align-items: center;
@@ -773,7 +805,7 @@ body {
 
 .editor-layout.adjustable-layout {
   display: grid;
-  grid-template-columns: minmax(340px, var(--form-share, 50%)) 10px minmax(0, 1fr);
+  grid-template-columns: minmax(300px, var(--form-share, 40%)) 10px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -818,46 +850,162 @@ body {
 
 .form-pane {
   background: var(--bg-surface) !important;
-  padding: 14px 18px 24px !important;
+  padding: 10px 12px 24px !important;
   border-right: 0 !important;
+}
+
+.form-pane .form-intro {
+  margin-bottom: 6px !important;
+  padding: 0 2px;
+}
+
+.form-pane .form-intro h2 {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
+
+.form-pane .form-jump-nav {
+  top: -10px !important;
+  padding: 6px 0 8px !important;
+  margin: 0 0 10px !important;
+  gap: 4px !important;
+  background: var(--bg-surface) !important;
+}
+
+.form-pane .form-jump-nav button {
+  flex-direction: row !important;
+  min-width: auto !important;
+  padding: 4px 8px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+  gap: 4px !important;
 }
 
 .form-pane .form-section {
   border: 1px solid var(--border-hairline) !important;
   border-radius: 8px !important;
   box-shadow: none !important;
-  margin-bottom: 10px !important;
+  margin-bottom: 8px !important;
   background: var(--bg-surface-elevated) !important;
 }
 
-.form-pane .form-section summary {
+.form-pane .form-section > summary {
   background: #EAEFF5 !important;
-  padding: 10px 12px !important;
-  font-size: 13.5px !important;
+  padding: 7px 10px !important;
+  min-height: 36px !important;
+  font-size: 12.5px !important;
   font-weight: 600 !important;
   color: var(--ui-ink) !important;
+  border-radius: 7px !important;
+}
+
+.form-pane .form-section[open] > summary {
+  border-radius: 7px 7px 0 0 !important;
+}
+
+.form-pane .section-heading {
+  padding: 8px 10px !important;
+  font-size: 12.5px !important;
+  gap: 7px !important;
+}
+
+.form-pane .section-icon {
+  width: 24px !important;
+  height: 24px !important;
+  flex: 0 0 24px !important;
+  border-radius: 6px !important;
+}
+
+.form-pane .section-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
 .form-pane .field-grid {
-  padding: 12px !important;
-  gap: 10px 12px !important;
+  padding: 10px !important;
+  gap: 8px 10px !important;
 }
 
 .form-pane label {
-  font-size: 12.5px !important;
+  font-size: 11.5px !important;
   font-weight: 600 !important;
+  line-height: 1.4 !important;
   color: #334155 !important;
 }
 
 .form-pane input,
 .form-pane select,
 .form-pane textarea {
-  font-size: 14px !important;
+  font-size: 13px !important;
   border-radius: 6px !important;
 }
 
+.form-pane input:not([type="checkbox"]):not([type="radio"]),
+.form-pane select {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 4px 8px !important;
+}
+
 .form-pane textarea {
-  line-height: 1.65 !important;
+  padding: 7px 9px !important;
+  line-height: 1.55 !important;
+}
+
+.form-pane .agency-fill {
+  padding: 7px 9px !important;
+  gap: 6px !important;
+}
+
+.form-pane .agency-manage-button {
+  min-height: 30px !important;
+  margin-top: 4px !important;
+  font-size: 11.5px !important;
+  padding: 4px 9px !important;
+}
+
+.form-pane .body-format-toolbar {
+  padding: 4px 6px !important;
+  gap: 4px !important;
+}
+
+.form-pane .body-format-toolbar button {
+  min-height: 26px !important;
+  padding: 2px 8px !important;
+  font-size: 11.5px !important;
+}
+
+.form-pane .floating-add {
+  gap: 6px !important;
+}
+
+.form-pane .floating-add button,
+.form-pane .floating-add label {
+  min-height: 30px !important;
+  padding: 4px 9px !important;
+  font-size: 12px !important;
+}
+
+.form-pane .floating-card,
+.form-pane .attachment-card,
+.form-pane .repeat-card {
+  padding: 9px 10px !important;
+  gap: 6px !important;
+}
+
+.form-pane .review-card,
+.form-pane .storage-card {
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  margin-bottom: 8px !important;
+}
+
+.form-pane .form-help,
+.form-pane .field-note,
+.form-pane .compact-hint {
+  font-size: 11px !important;
+  line-height: 1.45 !important;
 }
 
 .preview-pane {

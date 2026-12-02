@@ -12,9 +12,9 @@ import {GripVertical, RotateCcw} from "lucide-react";
 
 export type EditorPaneMode = "form" | "split" | "preview";
 
-const DEFAULT_SHARE = 50;
-const MIN_SHARE = 35;
-const MAX_SHARE = 65;
+const DEFAULT_SHARE = 40;
+const MIN_SHARE = 28;
+const MAX_SHARE = 60;
 const clamp = (value: number) => Math.min(MAX_SHARE, Math.max(MIN_SHARE, value));
 
 export function EditorLayout({
@@ -109,7 +109,7 @@ export function EditorLayout({
         </div>
         <button
           type="button"
-          title="คืนสัดส่วนพื้นที่ 50/50"
+          title="คืนสัดส่วนพื้นที่ 40/60"
           aria-label="คืนสัดส่วนพื้นที่เดิม"
           onClick={() => change(DEFAULT_SHARE, true)}
         >
