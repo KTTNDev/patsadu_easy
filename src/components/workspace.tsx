@@ -119,19 +119,19 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
   const saveRef=useRef<()=>void>(()=>{});
   useEffect(()=>{
     const onGlobalKey=(e:KeyboardEvent)=>{
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){
+      if((e.ctrlKey||e.metaKey)&&(e.code==="KeyS"||e.key.toLowerCase()==="s"||e.key==="ห")){
         if(view==="editor"){
           e.preventDefault();
           saveRef.current();
         }
         return;
       }
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){
+      if((e.ctrlKey||e.metaKey)&&(e.code==="KeyK"||e.key.toLowerCase()==="k"||e.key==="า")){
         e.preventDefault();
         setCommandOpen(v=>!v);
         return;
       }
-      if((e.ctrlKey||e.metaKey)&&e.key==="\\"){
+      if((e.ctrlKey||e.metaKey)&&(e.code==="Backslash"||e.key==="\\")){
         e.preventDefault();
         setPaneMode(m=>m==="split"?"form":m==="form"?"preview":"split");
         return;
