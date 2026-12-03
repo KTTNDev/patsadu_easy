@@ -58,6 +58,7 @@ export interface AvailableCoreDraftLink {
   status: string;
   updatedAt: string;
   caseId?: string;
+  folderName?: string;
 }
 
 export interface CaseDomainPayload {

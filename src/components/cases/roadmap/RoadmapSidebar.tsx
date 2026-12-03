@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  CopyPlus,
   FilePlus2,
   FileText,
   FolderPlus,
@@ -25,6 +26,7 @@ interface Props {
   linkedSummaries: ReadonlyMap<string, LinkedModuleSummary>;
   onSelectItem: (itemId: string) => void;
   onCreateCoreDoc: (templateId: DocumentType, stageId: string) => void;
+  onOpenCloneDoc: (stageId: string) => void;
   onAttachCoreDoc: (documentId: string, stageId: string) => void;
   onAddExternalSlot: (stageId: string) => void;
   onOpenLinkModule: (stageId: string) => void;
@@ -43,6 +45,7 @@ export function RoadmapSidebar({
   linkedSummaries,
   onSelectItem,
   onCreateCoreDoc,
+  onOpenCloneDoc,
   onAttachCoreDoc,
   onAddExternalSlot,
   onOpenLinkModule,
@@ -247,6 +250,20 @@ export function RoadmapSidebar({
         <button
           type="button"
           className="cf-btn"
+          disabled={busy || availableCoreDrafts.length === 0}
+          onClick={() => {
+            setShowDocPicker(false);
+            setShowAttachPicker(false);
+            onOpenCloneDoc(activeStageId);
+          }}
+        >
+          <CopyPlus size={15} />
+          ดึงเอกสารเก่ามาทำสำเนา ({availableCoreDrafts.length})
+        </button>
+
+        <button
+          type="button"
+          className="cf-btn"
           disabled={busy}
           onClick={() => {
             setShowAttachPicker(v => !v);
@@ -254,7 +271,7 @@ export function RoadmapSidebar({
           }}
         >
           <FolderPlus size={15} />
-          + ผูกเอกสารที่มีอยู่แล้วใน Core ({attachableDrafts.length})
+          ผูกเอกสารเดิม (ไม่คัดลอก) ({attachableDrafts.length})
         </button>
 
         {showAttachPicker && (

@@ -3,6 +3,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,10 +16,12 @@ import {
   Layers,
   Link2,
   Paperclip,
+  Pencil,
   RefreshCw,
   Save,
   SlidersHorizontal,
   Upload,
+  X,
 } from 'lucide-react';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
 import {statusLabels, type SavedDraft} from '@/lib/document';
@@ -49,6 +52,7 @@ import {CaseVariablesBar} from './roadmap/CaseVariablesBar';
 import {RoadmapSidebar} from './roadmap/RoadmapSidebar';
 import {LinkModuleModal} from './editor/LinkModuleModal';
 import {ExportCaseModal} from './modals/ExportCaseModal';
+import {CloneExistingDocModal} from './modals/CloneExistingDocModal';
 
 interface Props {
   initialFolder: CaseFolder;
@@ -64,11 +68,19 @@ interface Props {
   onBack: () => void;
   onReloadDomain: () => Promise<void>;
   onSaveFolder: (folder: CaseFolder) => Promise<void>;
+  onRenameFolder: (folderId: string, newTitle: string) => Promise<void>;
   onCreateCoreDoc: (
     folderId: string,
     stageId: string,
     templateId: DocumentType,
   ) => Promise<{itemId?: string; document?: SavedDraft}>;
+  onCloneCoreDoc: (input: {
+    folderId: string;
+    stageId: string;
+    sourceDocumentId: string;
+    subject: string;
+    clearRegistration: boolean;
+  }) => Promise<{itemId?: string; document?: SavedDraft}>;
   onAttachCoreDoc: (
     folderId: string,
     stageId: string,
@@ -95,7 +107,9 @@ export function CaseFolderWorkspace({
   onBack,
   onReloadDomain,
   onSaveFolder,
+  onRenameFolder,
   onCreateCoreDoc,
+  onCloneCoreDoc,
   onAttachCoreDoc,
   onSaveBlueprint,
   onSafeClone,
@@ -124,6 +138,9 @@ export function CaseFolderWorkspace({
   const [showDocOptions, setShowDocOptions] = useState(false);
   const [serverIssues, setServerIssues] = useState<CaseValidationIssue[] | null>(null);
   const [linkModalStageId, setLinkModalStageId] = useState<string | null>(null);
+  const [cloneModalStageId, setCloneModalStageId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(initialFolder.title);
   const [exportOpen, setExportOpen] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -521,6 +538,51 @@ export function CaseFolderWorkspace({
     }
   }
 
+  async function handleSaveRename() {
+    const trimmed = titleDraft.trim();
+    if (!trimmed) {
+      setError('กรุณาระบุชื่อแฟ้ม');
+      return;
+    }
+    if (trimmed === folder.title) {
+      setEditingTitle(false);
+      return;
+    }
+    setError('');
+    try {
+      if (dirty) await onSaveFolder({...folder, title: trimmed});
+      await onRenameFolder(folder.id, trimmed);
+      setFolder(f => ({...f, title: trimmed}));
+      setEditingTitle(false);
+      setNotice(`เปลี่ยนชื่อแฟ้มเป็น "${trimmed}" เรียบร้อยแล้ว`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'เปลี่ยนชื่อแฟ้มไม่สำเร็จ');
+    }
+  }
+
+  async function handleCloneCoreDoc(input: {
+    sourceDocumentId: string;
+    stageId: string;
+    subject: string;
+    clearRegistration: boolean;
+    openEditorAfter: boolean;
+  }) {
+    setError('');
+    await ensureSaved();
+    const res = await onCloneCoreDoc({
+      folderId: folder.id,
+      stageId: input.stageId,
+      sourceDocumentId: input.sourceDocumentId,
+      subject: input.subject,
+      clearRegistration: input.clearRegistration,
+    });
+    if (res.itemId) setSelectedItemId(res.itemId);
+    setNotice(`คัดลอกเอกสาร "${input.subject}" เข้าสู่แฟ้มนี้แล้ว`);
+    if (input.openEditorAfter && res.document && onOpenDocument) {
+      onOpenDocument(res.document);
+    }
+  }
+
   async function handleSafeCloneClick() {
     setError('');
     try {
@@ -551,7 +613,64 @@ export function CaseFolderWorkspace({
             กลับ
           </button>
           <div className="cf-compact-title-wrap">
-            <h1 title={folder.title}>{folder.title}</h1>
+            {editingTitle ? (
+              <div className="cf-rename-inline">
+                <input
+                  type="text"
+                  aria-label="แก้ไขชื่อแฟ้ม"
+                  maxLength={300}
+                  value={titleDraft}
+                  autoFocus
+                  onChange={e => setTitleDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void handleSaveRename();
+                    if (e.key === 'Escape') {
+                      setTitleDraft(folder.title);
+                      setEditingTitle(false);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="cf-btn cf-btn-primary cf-btn-xs"
+                  disabled={isBusy}
+                  onClick={() => void handleSaveRename()}
+                  title="บันทึกชื่อแฟ้ม"
+                >
+                  <Check size={13} />
+                  บันทึก
+                </button>
+                <button
+                  type="button"
+                  className="cf-btn cf-btn-xs"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setTitleDraft(folder.title);
+                    setEditingTitle(false);
+                  }}
+                  title="ยกเลิก"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <div className="cf-title-display-row">
+                <h1 title={folder.title}>{folder.title}</h1>
+                <button
+                  type="button"
+                  className="cf-icon-edit-btn"
+                  disabled={isBusy}
+                  title="เปลี่ยนชื่อแฟ้ม"
+                  aria-label="เปลี่ยนชื่อแฟ้ม"
+                  onClick={() => {
+                    setTitleDraft(folder.title);
+                    setEditingTitle(true);
+                  }}
+                >
+                  <Pencil size={13} />
+                </button>
+              </div>
+            )}
             <span className="cf-compact-sub">
               ปีงบ {folder.fiscalYearBE} · {folder.category} · {dirty ? 'ยังไม่บันทึก' : 'บันทึกแล้ว'}
             </span>
@@ -723,6 +842,7 @@ export function CaseFolderWorkspace({
             linkedSummaries={linkedSummaries}
             onSelectItem={setSelectedItemId}
             onCreateCoreDoc={(tplId, stageId) => void handleCreateCoreDoc(tplId, stageId)}
+            onOpenCloneDoc={stageId => setCloneModalStageId(stageId)}
             onAttachCoreDoc={(docId, stageId) => void handleAttachCoreDoc(docId, stageId)}
             onAddExternalSlot={handleAddExternalSlot}
             onOpenLinkModule={stageId => setLinkModalStageId(stageId)}
@@ -1096,6 +1216,17 @@ export function CaseFolderWorkspace({
           )}
         </section>
       </div>
+
+      {cloneModalStageId && (
+        <CloneExistingDocModal
+          stages={folder.stages}
+          defaultStageId={cloneModalStageId}
+          availableDrafts={availableCoreDrafts}
+          busy={isBusy}
+          onClone={handleCloneCoreDoc}
+          onClose={() => setCloneModalStageId(null)}
+        />
+      )}
 
       {linkModalStageId && (
         <LinkModuleModal

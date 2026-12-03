@@ -1,13 +1,16 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Check,
   Copy,
   FileText,
   FolderOpen,
   FolderPlus,
+  Pencil,
   RefreshCw,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {SavedDraft} from '@/lib/document';
 import type {DocumentType} from '@/lib/templates';
@@ -60,6 +63,8 @@ export function CaseFolderListPage({
   const [showNewModal, setShowNewModal] = useState(false);
   const [showQuickWord, setShowQuickWord] = useState(false);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<{id: string; title: string} | null>(null);
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const versionRef = useRef<number | undefined>(undefined);
@@ -226,6 +231,12 @@ export function CaseFolderListPage({
         onSaveFolder={async updated => {
           await runAction({action: 'upsertFolder', folder: updated});
         }}
+        onRenameFolder={async (folderId, newTitle) => {
+          await runAction(
+            {action: 'renameFolder', folderId, title: newTitle},
+            `เปลี่ยนชื่อแฟ้มเป็น "${newTitle}" เรียบร้อยแล้ว`,
+          );
+        }}
         onCreateCoreDoc={async (folderId, stageId, templateId: DocumentType) => {
           const next = await runAction({
             action: 'createCoreDocInFolder',
@@ -233,6 +244,20 @@ export function CaseFolderListPage({
             stageId,
             templateId,
           });
+          return {itemId: next.createdId, document: next.createdDocument};
+        }}
+        onCloneCoreDoc={async input => {
+          const next = await runAction(
+            {
+              action: 'cloneCoreDocToFolder',
+              folderId: input.folderId,
+              stageId: input.stageId,
+              sourceDocumentId: input.sourceDocumentId,
+              subject: input.subject,
+              clearRegistration: input.clearRegistration,
+            },
+            `คัดลอกเอกสาร "${input.subject}" เข้าแฟ้มเรียบร้อยแล้ว`,
+          );
           return {itemId: next.createdId, document: next.createdDocument};
         }}
         onAttachCoreDoc={async (folderId, stageId, documentId) => {
@@ -396,19 +421,71 @@ export function CaseFolderListPage({
                   return (
                     <tr key={folder.id} data-folder-card-id={folder.id}>
                       <td>
-                        <button
-                          type="button"
-                          className="cf-title-btn"
-                          onClick={() => setActiveFolderId(folder.id)}
-                        >
-                          <span className="cf-row-icon" aria-hidden="true">
-                            <FolderOpen size={15} />
-                          </span>
-                          <span className="cf-row-text">
-                            <strong>{folder.title}</strong>
-                            {folder.description && <small>{folder.description}</small>}
-                          </span>
-                        </button>
+                        {renamingFolderId === folder.id ? (
+                          <div className="cf-rename-inline">
+                            <input
+                              type="text"
+                              aria-label="แก้ไขชื่อแฟ้ม"
+                              maxLength={300}
+                              value={renameDraft}
+                              autoFocus
+                              onChange={e => setRenameDraft(e.target.value)}
+                              onKeyDown={async e => {
+                                if (e.key === 'Enter') {
+                                  const nextTitle = renameDraft.trim();
+                                  if (!nextTitle) return;
+                                  await runAction(
+                                    {action: 'renameFolder', folderId: folder.id, title: nextTitle},
+                                    `เปลี่ยนชื่อแฟ้มเป็น "${nextTitle}" เรียบร้อยแล้ว`,
+                                  );
+                                  setRenamingFolderId(null);
+                                }
+                                if (e.key === 'Escape') {
+                                  setRenamingFolderId(null);
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="cf-btn cf-btn-primary cf-btn-xs"
+                              disabled={busy || !renameDraft.trim()}
+                              onClick={async () => {
+                                const nextTitle = renameDraft.trim();
+                                if (!nextTitle) return;
+                                await runAction(
+                                  {action: 'renameFolder', folderId: folder.id, title: nextTitle},
+                                  `เปลี่ยนชื่อแฟ้มเป็น "${nextTitle}" เรียบร้อยแล้ว`,
+                                );
+                                setRenamingFolderId(null);
+                              }}
+                            >
+                              <Check size={13} />
+                              บันทึก
+                            </button>
+                            <button
+                              type="button"
+                              className="cf-btn cf-btn-xs"
+                              disabled={busy}
+                              onClick={() => setRenamingFolderId(null)}
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cf-title-btn"
+                            onClick={() => setActiveFolderId(folder.id)}
+                          >
+                            <span className="cf-row-icon" aria-hidden="true">
+                              <FolderOpen size={15} />
+                            </span>
+                            <span className="cf-row-text">
+                              <strong>{folder.title}</strong>
+                              {folder.description && <small>{folder.description}</small>}
+                            </span>
+                          </button>
+                        )}
                       </td>
                       <td>
                         <span className="cf-cell-main">ปีงบ {folder.fiscalYearBE}</span>
@@ -432,6 +509,19 @@ export function CaseFolderListPage({
                           >
                             <FolderOpen size={13} />
                             เปิดแฟ้มงาน
+                          </button>
+                          <button
+                            type="button"
+                            className="cf-btn cf-btn-xs"
+                            disabled={busy}
+                            title="เปลี่ยนชื่อแฟ้ม"
+                            onClick={() => {
+                              setRenamingFolderId(folder.id);
+                              setRenameDraft(folder.title);
+                            }}
+                          >
+                            <Pencil size={13} />
+                            เปลี่ยนชื่อ
                           </button>
                           <button
                             type="button"

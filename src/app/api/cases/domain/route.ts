@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {requireUser} from '@/lib/auth';
 import {readDraft, writeDraft} from '@/lib/db';
-import {documentSchema, newDraft, type SavedDraft} from '@/lib/document';
+import {documentSchema, newDraft, today, type SavedDraft} from '@/lib/document';
 import {driveStatus} from '@/lib/drive';
 import {template, type DocumentType} from '@/lib/templates';
 import {
@@ -37,6 +37,7 @@ const DocumentTypeSchema = z.enum([
   'internal',
   'memorandum',
   'stamp',
+  'stamped',
   'order',
   'regulation',
   'rule',
@@ -46,6 +47,7 @@ const DocumentTypeSchema = z.enum([
   'certificate',
   'minutes',
   'other',
+  'blank',
 ]);
 
 function buildDomainPayload() {
@@ -75,6 +77,7 @@ function buildDomainPayload() {
     status: d.status,
     updatedAt: d.updatedAt,
     caseId: d.caseFolderSource?.caseId,
+    folderName: d.caseFolderSource?.folderName || '',
   }));
 
   return {
@@ -112,6 +115,22 @@ const ActionSchema = z.discriminatedUnion('action', [
     action: z.literal('upsertFolder'),
     expectedVersion: z.number().int().nonnegative().optional(),
     folder: CaseFolderSchema,
+  }),
+  z.object({
+    action: z.literal('renameFolder'),
+    expectedVersion: z.number().int().nonnegative().optional(),
+    folderId: z.string().min(1),
+    title: z.string().trim().min(1, 'กรุณาระบุชื่อแฟ้ม').max(300),
+  }),
+  z.object({
+    action: z.literal('cloneCoreDocToFolder'),
+    expectedVersion: z.number().int().nonnegative().optional(),
+    folderId: z.string().min(1),
+    stageId: z.string().min(1),
+    sourceDocumentId: z.string().min(1),
+    subject: z.string().trim().max(300).optional(),
+    clearRegistration: z.boolean().default(true),
+    copies: z.number().int().min(1).max(10).default(1),
   }),
   z.object({
     action: z.literal('deleteFolder'),
@@ -205,6 +224,92 @@ export async function POST(request: Request) {
         const nextFolder = {...cmd.folder, updatedAt: new Date().toISOString()};
         sqliteCaseRepository.upsertFolder(nextFolder);
         createdId = nextFolder.id;
+        break;
+      }
+      case 'renameFolder': {
+        const current = sqliteCaseRepository.load();
+        const folder = current.data.folders.find(f => f.id === cmd.folderId);
+        if (!folder) throw new Error('ไม่พบแฟ้มงานที่ระบุ');
+        const nextTitle = cmd.title.trim();
+        const updatedFolder = {
+          ...folder,
+          title: nextTitle,
+          updatedAt: new Date().toISOString(),
+        };
+        sqliteCaseRepository.upsertFolder(updatedFolder);
+        // Sync folderName metadata on linked Core drafts so Core Editor back-links stay accurate.
+        for (const item of folder.items) {
+          if (item.kind !== 'CORE_DOCUMENT') continue;
+          try {
+            const existingDraft = readDraft(item.documentId);
+            if (existingDraft.caseFolderSource?.caseId === folder.id) {
+              writeDraft(
+                {
+                  ...existingDraft,
+                  caseFolderSource: {
+                    ...existingDraft.caseFolderSource,
+                    folderName: nextTitle,
+                  },
+                },
+                existingDraft.id,
+                existingDraft.version,
+              );
+            }
+          } catch {
+            // Skip missing/unreadable drafts without blocking the folder rename.
+          }
+        }
+        createdId = updatedFolder.id;
+        break;
+      }
+      case 'cloneCoreDocToFolder': {
+        const current = sqliteCaseRepository.load();
+        const folder = current.data.folders.find(f => f.id === cmd.folderId);
+        if (!folder) throw new Error('ไม่พบแฟ้มงานที่ระบุ');
+        const sourceDraft = readDraft(cmd.sourceDocumentId);
+        const itemId = `item-${randomUUID().slice(0, 8)}`;
+        const clonedSubject =
+          cmd.subject?.trim() || sourceDraft.subject?.trim() || template(sourceDraft.type).name;
+        const {
+          id: _oldId,
+          version: _oldVer,
+          createdAt: _oldCreated,
+          updatedAt: _oldUpdated,
+          driveFileId: _oldDrive,
+          syncedVersion: _oldSynced,
+          signedScanCount: _oldScans,
+          ...rawDraftFields
+        } = sourceDraft;
+        const clonedPayload = documentSchema.parse({
+          ...rawDraftFields,
+          subject: clonedSubject,
+          status: 'draft',
+          ...(cmd.clearRegistration ? {number: '', date: today()} : {}),
+          caseFolderSource: {
+            caseId: folder.id,
+            itemId,
+            stageId: cmd.stageId,
+            folderName: folder.title,
+            docLabel: clonedSubject,
+          },
+        });
+        const saved = writeDraft(clonedPayload);
+        const stageItems = folder.items.filter(i => i.stageId === cmd.stageId);
+        const newItem: CoreDocumentItem = {
+          id: itemId,
+          stageId: cmd.stageId,
+          order: stageItems.length,
+          kind: 'CORE_DOCUMENT',
+          documentId: saved.id,
+          copies: cmd.copies,
+        };
+        sqliteCaseRepository.upsertFolder({
+          ...folder,
+          items: [...folder.items, newItem],
+          updatedAt: new Date().toISOString(),
+        });
+        createdId = itemId;
+        createdDocument = saved;
         break;
       }
       case 'deleteFolder': {

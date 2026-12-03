@@ -90,10 +90,10 @@ describe('Core-Native Roadmap Builder & Chronology Validator', () => {
     ]);
 
     const rows = buildCaseRoadmap(folder, draftsById, linkedSummaries);
-    expect(rows).toHaveLength(14); // 13 Core templates + 1 Procurement link
+    expect(rows).toHaveLength(templates.length + 1); // All Core templates + 1 Procurement link
     expect(rows[0].docTypeLabel).toBe(templates[0].name);
-    expect(rows[13].kind).toBe('LINKED_MODULE_REF');
-    expect(rows[13].totalAmount).toBe(4500);
+    expect(rows[templates.length].kind).toBe('LINKED_MODULE_REF');
+    expect(rows[templates.length].totalAmount).toBe(4500);
 
     const txt = buildRoadmapChecklistText(folder, draftsById, linkedSummaries);
     expect(txt).toContain('แฟ้มทดสอบครบ ๑๓ แบบฟอร์ม Core');

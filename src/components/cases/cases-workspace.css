@@ -1132,3 +1132,132 @@
     min-height: 520px;
   }
 }
+
+/* ── Inline Folder Rename & Clone Existing Document Modal ── */
+.cf-title-display-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cf-icon-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748B;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cf-icon-edit-btn:hover {
+  background: #E2E8F0;
+  color: #0F172A;
+  border-color: #CBD5E1;
+}
+
+.cf-rename-inline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  max-width: 460px;
+}
+
+.cf-rename-inline input {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 28px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #05386B;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cf-clone-list {
+  max-height: 270px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+}
+
+.cf-clone-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.cf-clone-item:hover {
+  border-color: #94A3B8;
+  background: #F1F5F9;
+}
+
+.cf-clone-item.is-selected {
+  border-color: #05386B;
+  background: #EFF6FF;
+  box-shadow: 0 0 0 1px #05386B;
+}
+
+.cf-clone-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cf-clone-folder-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #475569;
+  background: #E2E8F0;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.cf-clone-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+  line-height: 1.35;
+}
+
+.cf-clone-item-meta {
+  display: flex;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-clone-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background: #F2F4F7;
+}
