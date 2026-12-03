@@ -22,7 +22,7 @@ extraResources:
     to: app-icon.png
 win:
   icon: electron-stage/app-icon.ico
-  artifactName: WorkWorkWork-Setup-1.1.3.exe
+  artifactName: WorkWorkWork-Setup-1.1.4.exe
   signAndEditExecutable: false
   target:
     - target: nsis

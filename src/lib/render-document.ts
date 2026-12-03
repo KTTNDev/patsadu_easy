@@ -191,7 +191,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
             }else if(pack.agendaEmptyStyle==='none'){
               p(e('-ไม่มี-'),'minutes-agenda-summary');
             }else{
-              const dots='.'.repeat(78);
+              const dots='.'.repeat(145);
               blocks.push(`<p class="minutes-agenda-dots">${dots}</p><p class="minutes-agenda-dots">${dots}</p><p class="minutes-agenda-dots">${dots}</p>`);
             }
           });
@@ -483,6 +483,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
     for(const top of lineTops){const guide=document.createElement('span');guide.className='document-dot-guide memo-dot-guide';guide.setAttribute('aria-hidden','true');guide.textContent=dots;guide.style.top=(top-fieldRect.top+underlineShift)+'px';field.append(guide);}
 
   }
+  for(const line of root.querySelectorAll('.minutes-agenda-dots')){const cs=getComputedStyle(line);const avail=Math.max(0,line.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0));line.textContent='.'.repeat(Math.max(10,Math.floor(avail/dotAdvance)));}
   document.getElementById('source').remove();window.__paginationDone=true;window.__pageCount=count;window.__overflow=overflow;
   parent.postMessage({source:'sarabun-preview',memoAnchorMm,pages:count,height:document.body.scrollHeight,overflow,missingOverlayPages,compactSignoff:document.body.classList.contains('compact-signoff')},'*');
   })().catch(()=>{window.__paginationError=true;parent.postMessage({source:'sarabun-preview',error:true},'*')});
