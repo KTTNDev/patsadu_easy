@@ -127,8 +127,8 @@ export function documentChecks(d:Draft):DocumentCheck[]{
   return checks;
  }
  check('header','ระบุเรื่องหนังสือ',d.subject.trim());
- check('header','ระบุวันที่หนังสือก่อนตรวจทานและส่งออก',d.date);
- check(d.type==='stamped'?'signing':'header','ระบุส่วนราชการเจ้าของหนังสือ',d.organization.trim());
+ if(d.type!=='other')check('header','ระบุวันที่หนังสือก่อนตรวจทานและส่งออก',d.date);
+ if(d.type!=='other')check(d.type==='stamped'?'signing':'header','ระบุส่วนราชการเจ้าของหนังสือ',d.organization.trim());
  check('body','ระบุเนื้อหาหนังสือ',bodySections(d).some(s=>s.text.trim()));
  if(!d.procurementSource&&d.proposers.length)check('signing','ระบุชื่อและตำแหน่งผู้เสนอเพิ่มเติมให้ครบ',d.proposers.every(p=>p.name.trim()&&p.position.trim()));
  if(!d.procurementSource&&d.opinions.length)check('signing','ระบุหัวข้อความเห็นทุกส่วน',d.opinions.every(p=>p.title.trim()));

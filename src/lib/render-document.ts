@@ -174,7 +174,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       break;
     }
     case "other": {
-      if(!procurement){p(e(d.subject),"center title");p(e(d.organization),"center");p(e(date),"center");body();if(d.otherShowSignatures)signature();break;}
+      if(!procurement){if(d.subject.trim())p(e(d.subject),"center title");if(d.organization.trim())p(e(d.organization),"center");if(date.trim())p(e(date),"center");body();if(d.otherShowSignatures)signature();break;}
       const heading=()=>`<header class="procurement-heading">${d.layout==='procurement-po'?`<div class="center-emblem">${emblem}</div>`:''}<h1>${e(d.subject)}</h1>${(d.procurementForm?.headingLines??[]).filter(line=>!photos).map(line=>`<p>${e(line)}</p>`).join('')}</header>`;
       if(photos){
         const start=blocks.length;body();const certification=blocks.splice(start).join('');
