@@ -3,7 +3,7 @@ import {defaultThaiPairs} from './thai-dictionary';
 import {thaiLayoutScript} from './thai-layout';
 import {parseCustomTableToken} from './custom-table';
 import {previewOverlayScript} from "./preview-overlays";
-import { type Draft, type SavedDraft, thaiDate, documentYear, numerals, bodySections } from "./document";
+import { type Draft, type SavedDraft, type MinutesPartFilter, thaiDate, thaiDateWithWeekday, formatMeetingTime, documentYear, numerals, bodySections } from "./document";
 import { template } from "./templates";
 import {procurementLayoutStyles} from './procurement/core/layout-styles';
 import { resolveCaseTokensForDraft } from "./cases/resolver";
@@ -18,7 +18,7 @@ export type DocumentAssets = { thaiTerms?:string[]; regular: string; bold: strin
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 const isTableRule=(line:string)=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
 const cells=(line:string)=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\([\\|])/g,'$1'));
-export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixImages:Record<string,string>={}, options:{wordParagraphs?:boolean;bodyBlocks?:string[];caseContext?:DocumentCaseRenderContext}={}): string {
+export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixImages:Record<string,string>={}, options:{wordParagraphs?:boolean;bodyBlocks?:string[];caseContext?:DocumentCaseRenderContext;minutesPart?:MinutesPartFilter}={}): string {
   const d = options.caseContext
     ? resolveCaseTokensForDraft(rawDraft, options.caseContext.folder, options.caseContext.draftsById, {
         highlightBlanks: options.caseContext.highlightBlanks,
@@ -29,7 +29,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   const procurement=d.type==='other'&&d.layout.startsWith('procurement-');
   const proposerOnly=!!d.procurementSource;
   const automaticSigner=!proposerOnly||['internal','memorandum','external','order','announcement'].includes(d.type);
-  const photos=procurement&&d.layout==='procurement-photos';const indexedAppendix=d.appendixImages.map((item,index)=>({item,index,free:item.xMm!==undefined&&item.yMm!==undefined}));const gridAppendix=indexedAppendix.filter(entry=>!entry.free);const freeAppendix=indexedAppendix.filter(entry=>entry.free);
+  const photos=(procurement&&d.layout==='procurement-photos')||(d.type==='minutes'&&d.minutesPack.enabled&&d.minutesPack.includePhotos);const indexedAppendix=d.appendixImages.map((item,index)=>({item,index,free:item.xMm!==undefined&&item.yMm!==undefined}));const gridAppendix=indexedAppendix.filter(entry=>!entry.free);const freeAppendix=indexedAppendix.filter(entry=>entry.free);
   const centeredHeaderTypes=['order','regulation','rule','announcement','statement','news'];
   const explicitSubtitles=centeredHeaderTypes.includes(d.type)?(d.headerSubtitle?d.headerSubtitle.split(/\r?\n/):d.procurementForm?.headingLines??[]).map(line=>line.trim()).filter(Boolean):[];
   const legacyPreludeCount=!explicitSubtitles.length&&d.bodyMode==='free'&&!d.contentBlocks.length&&((d.type==='announcement'&&d.procurementSource?.docId==='8')||(d.type==='order'&&d.procurementSource?.docId==='6.2'))?(()=>{const lines=d.body.split(/\n/);let n=0;if(d.type==='order'){if(lines.length>n+1&&/^สำหรับการ\S/.test(lines[n].trim()))n++;if(lines.length>n+1&&/^ของ\S/.test(lines[n].trim()))n++;}else if(lines.length>1&&/^ของ\S/.test(lines[0].trim()))n=1;return n;})():0;
@@ -94,7 +94,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
     if(b.kind==='line')p(`<span class="budget-label">${inline(b.label)}</span><span>${inline(b.text)}</span>`,"budget-line");
     else if(b.kind==='budget-money')p(`<span>${inline(b.label)}</span><span>เป็นเงิน</span><span>${inline(b.text)}</span><span>บาท</span>`,"budget-money");
     else p(inline(b.text),b.kind==='heading'?"title budget-heading":b.kind==='budget-detail'?"budget-detail":b.kind==='budget-spec'?"budget-spec":"body-text");
-  }):(()=>{const sections=bodySections(d);return legacyPreludeCount&&sections.length?[{...sections[0],text:sections[0].text.split(/\n/).slice(legacyPreludeCount).join('\n')},...sections.slice(1)]:sections;})().filter(s=>s.text.trim()||(d.type==='minutes'&&d.minutesMode==='agenda'&&s.title)).forEach(s=>{if(s.speaker){const speaker=s.speaker;s.text.split(/\n+/).forEach((text,index)=>p((index===0?'<span class="minutes-speaker-person">'+e(speaker.name)+(speaker.role?'<br>'+e(speaker.role):'')+'</span>':'')+inline(text),'body-text minutes-speech'));return;}if(s.title&&(d.sectionHeadings||d.type==='minutes'&&d.minutesMode==='agenda'))p(inline(s.title),d.bodyMode==='structured'&&!(d.type==='minutes'&&d.minutesMode==='agenda')?"title structured-section-title":d.type==='minutes'?"title minutes-section-title":"title");if(s.text.trim())formattedLines(s.text);});
+  }):(()=>{const sections=bodySections(d);return legacyPreludeCount&&sections.length?[{...sections[0],text:sections[0].text.split(/\n/).slice(legacyPreludeCount).join('\n')},...sections.slice(1)]:sections;})().filter(s=>s.text.trim()||(d.type==='minutes'&&d.minutesMode==='agenda'&&s.title)).forEach(s=>{if(s.speaker){const speaker=s.speaker;s.text.split(/\n+/).forEach((text,index)=>p((index===0?'<span class="minutes-speaker-person">'+e(speaker.name)+(speaker.role?'<br>'+e(speaker.role):'')+'</span>':'')+inline(text),'body-text minutes-speech'));return;}if(d.type==='minutes'&&d.minutesPack.enabled&&s.title==='ที่ประชุม'&&s.text.trim()){s.text.split(/\n+/).forEach((text,index)=>p((index===0?'<span class="minutes-speaker-person">ที่ประชุม</span>':'')+inline(text),'body-text minutes-speech'));return;}if(s.title&&(d.sectionHeadings||d.type==='minutes'&&d.minutesMode==='agenda'))p(inline(s.title),d.bodyMode==='structured'&&!(d.type==='minutes'&&d.minutesMode==='agenda')?"title structured-section-title":d.type==='minutes'?"title minutes-section-title":"title");if(s.text.trim())formattedLines(s.text);});
   const signatureMarkup=()=>{if(!automaticSigner)return '';const posLines=d.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);const roleIdx=posLines.findIndex(line=>line==='เจ้าหน้าที่กำหนดคุณลักษณะเฉพาะฯ');if(d.procurementSource?.docId==='3'||roleIdx>=0){const role=roleIdx>=0?posLines.splice(roleIdx,1)[0]:'เจ้าหน้าที่กำหนดคุณลักษณะเฉพาะฯ';return `<div class="signature spec-signature"><div class="sign-space"></div><p class="signature-role-line">(ลงชื่อ) ............................. ${e(role)}</p><p>(${e(d.signer)})</p>${posLines.length?`<p>${e(posLines.join('\n'))}</p>`:''}</div>`;}return `<div class="signature"><div class="sign-space"></div><p>(${e(d.signer)})</p><p>${e(d.position)}</p></div>`;};
   const signature=() => blocks.push(signatureMarkup());
   const procurementSignatures=()=>{if(d.layout==='procurement-tor'){const posLines=d.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);const roleIdx=posLines.findIndex(line=>line==='เจ้าหน้าที่กำหนดคุณลักษณะเฉพาะฯ');const role=roleIdx>=0?posLines.splice(roleIdx,1)[0]:'เจ้าหน้าที่กำหนดคุณลักษณะเฉพาะฯ';return `<div class="procurement-signatures tor-signatures"><div class="signature spec-signature"><div class="sign-space"></div><p class="signature-role-line">(ลงชื่อ) ............................. ${e(role)}</p><p>(${e(d.signer)})</p>${posLines.length?`<p>${e(posLines.join('\n'))}</p>`:''}</div></div>`;}if(d.layout==='procurement-po'){const raw=[{name:d.signer,position:d.position},...d.proposers].filter(person=>person.name.trim()||person.position.trim());if(!raw.length)return '';return `<div class="procurement-signatures po-signatures">${raw.map((person,index)=>{const roleLines=person.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);const last=roleLines.at(-1)||'';const role=/^(ผู้สั่งซื้อ|ผู้สั่งจ้าง|ผู้ซื้อ|ผู้ว่าจ้าง|ผู้รับใบสั่งซื้อ|ผู้รับใบสั่งจ้าง)$/.test(last)?roleLines.pop()!:(index===0?'ผู้สั่งซื้อ':'ผู้รับใบสั่งซื้อ');const sigDate=d.procurementForm?.signatureDates[index]||'';return `<div class="signature"><div class="sign-space"></div><p class="signature-role-line">(ลงชื่อ) ............................. ${e(role)}</p><p>(${e(person.name)})</p>${roleLines.length?`<p>${e(roleLines.join('\n'))}</p>`:''}${sigDate?`<p>${e(sigDate)}</p>`:''}</div>`;}).join('')}</div>`;}if(d.layout==='procurement-inspection'||d.layout==='procurement-photos'){const raw=[{name:d.signer,position:d.position},...d.proposers].filter(person=>person.name.trim()||person.position.trim());const people=raw.length?raw:[{name:'',position:'ผู้ตรวจรับพัสดุ'}];const dots=d.layout==='procurement-photos'&&people.length>1?'........................':'........................................';return `<div class="procurement-signatures inspection-signatures${d.layout==='procurement-photos'?' photo-signatures':''}${people.length>1?' inspection-committee':''}">${people.map(person=>{const roleLines=person.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);const last=roleLines.at(-1)||'';const role=/^(ผู้ตรวจรับพัสดุ|ประธานกรรมการ|กรรมการ|กรรมการตรวจรับพัสดุ)$/.test(last)?roleLines.pop()!:'ผู้ตรวจรับพัสดุ';return `<div class="signature"><div class="sign-space"></div><p class="signature-role-line">(ลงชื่อ) ${dots} ${e(role)}</p><p>(${e(person.name)})</p>${roleLines.length?`<p>${e(roleLines.join('\n'))}</p>`:''}</div>`;}).join('')}</div>`;}return proposerOnly?'':`<div class="procurement-signatures">${[{name:d.signer,position:d.position},...d.proposers].map((person,index)=>`<div class="signature"><div class="sign-space"></div><p>ลงชื่อ ................................................</p><p>(${e(person.name)})</p><p>${e(person.position)}</p>${d.procurementForm?.signatureDates[index]?`<p>${e(d.procurementForm.signatureDates[index])}</p>`:''}</div>`).join('')}</div>`;};
@@ -144,6 +144,109 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       if(d.certificatePhotoArea) blocks.push(`<div class="certificate-photo-area"><div class="certificate-photo">รูปถ่าย<br>(ถ้ามี)<br>${e("ขนาด 4 × 6 ซม.")}</div><p>ลงชื่อ ................................................</p><p>(${e(d.certificateRecipient)})</p><p>ผู้ได้รับการรับรอง</p><p class="certificate-seal">(ประทับตราชื่อส่วนราชการ)</p></div>`);
       break;
     case "minutes": {
+      if(d.minutesPack.enabled){
+        const pack=d.minutesPack;
+        const part:MinutesPartFilter=options.minutesPart??'all';
+        const showAttendance=pack.includeAttendance&&(part==='all'||part==='attendance');
+        const showAgenda=pack.includeAgenda&&(part==='all'||part==='agenda');
+        const showMinutes=pack.includeMinutes&&(part==='all'||part==='minutes');
+        const showPhotos=pack.includePhotos&&gridAppendix.length>0&&(part==='all'||part==='minutes');
+        const committeeName=pack.committeeName.trim()||d.minutesTitle.trim()||d.subject.trim();
+        const projectName=pack.projectName.trim()||(pack.committeeName.trim()?d.subject.trim():'');
+        const procurementMethod=pack.procurementMethod.trim();
+        const fiscalYear=pack.fiscalYear.trim()||(d.date?String(documentYear(d.date,'fiscal')):'');
+        const weekdayDate=thaiDateWithWeekday(d.date)||date;
+        const startTimeText=formatMeetingTime(d.startTime);
+        const endTimeText=formatMeetingTime(d.endTime);
+        const dateLine=[weekdayDate,startTimeText?`เวลา ${startTimeText}`:'',d.meetingNo.trim()?`ครั้งที่ ${d.meetingNo.trim()}`:''].filter(Boolean).join(' ');
+        const locationLine=d.location.trim()?`ณ ${d.location.trim()}`:'';
+        const splitName=(full:string)=>{
+          const trimmed=full.trim().replace(/\s+/g,' ');
+          const lastSpace=trimmed.lastIndexOf(' ');
+          return lastSpace>0?[trimmed.slice(0,lastSpace),trimmed.slice(lastSpace+1)]:[trimmed,''];
+        };
+        const renderPackHeader=(titleLine:string,includeFiscalYear:boolean)=>{
+          p(e(titleLine),'center title minutes-pack-head minutes-doc-start');
+          if(committeeName)p(e(committeeName),'center title minutes-pack-head');
+          if(projectName)p(e(projectName),'center title minutes-pack-head');
+          if(procurementMethod)p(e(procurementMethod),'center title minutes-pack-head');
+          if(includeFiscalYear&&fiscalYear)p(e(`ประจำปีงบประมาณ พ.ศ. ${fiscalYear}`),'center title minutes-pack-head');
+          if(dateLine)p(e(dateLine),'center minutes-pack-meta');
+          if(locationLine)p(e(locationLine),'center minutes-pack-meta minutes-pack-meta-last');
+        };
+        if(showAttendance){
+          renderPackHeader(pack.attendanceTitle.trim()||'ใบเซ็นชื่อการประชุม',true);
+          const signInMembers=d.meetingMembers.filter(m=>m.status!=='absent'&&(m.name.trim()||m.role.trim()||m.position.trim()));
+          const rows=signInMembers.length?signInMembers:[{name:'',position:'',role:'ประธานกรรมการ',status:'present' as const,note:''},{name:'',position:'',role:'กรรมการ',status:'present' as const,note:''},{name:'',position:'',role:'กรรมการและเลขานุการ',status:'present' as const,note:''}];
+          blocks.push(`<table class="document-table minutes-signin-table"><colgroup><col style="width:10%"><col style="width:22%"><col style="width:18%"><col style="width:26%"><col style="width:24%"></colgroup><thead><tr><th>ลำดับ</th><th colspan="2">ชื่อ - นามสกุล</th><th>ตำแหน่ง</th><th>ลายมือชื่อ</th></tr></thead><tbody>${rows.map((m,i)=>{const [first,last]=splitName(m.name);return `<tr><td class="minutes-signin-no">${e(String(i+1))}</td><td class="minutes-signin-first">${e(first)||'&nbsp;'}</td><td class="minutes-signin-last">${e(last)||'&nbsp;'}</td><td>${e(m.role||m.position)||'&nbsp;'}</td><td>&nbsp;</td></tr>`;}).join('')}</tbody></table>`);
+        }
+        if(showAgenda){
+          renderPackHeader('ระเบียบวาระการประชุม',true);
+          const agendas=d.meetingAgenda.length?d.meetingAgenda:[{title:'เรื่องที่ประธานแจ้งให้ที่ประชุมทราบ',agendaSummary:'',discussion:'',resolution:'',resolutionLabel:'ที่ประชุม' as const},{title:'เรื่องรับรองรายงานการประชุม',agendaSummary:'',discussion:'',resolution:'',resolutionLabel:'ที่ประชุม' as const},{title:'เรื่องเพื่อพิจารณา',agendaSummary:'',discussion:'',resolution:'',resolutionLabel:'ที่ประชุม' as const},{title:'เรื่องอื่นๆ (ถ้ามี)',agendaSummary:'',discussion:'',resolution:'',resolutionLabel:'ที่ประชุม' as const}];
+          agendas.forEach((a,i)=>{
+            blocks.push(`<p class="minutes-agenda-row"><span class="minutes-agenda-label">${e(`ระเบียบวาระที่ ${i+1}`)}</span><span class="minutes-agenda-title">${e(a.title)}</span></p>`);
+            const summary=(a.agendaSummary||'').trim();
+            if(summary){
+              summary.split(/\r?\n/).filter(l=>l.trim()).forEach(line=>p(inline(line),'minutes-agenda-summary'));
+            }else if(pack.agendaEmptyStyle==='none'){
+              p(e('-ไม่มี-'),'minutes-agenda-summary');
+            }else{
+              const dots='.'.repeat(78);
+              blocks.push(`<p class="minutes-agenda-dots">${dots}</p><p class="minutes-agenda-dots">${dots}</p><p class="minutes-agenda-dots">${dots}</p>`);
+            }
+          });
+        }
+        if(showMinutes){
+          renderPackHeader('รายงานการประชุม',false);
+          const present=d.meetingMembers.filter(m=>m.status==='present'&&(m.name.trim()||m.role.trim()||m.position.trim()));
+          if(present.length){
+            p(e('ผู้มาประชุม'),'title minutes-roster-label');
+            blocks.push(`<table class="document-table minutes-attendee-list"><colgroup><col style="width:10%"><col style="width:48%"><col style="width:42%"></colgroup><tbody>${present.map((m,i)=>`<tr><td class="minutes-att-no">${e(String(i+1))}.</td><td>${e(m.name)}</td><td>${e(m.role||m.position)}</td></tr>`).join('')}</tbody></table>`);
+          }else if(d.attendees.trim()){
+            field('ผู้มาประชุม',d.attendees);
+          }
+          const absent=d.meetingMembers.filter(m=>m.status==='absent'&&m.name.trim()).map(m=>[m.name,m.role||m.position,m.note?'เหตุผล: '+m.note:''].filter(Boolean).join('  '));
+          const absentText=[...absent,d.absentees.trim()].filter(Boolean).join('\n');
+          if(absentText)field('ผู้ไม่มาประชุม',absentText);
+          const participants=d.meetingMembers.filter(m=>m.status==='participant'&&m.name.trim()).map(m=>[m.name,m.role||m.position].filter(Boolean).join('  '));
+          const participantsText=[...participants,d.participants.trim()].filter(Boolean).join('\n');
+          if(participantsText)field('ผู้เข้าร่วมประชุม',participantsText);
+          if(startTimeText)field('เริ่มประชุมเวลา',startTimeText);
+          body();
+          if(enclosures.length&&!showPhotos){p('เอกสารประกอบการประชุม','title');enclosures.forEach((item,index)=>p(e(`${index+1}. ${item}`)));}
+          if(endTimeText)field('เลิกประชุมเวลา',endTimeText);
+          const packSigners:{name:string;lineRole:string;subLabel:string}[]=[];
+          if(d.recorder.trim()||d.recorderRole.trim()){
+            packSigners.push({name:d.recorder,lineRole:d.recorderPosition.trim()||'กรรมการและเลขานุการ',subLabel:d.recorderRole.trim()||'ผู้จดรายงานการประชุม'});
+          }
+          if(pack.reviewerName.trim()){
+            packSigners.push({name:pack.reviewerName,lineRole:pack.reviewerRole.trim()||'ประธานกรรมการ',subLabel:pack.reviewerLabel.trim()||'ผู้ตรวจรายงานการประชุม'});
+          }
+          for(const extra of d.meetingSigners){
+            if(extra.name.trim()||extra.role.trim()){
+              packSigners.push({name:extra.name,lineRole:extra.role.trim(),subLabel:extra.position.trim()});
+            }
+          }
+          for(const person of packSigners){
+            blocks.push(`<div class="signature minutes-signature minutes-pack-signature"><div class="sign-space"></div><p class="signature-role-line">ลงชื่อ .......................................... ${e(person.lineRole)}</p><p>(${e(person.name)})</p>${person.subLabel?`<p>${e(person.subLabel)}</p>`:''}</div>`);
+          }
+        }
+        if(showPhotos){
+          const perPage=gridAppendix.length<=2?2:4;
+          const sheetCount=Math.max(1,Math.ceil(gridAppendix.length/perPage));
+          const reporterName=pack.photoReporterName.trim()||d.recorder.trim();
+          const reporterRole=pack.photoReporterRole.trim()||d.recorderPosition.trim()||'กรรมการและเลขานุการ';
+          const photoHeadHtml=`<div class="minutes-photo-heading"><p class="center title minutes-pack-head">${e(pack.photoTitle.trim()||'สำเนาภาพถ่ายแนบท้ายรายงานการประชุม')}</p>${committeeName?`<p class="center title minutes-pack-head">${e(committeeName)}</p>`:''}${projectName?`<p class="center title minutes-pack-head">${e(projectName)}</p>`:''}${procurementMethod?`<p class="center title minutes-pack-head">${e(procurementMethod)}</p>`:''}</div>`;
+          for(let sheet=0;sheet<sheetCount;sheet++){
+            const batch=gridAppendix.slice(sheet*perPage,(sheet+1)*perPage);
+            const isLast=sheet===sheetCount-1;
+            const gridHtml=batch.map(({item,index})=>`<figure class="appendix-draggable minutes-photo-item" data-appendix-id="${item.id}" data-appendix-width="${item.widthMm}"><div class="minutes-photo-frame">${appendixImages[item.id]?`<span class="appendix-img-wrap" style="width:${item.widthMm}mm"><img src="${escapeHtml(appendixImages[item.id])}" alt="${e(`ภาพที่ ${index+1}`)}"></span>`:'<p class="appendix-image-missing">กำลังโหลดภาพแนบท้าย</p>'}</div>${item.caption?`<figcaption>${e(item.caption)}</figcaption>`:''}</figure>`).join('');
+            const sigHtml=isLast?`<div class="signature minutes-photo-signature"><div class="sign-space"></div><p class="signature-role-line">ลงชื่อ...................................................................ผู้รายงาน</p><p>(${e(reporterName)})</p>${reporterRole?`<p>${e(reporterRole)}</p>`:''}</div>`:'';
+            blocks.push(`<section class="appendix-sheet minutes-photo-sheet${perPage===4?' photo-columns':''}">${photoHeadHtml}<div class="minutes-photo-grid">${gridHtml}</div>${sigHtml}</section>`);
+          }
+        }
+        break;
+      }
       if(d.minutesTitle.trim()){p(e(d.minutesTitle),"center title");p(e(d.subject),"center title");}
       else p(`รายงานการประชุม${e(d.subject)}`,"center title");
       p(`ครั้งที่ ${e(d.meetingNo)}`,"center");p(`เมื่อ ${e(date)}`,"center");p(`ณ ${e(d.location)}`,"center");p("____________________","center divider");
@@ -237,6 +340,13 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .urgency{font-weight:bold;font-size:32pt;color:#f00;position:absolute;left:${compact?52:30}mm;top:${d.copyMark!=="none"?29:16}mm;line-height:1}.copy-mark{position:absolute;left:50%;top:1mm;transform:translateX(-50%);width:38mm;height:auto;z-index:21;pointer-events:none}.copy-mark-text{left:0;right:0;width:auto;transform:none;text-align:center;white-space:nowrap;font-size:32pt;font-weight:bold;color:#174890}.routing-stamp{position:absolute;right:5mm;bottom:5mm;width:82mm;height:auto;z-index:21;pointer-events:none}.counterpart-start{display:none}.opinion{margin-top:8mm;break-inside:avoid}.opinion-line{position:relative;height:8mm}.opinion-sign{margin-top:8mm;text-align:center;margin-left:70mm}.opinion-sign p{margin-bottom:0}.production{margin:12mm 0 0 auto;width:85mm;break-inside:avoid}.production p{margin-bottom:2mm}.stamp-placeholder{margin:8mm 0 0 70mm;text-align:center;color:#777;font-size:14pt}
   .continuation-cue{position:absolute;right:20mm;bottom:20mm;max-width:90mm;text-align:right;white-space:nowrap;font-size:16pt;line-height:normal}.page-number{position:absolute;top:14mm;left:0;right:0;text-align:center}.security{position:absolute;top:1mm;left:0;right:0;text-align:center;color:#f00;font-weight:700;font-size:32pt;line-height:1}.security.bottom{top:auto;bottom:2mm}
   .minutes-attendance td{min-height:12mm;padding:7pt 4pt}.minutes-attendance td:first-child{text-align:center}.minutes-attendance th:first-child{white-space:nowrap}.minutes-roster-heading{text-decoration:underline}.minutes-section-title{margin-top:6pt;margin-bottom:0}.minutes-signature{width:100mm;margin-left:auto;margin-top:6pt}.minutes-signature .sign-space{height:12mm}
+  .minutes-pack-head{margin-bottom:0;line-height:1.25}.minutes-pack-meta{margin-bottom:0;line-height:1.25}.minutes-pack-meta-last{margin-bottom:10pt}
+  .minutes-signin-table{font-size:16pt;margin-top:6pt}.minutes-signin-table th{background:transparent;padding:5pt 4pt}.minutes-signin-table td{padding:8pt 5pt;vertical-align:middle}.minutes-signin-no{text-align:center}.minutes-signin-first{border-right:0!important;padding-right:2pt}.minutes-signin-last{border-left:0!important;padding-left:2pt}
+  .minutes-agenda-row{display:flex;gap:4mm;margin:10pt 0 4pt;font-weight:700;break-after:avoid}.minutes-agenda-label{flex:0 0 34mm;white-space:nowrap}.minutes-agenda-title{flex:1;min-width:0}
+  .minutes-agenda-summary{margin:0 0 4pt;padding-left:20mm;text-indent:0}.minutes-agenda-dots{margin:0 0 4pt;padding-left:14mm;text-indent:0;letter-spacing:0;white-space:nowrap;overflow:hidden}
+  .minutes-roster-label{margin:4pt 0 2pt}.minutes-attendee-list{width:calc(100% - 12mm);margin:0 0 6pt 12mm;font-size:16pt}.minutes-attendee-list td{border:0;padding:1pt 4pt;vertical-align:top}.minutes-att-no{text-align:right;padding-right:4pt}
+  .minutes-pack-signature{width:110mm;margin-left:auto;margin-top:8pt}.minutes-pack-signature .sign-space{height:10mm}
+  .minutes-photo-sheet{gap:4mm}.minutes-photo-heading p{margin-bottom:0;line-height:1.2}.minutes-photo-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr;align-content:center;gap:5mm}.minutes-photo-sheet.photo-columns .minutes-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4mm 5mm}.minutes-photo-item{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;text-align:center;min-height:0}.minutes-photo-frame{width:100%;display:flex;align-items:center;justify-content:center}.minutes-photo-frame img{max-height:92mm;width:100%;object-fit:contain}.minutes-photo-sheet.photo-columns .minutes-photo-frame img{max-height:74mm}.minutes-photo-signature{flex:none;width:115mm;margin:2mm 0 0 auto;text-align:center}.minutes-photo-signature .sign-space{height:8mm}.minutes-photo-signature p{margin:0;line-height:1.15}
   .budget-document{line-height:normal}.budget-document p{margin-bottom:0}.budget-document .body-text{text-indent:25mm}
   .budget-document .memo-field{margin-bottom:6pt}.budget-document .memo-row .memo-field{margin-bottom:6pt}.budget-document .memo-head{margin-bottom:6pt}
   .budget-document .budget-heading{margin-top:6pt;text-indent:25.4mm}.budget-document .budget-line{margin-left:25.4mm;gap:0;line-height:18.1pt}.budget-document .budget-label{flex-basis:25.4mm;font-weight:400}
@@ -262,8 +372,8 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   <script>
   window.addEventListener('message',event=>{if(event.source===parent&&event.data==='sarabun-print')window.print()});
   (async()=>{ await Promise.all([document.fonts.load('16pt DocumentThai'),document.fonts.load('bold 16pt DocumentThai')]); await document.fonts.ready; await Promise.all(Array.from(document.images).map(i=>i.decode().catch(()=>{})));
-  const overlays=${overlayData};const freeAppendix=${freeAppendixData};const root=document.getElementById('pages');let content;let count=0;let copyPages=0;let overflow=false;let isCopy=false;
-  const next=(copy=isCopy)=>{count++;copyPages=copy?(isCopy?copyPages+1:1):1;isCopy=copy;const page=document.createElement('section');page.className='page'+(copy?' counterpart-page':'');if(copy){page.dataset.copyCounterpart='true';if(copyPages===1)page.classList.add('counterpart-first-page')}const localPage=copy?copyPages:count;page.dataset.overlayPage=String(localPage);if(localPage>1){const n=document.createElement('div');n.className='page-number';n.textContent='- '+localPage+' -';page.append(n)}
+  const overlays=${overlayData};const freeAppendix=${freeAppendixData};const root=document.getElementById('pages');let content;let count=0;let copyPages=0;let docPages=0;let overflow=false;let isCopy=false;
+  const next=(copy=isCopy,resetDoc=false)=>{count++;copyPages=copy?(isCopy?copyPages+1:1):1;docPages=resetDoc||(!isCopy&&copy)?1:docPages+1;isCopy=copy;const page=document.createElement('section');page.className='page'+(copy?' counterpart-page':'');if(copy){page.dataset.copyCounterpart='true';if(copyPages===1)page.classList.add('counterpart-first-page')}if(resetDoc)page.classList.add('counterpart-first-page');const localPage=copy?copyPages:count;page.dataset.overlayPage=String(localPage);if(docPages>1){const n=document.createElement('div');n.className='page-number';n.textContent='- '+docPages+' -';page.append(n)}
   ${d.confidentiality!=="ปกติ"?`for(const cls of ['security','security bottom']){const s=document.createElement('div');s.className=cls;s.textContent=${JSON.stringify(d.confidentiality)};page.append(s)}`:""}
   ${d.urgency!=="ปกติ"?`if((!copy&&count===1)||(copy&&copyPages===1)){const s=document.createElement('div');s.className='urgency';s.textContent=${JSON.stringify(d.urgency)};page.append(s)}`:""}
   ${d.copyMark!=="none"?`if(${d.copyMark==="สำเนาคู่ฉบับ"?"copy&&copyPages===1":"!copy&&count===1"}){const s=document.createElement('${d.copyMark==="สำเนาคู่ฉบับ"?"img":"div"}');s.className='copy-mark${d.copyMark==="สำเนาคู่ฉบับ"?"":" copy-mark-text"}';${d.copyMark==="สำเนาคู่ฉบับ"?`s.src=${JSON.stringify(assets.copyMark)};s.alt='สำเนาคู่ฉบับ';`:`s.textContent=${JSON.stringify(d.copyMark)};`}page.append(s)}`:""}
@@ -278,7 +388,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   // An iframe may run before its parent has completed layout. Zero-sized pages
   // falsely make every paragraph fit; wait for measurable paper before splitting.
   const waitForPaper=async()=>{for(let attempt=0;attempt<120&&(content.clientHeight<1||content.clientWidth<1);attempt++)await new Promise(resolve=>setTimeout(resolve,16));if(content.clientHeight<1||content.clientWidth<1)throw new Error('Paper is not measurable')};
-  const paginate=async(nodes,copy=false)=>{next(copy);await waitForPaper();for(let node of nodes){if((node.classList.contains('appendix-sheet')||node.classList.contains('appendix-page-start'))&&content.children.length)next(copy);content.append(node);
+  const paginate=async(nodes,copy=false)=>{next(copy,true);await waitForPaper();for(let node of nodes){if((node.classList.contains('appendix-sheet')||node.classList.contains('appendix-page-start'))&&content.children.length)next(copy);if(node.classList.contains('minutes-doc-start')&&content.children.length)next(copy,true);content.append(node);
     // Meeting headings need room for the next lines, rather than sitting alone at a page foot.
     if(node.classList.contains('minutes-section-title')&&content.children.length>1){const probe=document.createElement('div');probe.style.height=((parseFloat(getComputedStyle(node).lineHeight)||parseFloat(getComputedStyle(node).fontSize)*1.2)*3)+'px';content.append(probe);const room=fits();probe.remove();if(!room){node.remove();next(copy);content.append(node)}}
     if(fits())continue;node.remove();
@@ -348,7 +458,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   for(let i=0;i<pageList.length-1;i++){
     if(!pageList[i].dataset.copyCounterpart&&pageList[i+1].dataset.copyCounterpart)continue;
     const following=pageList[i+1].querySelector('.content');
-    if(following.firstElementChild?.classList.contains('appendix-page-start')||following.firstElementChild?.classList.contains('appendix-sheet'))continue;
+    if(following.firstElementChild?.classList.contains('appendix-page-start')||following.firstElementChild?.classList.contains('appendix-sheet')||following.firstElementChild?.classList.contains('minutes-doc-start'))continue;
     const first=Array.from(following.querySelectorAll('p,b,strong')).find(n=>n.textContent.trim());
     const text=(first?first.textContent:following.textContent).trim();
     const segments=Array.from(new Intl.Segmenter('th',{granularity:'word'}).segment(text)).filter(s=>s.isWordLike);

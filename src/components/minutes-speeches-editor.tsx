@@ -34,11 +34,13 @@ export function MinutesSpeechesEditor({
   speeches = [],
   agendaNumber,
   agendaTitle,
+  members = [],
   onChange,
 }: {
   speeches?: Speeches;
   agendaNumber: number;
   agendaTitle?: string;
+  members?: Draft["meetingMembers"];
   onChange: (speeches: Speeches) => void;
 }) {
   /* ส่วน edit ใช้ map สร้าง array ใหม่จากแต่ละรายการ ไม่แก้ array เดิมโดยตรง */
@@ -148,6 +150,26 @@ export function MinutesSpeechesEditor({
               </button>
             </div>
           </div>
+          {members.some((m) => m.name.trim()) && (
+            <label>
+              เลือกชื่อผู้พูดจากใบเซ็นชื่อ
+              <select
+                value=""
+                onChange={(e) => {
+                  const m = members[Number(e.target.value)];
+                  if (m) edit(index, { speaker: m.name });
+                }}
+              >
+                <option value="">เลือกชื่อจากใบเซ็นชื่อ หรือพิมพ์ด้านล่าง</option>
+                {members.map((m, i) => (
+                  <option key={i} value={i} disabled={!m.name.trim()}>
+                    {m.name || `รายชื่อ ${i + 1}`}
+                    {m.role ? ` · ${m.role}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="minutes-fields">
             <label>
               ชื่อผู้พูด

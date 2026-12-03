@@ -298,6 +298,18 @@ export function MinutesEditor({
                   onChange={(e) => edit(index, { title: e.target.value })}
                 />
               </label>
+              {draft.minutesPack.enabled && draft.minutesPack.includeAgenda && (
+                <label>
+                  ข้อความในใบระเบียบวาระ (ไฟล์ที่ 2)
+                  <textarea
+                    rows={2}
+                    maxLength={5000}
+                    value={agenda.agendaSummary || ""}
+                    onChange={(e) => edit(index, { agendaSummary: e.target.value })}
+                    placeholder="เว้นว่างไว้จะแสดงเส้นจุดไข่ปลา (...) หรือ -ไม่มี- ตามที่ตั้งค่า"
+                  />
+                </label>
+              )}
               <label>
                 ข้ออภิปราย / รายละเอียด
                 {/* value อ่านจาก agenda.discussion; onChange ส่งค่าที่กรอกกลับไปอัปเดต state ของ parent; maxLength เป็นข้อจำกัด UI ต้องสอดคล้องกับ schema ฝั่ง server */}
@@ -337,6 +349,7 @@ export function MinutesEditor({
                 speeches={agenda.speeches}
                 agendaNumber={index + 1}
                 agendaTitle={agenda.title}
+                members={draft.meetingMembers}
                 onChange={(speeches) => edit(index, { speeches })}
               />
               <label>
@@ -351,7 +364,7 @@ export function MinutesEditor({
                     })
                   }
                 >
-                  {["มติที่ประชุม", "ข้อยุติ", "ข้อสรุป"].map((s) => (
+                  {["ที่ประชุม", "มติที่ประชุม", "ข้อยุติ", "ข้อสรุป"].map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
@@ -380,9 +393,10 @@ export function MinutesEditor({
                   ...draft.meetingAgenda,
                   {
                     title: "",
+                    agendaSummary: "",
                     discussion: "",
                     resolution: "",
-                    resolutionLabel: "มติที่ประชุม",
+                    resolutionLabel: draft.minutesPack.enabled ? "ที่ประชุม" : "มติที่ประชุม",
                   },
                 ],
               });

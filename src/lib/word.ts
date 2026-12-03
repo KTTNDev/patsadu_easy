@@ -8,7 +8,7 @@ import { Document, Packer, Paragraph, TextRun, Tab, Table, TableRow, TableCell, 
 import { ShapeRun } from 'docx/shapes';
 import pdfjsPackage from 'pdfjs-dist/package.json';
 const pdfjsVersion=pdfjsPackage.version;
-import {thaiDate,numerals,type Draft} from './document';
+import {thaiDate,numerals,type Draft,type MinutesPartFilter} from './document';
 import {continuationFooter} from './word-continuation';
 import { documentHtml } from './render-document';
 import { documentAssets } from './assets';
@@ -168,7 +168,7 @@ async function attachedPages(page: Page, draft: Draft): Promise<WordPage[]> {
   return result;
 }
 
-async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options: {highlightBlanks?: boolean} = {}): Promise<Buffer> {
+async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options: {highlightBlanks?: boolean; minutesPart?: MinutesPartFilter} = {}): Promise<Buffer> {
   const draft = rawDraft.caseFolderSource ? resolveDraftTokensWithLiveCase(rawDraft, options) : rawDraft;
   validateAppendixImages(draft);validateAttachments(draft);
   const assets=documentAssets();
@@ -177,7 +177,7 @@ async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options:
     await page.route('**/*',route=>route.abort());
     // Dedicated forms use the same physical paragraph breaks as preview/PDF.
     // General correspondence retains Word's existing logical-paragraph editing behavior.
-    await page.setContent(documentHtml(draft,assets,appendixSources(draft),{wordParagraphs:!draft.layout.startsWith('procurement-')}),{waitUntil:'load'});
+    await page.setContent(documentHtml(draft,assets,appendixSources(draft),{wordParagraphs:!draft.layout.startsWith('procurement-'),minutesPart:options.minutesPart}),{waitUntil:'load'});
     await page.waitForFunction(()=> (window as unknown as {__paginationDone:boolean}).__paginationDone,undefined,{timeout:15000});
     const missing=await page.evaluate(()=> (window as unknown as {__missingOverlayPages:number[]}).__missingOverlayPages);
     if(missing.length)throw new MissingOverlayPageError(missing);
@@ -196,9 +196,9 @@ async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options:
   } finally {await page.close();}
 }
 
-export async function withWordRenderer<T>(work: (render: (draft: Draft, options?: {highlightBlanks?: boolean}) => Promise<Buffer>) => Promise<T>): Promise<T> {
+export async function withWordRenderer<T>(work: (render: (draft: Draft, options?: {highlightBlanks?: boolean; minutesPart?: MinutesPartFilter}) => Promise<Buffer>) => Promise<T>): Promise<T> {
   const state: {browser: Browser | null} = {browser: null};
-  const render = async (draft: Draft, options?: {highlightBlanks?: boolean}) => {
+  const render = async (draft: Draft, options?: {highlightBlanks?: boolean; minutesPart?: MinutesPartFilter}) => {
     if (!state.browser) {
       const executablePath=process.env.CHROMIUM_EXECUTABLE_PATH||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p=>fs.existsSync(p));
       state.browser=await chromium.launch({headless:true,executablePath});
@@ -209,7 +209,7 @@ export async function withWordRenderer<T>(work: (render: (draft: Draft, options?
   finally { if (state.browser) await state.browser.close(); }
 }
 
-export async function renderWord(draft: Draft, options: {highlightBlanks?: boolean} = {}): Promise<Buffer> {
+export async function renderWord(draft: Draft, options: {highlightBlanks?: boolean; minutesPart?: MinutesPartFilter} = {}): Promise<Buffer> {
   return withWordRenderer(render => render(draft, options));
 }
 

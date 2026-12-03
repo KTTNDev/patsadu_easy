@@ -54,9 +54,46 @@ export const documentSchema = z.object({
   // Opt-in for the four specialized procurement documents mapped to Core's editable "other" type.
   otherShowSignatures:z.boolean().default(false),
   minutesMode:z.enum(['free','agenda']).default('free'),
-  minutesPreset:z.enum(['general','tor-purchase','tor-service']).default('general'),
+  minutesPreset:z.enum(['general','tor-purchase','tor-service','committee-pack']).default('general'),
   minutesTitle:z.string().max(300).default(''),
   minutesAttendanceMode:z.enum(['text','table']).default('text'),
+  minutesPack:z.object({
+    enabled:z.boolean().default(false),
+    includeAttendance:z.boolean().default(true),
+    includeAgenda:z.boolean().default(true),
+    includeMinutes:z.boolean().default(true),
+    includePhotos:z.boolean().default(true),
+    attendanceTitle:z.string().max(300).default('ใบเซ็นชื่อการประชุม'),
+    committeeName:z.string().max(400).default(''),
+    projectName:z.string().max(500).default(''),
+    procurementMethod:z.string().max(400).default(''),
+    fiscalYear:z.string().max(20).default(''),
+    agendaEmptyStyle:z.enum(['dots','none']).default('dots'),
+    photoTitle:z.string().max(300).default('สำเนาภาพถ่ายแนบท้ายรายงานการประชุม'),
+    photoReporterName:z.string().max(300).default(''),
+    photoReporterRole:z.string().max(200).default('กรรมการและเลขานุการ'),
+    reviewerName:z.string().max(300).default(''),
+    reviewerRole:z.string().max(200).default('ประธานกรรมการ'),
+    reviewerLabel:z.string().max(200).default('ผู้ตรวจรายงานการประชุม'),
+  }).default({
+    enabled:false,
+    includeAttendance:true,
+    includeAgenda:true,
+    includeMinutes:true,
+    includePhotos:true,
+    attendanceTitle:'ใบเซ็นชื่อการประชุม',
+    committeeName:'',
+    projectName:'',
+    procurementMethod:'',
+    fiscalYear:'',
+    agendaEmptyStyle:'dots',
+    photoTitle:'สำเนาภาพถ่ายแนบท้ายรายงานการประชุม',
+    photoReporterName:'',
+    photoReporterRole:'กรรมการและเลขานุการ',
+    reviewerName:'',
+    reviewerRole:'ประธานกรรมการ',
+    reviewerLabel:'ผู้ตรวจรายงานการประชุม',
+  }),
   meetingMembers:z.array(z.object({name:z.string().max(300),position:z.string().max(500),role:z.string().max(200),status:z.enum(['present','absent','participant']),note:z.string().max(1000)})).max(60).default([]),
   recorderPosition:z.string().max(500).default(''),
   recorderRole:z.string().max(200).default('ผู้จดรายงานการประชุม'),
@@ -69,11 +106,12 @@ export const documentSchema = z.object({
   minutesIntroduction:z.string().max(10000).default(''),
   meetingAgenda:z.array(z.object({
     title:z.string().max(300).default(''),
+    agendaSummary:z.string().max(5000).optional(),
     discussion:z.string().max(10000).default(''),
     torDetails:z.boolean().optional(),
     speeches:z.array(z.object({speaker:z.string().max(300),role:z.string().max(200),text:z.string().max(10000)})).max(50).optional(),
     resolution:z.string().max(5000).default(''),
-    resolutionLabel:z.enum(['มติที่ประชุม','ข้อยุติ','ข้อสรุป']).default('มติที่ประชุม'),
+    resolutionLabel:z.enum(['มติที่ประชุม','ที่ประชุม','ข้อยุติ','ข้อสรุป']).default('มติที่ประชุม'),
   })).max(50).default([]),
   contentBlocks:z.array(z.object({kind:z.enum(['paragraph','heading','line','budget-money','budget-detail','budget-spec']),label:z.string().max(100).default(''),text:z.string().max(10000)})).max(500).default([]),
   signer: text, position: text,
@@ -105,10 +143,25 @@ export function newDraft(type: DocumentType = "external"): Draft {
   // so existing drafts without this setting retain their previous appearance.
   return documentSchema.parse({ type, subject: "ร่างหนังสือใหม่", date: today(), numeralStyle: "thai" });
 }
+export type MinutesPartFilter = 'all' | 'attendance' | 'agenda' | 'minutes';
 export function thaiDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
   const d = new Date(value + "T00:00:00+07:00");
   return isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "long", year: "numeric" }).format(d).replace("พ.ศ. ", "");
+}
+export function thaiDateWithWeekday(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  const d = new Date(value + "T00:00:00+07:00");
+  if (isNaN(d.getTime())) return "";
+  const weekday = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", weekday: "long" }).format(d);
+  const rest = thaiDate(value);
+  return `${weekday}ที่ ${rest}`;
+}
+export function formatMeetingTime(value: string) {
+  const t = value.trim();
+  if (!t) return "";
+  const normalized = t.replace(/:/g, ".");
+  return normalized.endsWith("น.") ? normalized : `${normalized} น.`;
 }
 export function documentYear(date: string, mode: "calendar" | "fiscal") {
   const [year, month] = date.split("-").map(Number);
@@ -142,20 +195,33 @@ export function documentChecks(d:Draft):DocumentCheck[]{
   check('header','ระบุที่อยู่ส่วนราชการ',d.address.trim());check('signing','ตรวจคำลงท้ายตามฐานะผู้รับ',d.closing.trim());
  }
  if(d.type==='minutes'){
+  if(d.minutesPack.enabled){
+   check('header','เลือกเอกสารในชุดอย่างน้อย 1 ฉบับ',d.minutesPack.includeAttendance||d.minutesPack.includeAgenda||d.minutesPack.includeMinutes);
+  }
   if(d.minutesMode==='agenda'){
    check('body','เพิ่มอย่างน้อยหนึ่งวาระการประชุม',d.meetingAgenda.length);
    for(const [i,a] of d.meetingAgenda.entries()){
-    check('body',`วาระที่ ${i+1}: ระบุหัวข้อและข้ออภิปราย`,a.title.trim()&&(a.discussion.trim()||a.speeches?.some(s=>s.text.trim())||(a.torDetails&&d.minutesTor.sections.some(s=>s.body.trim()))));
+    if(d.minutesPack.enabled){
+     check('body',`วาระที่ ${i+1}: ระบุหัวข้อวาระ`,a.title.trim());
+    }else{
+     check('body',`วาระที่ ${i+1}: ระบุหัวข้อและข้ออภิปราย`,a.title.trim()&&(a.discussion.trim()||a.speeches?.some(s=>s.text.trim())||(a.torDetails&&d.minutesTor.sections.some(s=>s.body.trim()))));
+    }
     for(const [j,s] of (a.speeches||[]).entries())check('body',`วาระที่ ${i+1} ผู้พูดที่ ${j+1}: ระบุชื่อและบทพูด`,s.speaker.trim()&&s.text.trim());
    }
    if(d.meetingAgenda.some(a=>a.torDetails))for(const [i,s] of d.minutesTor.sections.entries())check('body',`TOR หัวข้อที่ ${i+1}: ระบุหัวข้อและรายละเอียด`,s.title.trim()&&s.body.trim());
   }
-  if(d.minutesAttendanceMode==='table'){
+  if(d.minutesAttendanceMode==='table'||d.minutesPack.enabled){
    check('attendees','เพิ่มผู้มาประชุมอย่างน้อยหนึ่งคนในตาราง',d.meetingMembers.some(m=>m.status==='present'&&m.name.trim()));
-   for(const [i,m] of d.meetingMembers.entries())check('attendees',`ผู้เข้าประชุมที่ ${i+1}: ระบุชื่อและตำแหน่ง`,m.name.trim()&&m.position.trim());
+   for(const [i,m] of d.meetingMembers.entries())check('attendees',`ผู้เข้าประชุมที่ ${i+1}: ระบุชื่อและตำแหน่ง`,m.name.trim()&&(m.position.trim()||m.role.trim()));
   }else check('attendees','ระบุผู้มาประชุม',d.attendees.trim());
   for(const [i,m] of d.meetingSigners.entries())check('signing',`ผู้ลงนามท้ายรายงานที่ ${i+1}: ระบุชื่อและบทบาท`,m.name.trim()&&m.role.trim());
-  for(const [field,label,section] of [['meetingNo','ครั้งที่ประชุม','header'],['location','สถานที่ประชุม','header'],['startTime','เวลาเริ่มประชุม','attendees'],['endTime','เวลาเลิกประชุม','signing'],['recorder','ผู้จดรายงานการประชุม','signing']] as const)check(section,'ระบุ'+label,d[field].trim());
+  const reqFields=[
+   ['meetingNo','ครั้งที่ประชุม','header'],
+   ['location','สถานที่ประชุม','header'],
+   ['startTime','เวลาเริ่มประชุม','attendees'],
+   ...(!d.minutesPack.enabled||d.minutesPack.includeMinutes?([['endTime','เวลาเลิกประชุม','signing'],['recorder','ผู้จดรายงานการประชุม','signing']] as const):[]),
+  ] as const;
+  for(const [field,label,section] of reqFields)check(section,'ระบุ'+label,d[field].trim());
  }
  if(d.type==='certificate'&&d.certificatePhotoArea)check('signing','ระบุชื่อผู้ได้รับการรับรองใต้ช่องรูปถ่าย',d.certificateRecipient.trim());
  return checks;
@@ -175,12 +241,15 @@ export function bodySections(d:Draft):BodySection[] {
   if(d.type==='minutes'&&d.minutesMode==='agenda') return [
     ...((d.minutesTor.appointmentNumber||d.minutesTor.appointmentDate||d.minutesTor.authority||d.minutesTor.budget||d.minutesTor.priceReference)&&d.meetingAgenda.some(a=>a.torDetails)?[{title:'ข้อมูลประกอบการพิจารณา',text:[d.minutesTor.appointmentNumber?'คำสั่งแต่งตั้งเลขที่ '+d.minutesTor.appointmentNumber:'',d.minutesTor.appointmentDate?'ลงวันที่ '+thaiDate(d.minutesTor.appointmentDate):'',d.minutesTor.authority?'ผู้แต่งตั้ง / หน่วยงาน '+d.minutesTor.authority:'',d.minutesTor.budget?'วงเงินงบประมาณ '+d.minutesTor.budget:'',d.minutesTor.priceReference?'แหล่งอ้างอิงราคา / มาตรฐาน '+d.minutesTor.priceReference:''].filter(Boolean).join('\n')}]:[]),
     {title:'',text:d.minutesIntroduction},
-    ...d.meetingAgenda.flatMap((a,i)=>[
-      {title:`ระเบียบวาระที่ ${i+1}  ${a.title}`,text:a.discussion},
-      ...(a.torDetails?torDetailSections(d):[]),
-      ...(a.speeches||[]).map(s=>({speaker:{name:s.speaker,role:s.role},title:[s.role,s.speaker?'('+s.speaker+')':''].filter(Boolean).join(' '),text:s.text})),
-      ...(a.resolution.trim()?[{title:a.resolutionLabel,text:a.resolution}]:[]),
-    ]),
+    ...d.meetingAgenda.flatMap((a,i)=>{
+      const hasBody = a.discussion.trim() || (a.speeches||[]).some(s=>s.text.trim()) || (a.torDetails && d.minutesTor.sections.some(s=>s.body.trim())) || a.resolution.trim();
+      return [
+        {title:`ระเบียบวาระที่ ${i+1}  ${a.title}`,text:a.discussion.trim() || (d.minutesPack.enabled && !hasBody ? '-ไม่มี-' : '')},
+        ...(a.torDetails?torDetailSections(d):[]),
+        ...(a.speeches||[]).map(s=>({speaker:{name:s.speaker,role:s.role},title:[s.role,s.speaker?'('+s.speaker+')':''].filter(Boolean).join(' '),text:s.text})),
+        ...(a.resolution.trim()?[{title:a.resolutionLabel,text:a.resolution}]:[]),
+      ];
+    }),
   ];
   return d.bodyMode==="free"?[{title:"",text:d.body}]:[
   {title:"เรื่องเดิม",text:d.background},
