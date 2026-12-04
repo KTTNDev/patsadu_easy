@@ -16,6 +16,7 @@ import {InventoryConflictError} from '@/lib/inventory/repository';
 import {ISODateSchema} from '@/lib/inventory/schema';
 import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
+import {buildRequisitionAlertFlex, triggerLineNotification} from '@/lib/inventory/line-client';
 
 export const runtime = 'nodejs';
 
@@ -59,6 +60,18 @@ export async function PATCH(
       entityId: id,
       summary: `แก้ไขใบเบิกวัสดุ ${edited ? `${edited.requisitionRunningNo}/${edited.fiscalYearBE} (${edited.requesterName})` : id}`,
     });
+    if (edited) {
+      triggerLineNotification({
+        bindings: record.data.lineBindings,
+        kind: 'requisition',
+        messages: [
+          buildRequisitionAlertFlex({
+            requisition: edited,
+            headline: 'มีการแก้ไขใบเบิกวัสดุ',
+          }),
+        ],
+      });
+    }
     return Response.json(
       {
         requisitionId: id,
@@ -101,6 +114,16 @@ export async function DELETE(
       entityType: 'REQUISITION',
       entityId: id,
       summary: `${finalAction === 'DELETED' ? 'ลบใบเบิกวัสดุ' : 'ยกเลิกใบเบิกวัสดุ'} (${id})`,
+    });
+    triggerLineNotification({
+      bindings: record.data.lineBindings,
+      kind: 'requisition',
+      messages: [
+        {
+          type: 'text',
+          text: `${finalAction === 'DELETED' ? 'ลบใบเบิกวัสดุ' : 'ยกเลิกใบเบิกวัสดุ'} (${id})`,
+        },
+      ],
     });
     return Response.json(
       {

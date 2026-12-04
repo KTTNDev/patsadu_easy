@@ -38,7 +38,9 @@ export type AuditAction =
   | 'MOVE_LOCATION'
   | 'LOAN'
   | 'RETURN'
-  | 'ROLLOVER';
+  | 'ROLLOVER'
+  | 'LINK_LINE_ACCOUNT'
+  | 'INSPECT';
 
 export type AuditEntityType =
   | 'AUTH'
@@ -50,7 +52,8 @@ export type AuditEntityType =
   | 'STAFF'
   | 'AUTHORIZED_USER'
   | 'SETTINGS'
-  | 'FISCAL_YEAR';
+  | 'FISCAL_YEAR'
+  | 'LINE_BINDING';
 
 export interface AuditLogEntry {
   id: string;

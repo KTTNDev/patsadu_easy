@@ -37,8 +37,9 @@ test('Phase 9 Portable Mobile Inventory (/m/inventory @ 390x844): add item with 
     timeout: 15000,
   });
 
-  // 1. Go to "นำเข้า / จัดการ" -> add a new material item with photo
-  await page.getByRole('button', {name: 'นำเข้า / จัดการ'}).click();
+  // 1. Go to "ตรวจพัสดุ" -> "รับเข้า/เพิ่มพัสดุ" -> add a new material item with photo
+  await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
+  await page.getByRole('tab', {name: /รับเข้า\/เพิ่มพัสดุ/}).click();
   await page.getByRole('button', {name: '+ เพิ่มรายการวัสดุใหม่'}).click();
 
   const itemDialog = page.getByRole('dialog', {name: 'เพิ่มรายการวัสดุใหม่'});
@@ -55,7 +56,7 @@ test('Phase 9 Portable Mobile Inventory (/m/inventory @ 390x844): add item with 
   await itemDialog.getByLabel('หน่วยนับ *').fill('รีม');
   await itemDialog.getByRole('button', {name: 'บันทึกรายการวัสดุใหม่'}).click();
   await expect(itemDialog).toHaveCount(0);
-  await expect(page.getByText('กระดาษ A4 มือถือ')).toBeVisible();
+  await expect(page.getByText('กระดาษ A4 มือถือ').first()).toBeVisible();
 
   // 2. Record Stock-In: 10 units @ 120 THB
   await page.getByRole('button', {name: '+ รับพัสดุเข้าคลัง (ซื้อเพิ่ม / ยกมา)'}).click();
@@ -67,9 +68,9 @@ test('Phase 9 Portable Mobile Inventory (/m/inventory @ 390x844): add item with 
   await intakeDialog.getByRole('button', {name: 'ยืนยันรับเข้าคลัง'}).click();
   await expect(intakeDialog).toHaveCount(0);
 
-  // 3. Switch to "เบิกด่วน" -> verify photo card & 10 available -> tap "+ เบิก" and increment to 3
-  await page.getByRole('button', {name: 'เบิกด่วน'}).click();
-  const card = page.locator('[data-mobile-material-id]').first();
+  // 3. Switch to "เบิกพัสดุ" -> verify photo card & 10 available -> tap "+ เบิก" and increment to 3
+  await page.getByRole('button', {name: 'เบิกพัสดุ'}).click();
+  const card = page.locator('[data-mobile-material-id]', {hasText: 'กระดาษ A4 มือถือ'}).first();
   await expect(card).toContainText('กระดาษ A4 มือถือ');
   await expect(card).toContainText('พร้อมเบิก 10 รีม');
   await expect(card.locator('img')).toBeVisible();
@@ -90,13 +91,14 @@ test('Phase 9 Portable Mobile Inventory (/m/inventory @ 390x844): add item with 
 
   // 4. Verify Pending Queue badge increments to 1 -> commit signature -> stock drops to 7
   await expect(page.getByTestId('pending-badge')).toHaveText('1');
-  await page.getByRole('button', {name: /รอเซ็นรับ/}).click();
+  await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
+  await page.getByRole('tab', {name: /ใบเบิกค้างเซ็น/}).click();
   await expect(page.getByText('นายสมชาย ภาคสนาม')).toBeVisible();
   await page.getByRole('button', {name: /ยืนยันเซ็นรับแล้ว/}).click();
   await expect(page.getByText('ไม่มีใบเบิกรอเซ็นรับ')).toBeVisible({timeout: 15000});
 
-  // Switch back to "เบิกด่วน" -> assert 7 units remaining AND zero horizontal overflow at 390px!
-  await page.getByRole('button', {name: 'เบิกด่วน'}).click();
+  // Switch back to "เบิกพัสดุ" -> assert 7 units remaining AND zero horizontal overflow at 390px!
+  await page.getByRole('button', {name: 'เบิกพัสดุ'}).click();
   await expect(card).toContainText('พร้อมเบิก 7 รีม');
 
   const overflow = await page.evaluate(

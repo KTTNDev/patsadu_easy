@@ -4,6 +4,7 @@ import type {
   AssetItem,
   AssetLoan,
   InventoryDomainState,
+  LineBinding,
   MaterialItem,
   Requisition,
   StaffMember,
@@ -354,6 +355,36 @@ export function parseStaffRow(r: string[]): StaffMember | null {
   };
 }
 
+export function serializeLineBindingRow(b: LineBinding): string[] {
+  return [
+    b.lineUserId,
+    b.email ?? '',
+    b.staffId ?? '',
+    b.displayName ?? '',
+    b.pictureUrl ?? '',
+    b.notifyRequisition ? 'TRUE' : 'FALSE',
+    b.notifyLowStock ? 'TRUE' : 'FALSE',
+    b.linkedAt || new Date().toISOString(),
+    b.isActive ? 'TRUE' : 'FALSE',
+  ];
+}
+
+export function parseLineBindingRow(r: string[]): LineBinding | null {
+  const lineUserId = (r[0] ?? '').trim();
+  if (!lineUserId) return null;
+  return {
+    lineUserId,
+    email: (r[1] ?? '').trim().toLowerCase(),
+    staffId: (r[2] ?? '').trim(),
+    displayName: (r[3] ?? '').trim(),
+    pictureUrl: (r[4] ?? '').trim(),
+    notifyRequisition: r[5] === undefined || r[5] === '' ? true : bool(r[5]),
+    notifyLowStock: r[6] === undefined || r[6] === '' ? true : bool(r[6]),
+    linkedAt: (r[7] ?? '').trim() || new Date().toISOString(),
+    isActive: r[8] === undefined || r[8] === '' ? true : bool(r[8]),
+  };
+}
+
 export interface GoogleSheetsInventoryRepositoryOptions {
   client: GoogleSheetsClient;
   cacheTtlMs?: number;
@@ -393,6 +424,7 @@ export class GoogleSheetsInventoryRepository implements AsyncInventoryRepository
       assets: tabs.Assets.map(parseAssetRow).filter((x): x is AssetItem => x !== null),
       assetLoans: tabs.AssetLoans.map(parseAssetLoanRow).filter((x): x is AssetLoan => x !== null),
       staffDirectory: (tabs.StaffDirectory ?? []).map(parseStaffRow).filter((x): x is StaffMember => x !== null),
+      lineBindings: (tabs.LineBindings ?? []).map(parseLineBindingRow).filter((x): x is LineBinding => x !== null),
     });
 
     const version = Math.max(
@@ -447,6 +479,7 @@ export class GoogleSheetsInventoryRepository implements AsyncInventoryRepository
       {tab: 'Assets', rows: validated.assets.map(serializeAssetRow)},
       {tab: 'AssetLoans', rows: validated.assetLoans.map(serializeAssetLoanRow)},
       {tab: 'StaffDirectory', rows: validated.staffDirectory.map(serializeStaffRow)},
+      {tab: 'LineBindings', rows: (validated.lineBindings ?? []).map(serializeLineBindingRow)},
     ];
 
     await this.client.replaceTabs(tabUpdates);

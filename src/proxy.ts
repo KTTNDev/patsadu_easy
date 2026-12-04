@@ -33,11 +33,17 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // 2. Google OAuth / PIN JWT protection for /m/inventory/* and /api/inventory/*
+  // 2. Google OAuth / PIN / LINE LIFF JWT protection for /m/inventory/* and /api/inventory/*
   if (isInventoryAuthRequired()) {
+    const isPublicLineWebhook = pathname === '/api/line/webhook' || pathname.startsWith('/api/line/webhook/');
+    if (isPublicLineWebhook) {
+      return NextResponse.next();
+    }
     const isMobilePage =
       pathname === '/m/inventory' ||
-      (pathname.startsWith('/m/inventory/') && !pathname.startsWith('/m/inventory/login'));
+      (pathname.startsWith('/m/inventory/') &&
+        !pathname.startsWith('/m/inventory/login') &&
+        !pathname.startsWith('/m/inventory/liff'));
     const isInventoryApi =
       pathname.startsWith('/api/inventory/') && !pathname.startsWith('/api/inventory/auth/');
 

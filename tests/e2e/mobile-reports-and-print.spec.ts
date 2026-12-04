@@ -48,9 +48,9 @@ test.describe('Phase 16: Mobile Full Reports, Cut-Off Tab & Identical A4 Print (
     await page.reload();
     await expect(page.getByRole('heading', {name: 'คลังพัสดุกองสวัสดิการฯ'})).toBeVisible();
 
-    // Ensure 5 bottom nav tabs render cleanly with zero horizontal overflow
+    // Ensure 4 streamlined LINE-ready bottom nav tabs render cleanly with zero horizontal overflow
     const navButtons = page.locator('nav[aria-label="เมนูหลักมือถือ"] button');
-    await expect(navButtons).toHaveCount(5);
+    await expect(navButtons).toHaveCount(4);
     const initialOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
@@ -121,8 +121,9 @@ test.describe('Phase 16: Mobile Full Reports, Cut-Off Tab & Identical A4 Print (
     await printSheet.getByRole('button', {name: 'ปิดหน้าต่างพิมพ์เอกสาร'}).click();
     await expect(printSheet).toBeHidden();
 
-    // 3. Switch to "นำเข้า / จัดการ" -> open MaterialDetailDrawer -> Tab 2 -> open INV-02 A4 Preview
-    await page.getByRole('button', {name: 'นำเข้า / จัดการ'}).click();
+    // 3. Switch to "ตรวจพัสดุ" -> "รับเข้า/เพิ่มพัสดุ" -> open MaterialDetailDrawer -> Tab 2 -> open INV-02 A4 Preview
+    await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
+    await page.getByRole('tab', {name: /รับเข้า\/เพิ่มพัสดุ/}).click();
     const firstCard = page.locator('.mi-list-card').first();
     await expect(firstCard).toBeVisible();
     await firstCard.getByRole('button', {name: /รายละเอียด|ดูรายละเอียด|ประวัติ/}).first().click();

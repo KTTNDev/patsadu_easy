@@ -15,12 +15,14 @@ const JWT_SUBJECT = 'inventory-staff';
 export type InventoryUserRole = 'ADMIN' | 'STAFF';
 
 export interface InventorySessionUser {
-  authMethod: 'google' | 'pin';
+  authMethod: 'google' | 'pin' | 'line';
   email: string;
   fullName: string;
   position: string;
   role: InventoryUserRole;
   picture?: string;
+  lineUserId?: string;
+  staffId?: string;
 }
 
 export function isGoogleInventoryAuthConfigured(
@@ -72,6 +74,8 @@ export async function signInventoryUserToken(
     position: user.position,
     role: user.role,
     picture: user.picture ?? '',
+    ...(user.lineUserId ? {lineUserId: user.lineUserId} : {}),
+    ...(user.staffId ? {staffId: user.staffId} : {}),
   })
     .setProtectedHeader({alg: 'HS256'})
     .setSubject(JWT_SUBJECT)
@@ -94,6 +98,19 @@ export async function verifyInventorySessionToken(
       audience: JWT_AUDIENCE,
     });
     if (payload.sub !== JWT_SUBJECT) return null;
+
+    if (payload.authMethod === 'line' && typeof payload.lineUserId === 'string' && payload.lineUserId) {
+      return {
+        authMethod: 'line',
+        email: typeof payload.email === 'string' && payload.email ? payload.email.toLowerCase() : `${payload.lineUserId}@line.local`,
+        fullName: typeof payload.fullName === 'string' && payload.fullName ? payload.fullName : 'เจ้าหน้าที่ LINE',
+        position: typeof payload.position === 'string' ? payload.position : '',
+        role: payload.role === 'ADMIN' ? 'ADMIN' : 'STAFF',
+        picture: typeof payload.picture === 'string' && payload.picture ? payload.picture : undefined,
+        lineUserId: payload.lineUserId,
+        staffId: typeof payload.staffId === 'string' && payload.staffId ? payload.staffId : undefined,
+      };
+    }
 
     if (payload.authMethod === 'google' && typeof payload.email === 'string' && payload.email) {
       return {

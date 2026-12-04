@@ -1,6 +1,6 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
-import {FileDown, Printer, X, ZoomIn, ZoomOut} from 'lucide-react';
+import {ExternalLink, FileDown, Printer, Send, X, ZoomIn, ZoomOut} from 'lucide-react';
 import {ChalongLoadingOverlay} from '../../ChalongLoadingOverlay';
 
 interface Props {
@@ -24,6 +24,8 @@ export function MobileA4PrintSheet({
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [sendingLine, setSendingLine] = useState(false);
+  const [lineNotice, setLineNotice] = useState('');
   const [error, setError] = useState('');
   const [zoomed, setZoomed] = useState(false);
   const [containerWidth, setContainerWidth] = useState(360);
@@ -109,6 +111,60 @@ export function MobileA4PrintSheet({
     } else {
       setTimeout(triggerPrint, 300);
     }
+  }
+
+  async function handleSendToLineChat() {
+    setSendingLine(true);
+    setError('');
+    setLineNotice('');
+    try {
+      const res = await fetch('/api/line/send-document', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          title: resolvedTitle,
+          subtitle: 'เอกสารราชการ A4 (ระบบคลังพัสดุ)',
+          docKind: String(exportPayload.kind ?? 'REPORT'),
+          fiscalYearBE:
+            typeof exportPayload.fiscalYearBE === 'number' ? exportPayload.fiscalYearBE : undefined,
+          period: typeof exportPayload.period === 'string' ? exportPayload.period : undefined,
+          materialId:
+            typeof exportPayload.materialId === 'string' ? exportPayload.materialId : undefined,
+          requisitionId:
+            typeof exportPayload.requisitionId === 'string'
+              ? exportPayload.requisitionId
+              : undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        skipped?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'ส่งเข้าแชท LINE ไม่สำเร็จ');
+      }
+      setLineNotice(data.skipped ? data.message || 'พร้อมส่งเมื่อตั้งค่า LINE Token' : 'ส่งเอกสารเข้าแชท LINE แล้ว');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ส่งเข้าแชท LINE ไม่สำเร็จ');
+    } finally {
+      setSendingLine(false);
+    }
+  }
+
+  async function handleOpenExternalPrint() {
+    try {
+      const liffMod = await import('@line/liff');
+      const liff = liffMod.default;
+      if (liff.isInClient()) {
+        liff.openWindow({url: window.location.href, external: true});
+        return;
+      }
+    } catch {
+      // Not in LINE client — use native A4 print dialog
+    }
+    handlePrintA4();
   }
 
   async function handleDownloadDocx() {
@@ -282,37 +338,65 @@ export function MobileA4PrintSheet({
           ) : null}
         </div>
 
-        {/* One-Tap Print & Download Footer */}
+        {/* One-Tap LINE Chat, External Browser Print & Word Download Footer */}
         <div
           className="mi-sheet-foot"
           style={{
             flexShrink: 0,
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
           }}
         >
-          <button
-            type="button"
-            className="mi-btn mi-btn-primary"
-            data-testid="mobile-a4-print-btn"
-            disabled={loading || !html}
-            onClick={handlePrintA4}
-            style={{fontSize: '0.8rem', padding: '10px 8px'}}
-          >
-            <Printer size={16} />
-            สั่งพิมพ์ / PDF (A4)
-          </button>
+          {lineNotice && (
+            <div
+              role="status"
+              style={{
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                color: '#047857',
+                textAlign: 'center',
+              }}
+            >
+              {lineNotice}
+            </div>
+          )}
+          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8}}>
+            <button
+              type="button"
+              className="mi-btn mi-btn-primary"
+              data-testid="mobile-a4-print-btn"
+              disabled={loading || !html}
+              onClick={() => void handleOpenExternalPrint()}
+              style={{fontSize: '0.78rem', padding: '10px 8px'}}
+            >
+              <Printer size={15} />
+              พิมพ์ A4 / เบราว์เซอร์
+            </button>
+            <button
+              type="button"
+              className="mi-btn"
+              data-testid="mobile-a4-line-btn"
+              disabled={loading || sendingLine}
+              onClick={() => void handleSendToLineChat()}
+              style={{fontSize: '0.78rem', padding: '10px 8px'}}
+            >
+              <Send size={15} />
+              {sendingLine ? 'กำลังส่ง…' : 'ส่งเข้าแชท LINE'}
+            </button>
+          </div>
           <button
             type="button"
             className="mi-btn"
             data-testid="mobile-a4-docx-btn"
             disabled={loading || downloading}
             onClick={() => void handleDownloadDocx()}
-            style={{fontSize: '0.8rem', padding: '10px 8px'}}
+            style={{width: '100%', fontSize: '0.78rem', padding: '9px 8px'}}
           >
-            <FileDown size={16} />
-            {downloading ? 'กำลังโหลด…' : 'โหลด Word (.docx)'}
+            <FileDown size={15} />
+            {downloading ? 'กำลังโหลด…' : 'ดาวน์โหลด Word (.docx)'}
+            <ExternalLink size={12} style={{opacity: 0.65}} />
           </button>
         </div>
 

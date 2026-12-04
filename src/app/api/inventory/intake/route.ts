@@ -12,6 +12,7 @@ import {
 import {CategoryCodeSchema, ISODateSchema, StockLotSourceTypeSchema} from '@/lib/inventory/schema';
 import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
+import {triggerLineNotification} from '@/lib/inventory/line-client';
 
 export const runtime = 'nodejs';
 
@@ -61,6 +62,16 @@ export async function POST(request: Request) {
       entityId: lotId,
       summary: `รับพัสดุเข้าคลัง: ${mat?.name ?? input.newMaterial?.name ?? materialId} จำนวน ${input.initialQty} ${mat?.unit ?? ''} (ราคา ${input.unitPrice} บ.)`,
       detail: {materialId, qty: input.initialQty, unitPrice: input.unitPrice, ref: input.referenceDocNo},
+    });
+    triggerLineNotification({
+      bindings: record.data.lineBindings,
+      kind: 'intake',
+      messages: [
+        {
+          type: 'text',
+          text: `รับพัสดุเข้าคลัง: ${mat?.name ?? input.newMaterial?.name ?? materialId} จำนวน ${input.initialQty} ${mat?.unit ?? 'หน่วย'}`,
+        },
+      ],
     });
     return Response.json(
       {

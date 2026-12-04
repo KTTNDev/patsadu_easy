@@ -8,6 +8,7 @@ export const INVENTORY_SHEET_TABS = [
   'StaffDirectory',
   'AuthorizedUsers',
   'AuditLog',
+  'LineBindings',
 ] as const;
 
 export type InventorySheetTab = (typeof INVENTORY_SHEET_TABS)[number];
@@ -154,6 +155,17 @@ export const SHEET_HEADERS: Record<InventorySheetTab, readonly string[]> = {
     'entityId',
     'summary',
     'detailJson',
+  ],
+  LineBindings: [
+    'lineUserId',
+    'email',
+    'staffId',
+    'displayName',
+    'pictureUrl',
+    'notifyRequisition',
+    'notifyLowStock',
+    'linkedAt',
+    'isActive',
   ],
 };
 

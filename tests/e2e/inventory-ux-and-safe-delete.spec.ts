@@ -200,7 +200,8 @@ test('Phase 12 UX & Two-Step Safe Delete across Mobile (/m/inventory) and PC (Ma
     timeout: 15000,
   });
 
-  await page.getByRole('button', {name: 'นำเข้า / จัดการ'}).click();
+  await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
+  await page.getByRole('tab', {name: /รับเข้า\/เพิ่มพัสดุ/}).click();
 
   // Verify 4 unified view tabs exist
   const mobileTabs = page.getByTestId('mobile-manage-view-tabs');

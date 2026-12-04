@@ -28,6 +28,7 @@ import {
   moveAssetLocation,
   updateAssetItem,
 } from '@/lib/inventory/asset-service';
+import {triggerLineNotification} from '@/lib/inventory/line-client';
 import {deleteInventoryPhoto} from '@/lib/inventory/media/drive-photo-service';
 import {updateMaterialItem} from '@/lib/inventory/mobile-service';
 import {InventoryConflictError} from '@/lib/inventory/repository';
@@ -460,6 +461,27 @@ export async function POST(request: Request) {
     }
 
     await repo.save({...current, data: nextData});
+    if (
+      cmd.action === 'moveAssetLocation' ||
+      cmd.action === 'createAssetLoan' ||
+      cmd.action === 'transitionAssetLoan'
+    ) {
+      triggerLineNotification({
+        bindings: nextData.lineBindings,
+        kind: 'asset',
+        messages: [
+          {
+            type: 'text',
+            text:
+              cmd.action === 'moveAssetLocation'
+                ? `อัปเดตที่เก็บครุภัณฑ์เป็น "${cmd.toLocation}"`
+                : cmd.action === 'createAssetLoan'
+                  ? `บันทึกการยืมครุภัณฑ์ใหม่ (${cmd.borrowerName})`
+                  : `อัปเดตสถานะใบยืมครุภัณฑ์ (${cmd.transition})`,
+          },
+        ],
+      });
+    }
     return Response.json({...(await buildPayload(true)), createdId}, {headers: PRIVATE_HEADERS});
   } catch (e) {
     if (e instanceof InventoryConflictError) {

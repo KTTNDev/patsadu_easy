@@ -8,6 +8,7 @@ import type {
   AssetLocationLogSchema,
   CategoryCodeSchema,
   InventoryDomainStateSchema,
+  LineBindingSchema,
   MaterialItemSchema,
   OptWsAgencyMetaSchema,
   RequisitionAllocationSchema,
@@ -40,6 +41,8 @@ export type AssetLoan = z.infer<typeof AssetLoanSchema>;
 export type AssetLoanInput = z.input<typeof AssetLoanSchema>;
 export type StaffMember = z.infer<typeof StaffMemberSchema>;
 export type StaffMemberInput = z.input<typeof StaffMemberSchema>;
+export type LineBinding = z.infer<typeof LineBindingSchema>;
+export type LineBindingInput = z.input<typeof LineBindingSchema>;
 export type OptWsAgencyMeta = z.infer<typeof OptWsAgencyMetaSchema>;
 export type InventoryDomainState = z.infer<typeof InventoryDomainStateSchema>;
 

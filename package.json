@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@googleapis/drive": "22.0.0",
+    "@line/liff": "^2.32.0",
     "@xmldom/xmldom": "0.9.12",
     "docx": "9.10.0",
     "jose": "6.2.12",

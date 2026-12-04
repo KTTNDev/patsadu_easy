@@ -226,6 +226,18 @@ export const OptWsAgencyMetaSchema = z.object({
   executiveName: z.string().default(''),
 });
 
+export const LineBindingSchema = z.object({
+  lineUserId: z.string().min(1),
+  email: z.string().default(''),
+  staffId: z.string().default(''),
+  displayName: z.string().default(''),
+  pictureUrl: z.string().default(''),
+  notifyRequisition: z.boolean().default(true),
+  notifyLowStock: z.boolean().default(true),
+  linkedAt: z.string().default(() => new Date().toISOString()),
+  isActive: z.boolean().default(true),
+});
+
 export const InventoryDomainStateSchema = z.object({
   materials: z.array(MaterialItemSchema).default([]),
   lots: z.array(StockLotSchema).default([]),
@@ -234,5 +246,6 @@ export const InventoryDomainStateSchema = z.object({
   assets: z.array(AssetItemSchema).default([]),
   assetLoans: z.array(AssetLoanSchema).default([]),
   staffDirectory: z.array(StaffMemberSchema).default([]),
+  lineBindings: z.array(LineBindingSchema).optional(),
   reportSettings: OptWsAgencyMetaSchema.optional(),
 });

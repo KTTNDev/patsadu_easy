@@ -30,6 +30,7 @@ import {
 } from '@/lib/inventory/schema';
 import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
+import {triggerLineNotification} from '@/lib/inventory/line-client';
 
 export const runtime = 'nodejs';
 
@@ -201,6 +202,17 @@ export async function POST(request: Request) {
               )
             : res.state.assets,
         };
+      });
+      const returnedLoan = record.data.assetLoans.find(l => l.id === input.loanId);
+      triggerLineNotification({
+        bindings: record.data.lineBindings,
+        kind: 'asset',
+        messages: [
+          {
+            type: 'text',
+            text: `รับคืนครุภัณฑ์เรียบร้อย (${returnedLoan ? `ใบยืม ${returnedLoan.loanRunningNo}/${returnedLoan.fiscalYearBE}` : input.loanId})`,
+          },
+        ],
       });
       return Response.json(
         {

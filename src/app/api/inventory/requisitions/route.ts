@@ -19,6 +19,11 @@ import {InventoryConflictError} from '@/lib/inventory/repository';
 import {ISODateSchema} from '@/lib/inventory/schema';
 import {recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
+import {
+  buildRequisitionAlertFlex,
+  findLowStockMaterialNames,
+  triggerLineNotification,
+} from '@/lib/inventory/line-client';
 
 export const runtime = 'nodejs';
 
@@ -70,6 +75,21 @@ export async function POST(request: Request) {
       summary: `${input.mode === 'COMMIT_NOW' ? 'เบิกและตัดสต๊อกทันที' : 'สร้างใบเบิกวัสดุ'} ${createdReq ? `${createdReq.requisitionRunningNo}/${createdReq.fiscalYearBE}` : ''} (${input.requesterName}, ${input.lines.length} รายการ)`,
       detail: {requesterName: input.requesterName, mode: input.mode, lineCount: input.lines.length},
     });
+    if (createdReq) {
+      const lowStockNames =
+        input.mode === 'COMMIT_NOW' ? findLowStockMaterialNames(record.data) : [];
+      triggerLineNotification({
+        bindings: record.data.lineBindings,
+        kind: lowStockNames.length > 0 ? 'low_stock' : 'requisition',
+        messages: [
+          buildRequisitionAlertFlex({
+            requisition: createdReq,
+            headline: input.mode === 'COMMIT_NOW' ? 'ตัดสต๊อกใบเบิกวัสดุแล้ว' : 'มีใบเบิกวัสดุใหม่รอเซ็น',
+            lowStockNames,
+          }),
+        ],
+      });
+    }
     return Response.json(
       {
         createdId,
@@ -119,6 +139,24 @@ export async function PATCH(request: Request) {
       entityId: input.requisitionId,
       summary: `${input.action === 'COMMIT_AFTER_SIGNATURE' ? 'ยืนยันจ่ายและตัดสต๊อกใบเบิก' : 'ยกเลิกใบเบิก'} ${targetReq ? `${targetReq.requisitionRunningNo}/${targetReq.fiscalYearBE} (${targetReq.requesterName})` : input.requisitionId}`,
     });
+    if (targetReq) {
+      const lowStockNames =
+        input.action === 'COMMIT_AFTER_SIGNATURE' ? findLowStockMaterialNames(record.data) : [];
+      triggerLineNotification({
+        bindings: record.data.lineBindings,
+        kind: lowStockNames.length > 0 ? 'low_stock' : 'requisition',
+        messages: [
+          buildRequisitionAlertFlex({
+            requisition: targetReq,
+            headline:
+              input.action === 'COMMIT_AFTER_SIGNATURE'
+                ? 'ยืนยันตัดสต๊อกใบเบิกแล้ว'
+                : 'ยกเลิกใบเบิกวัสดุแล้ว',
+            lowStockNames,
+          }),
+        ],
+      });
+    }
     return Response.json(
       {
         requisitionId: input.requisitionId,

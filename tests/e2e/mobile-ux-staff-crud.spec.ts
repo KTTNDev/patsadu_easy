@@ -38,7 +38,8 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
   });
 
   // Upload photo once & create 2 visual items + stock-in 10 each
-  await page.getByRole('button', {name: 'นำเข้า / จัดการ'}).click();
+  await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
+  await page.getByRole('tab', {name: /รับเข้า\/เพิ่มพัสดุ/}).click();
 
   for (const [name, unit] of [
     ['กระดาษ A4 รูปภาพ', 'รีม'],
@@ -70,7 +71,7 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
   }
 
   // 1. Visual Grid: verify both equipment photos render & select both items (2 + 1)
-  await page.getByRole('button', {name: 'เบิกด่วน'}).click();
+  await page.getByRole('button', {name: 'เบิกพัสดุ'}).click();
   const card1 = page.locator('[data-mobile-material-id]', {hasText: 'กระดาษ A4 รูปภาพ'});
   const card2 = page.locator('[data-mobile-material-id]', {hasText: 'ปากกาน้ำเงิน รูปภาพ'});
   await expect(card1.locator('img')).toBeVisible();
@@ -96,7 +97,8 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
   await expect(formDlg).toHaveCount(0);
 
   // 3. Pending Queue -> tap "แก้ไขใบเบิก" -> change item 1 qty 2 -> 3 & delete item 2 -> save -> commit!
-  await page.getByRole('button', {name: /รอเซ็นรับ/}).click();
+  await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
+  await page.getByRole('tab', {name: /ใบเบิกค้างเซ็น/}).click();
   await expect(page.getByText('นายธนพล ทดสอบมือถือ')).toBeVisible();
   await page.getByRole('button', {name: 'แก้ไขใบเบิก'}).click();
 
@@ -114,7 +116,7 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
   await expect(page.getByText('ไม่มีใบเบิกรอเซ็นรับ')).toBeVisible({timeout: 15000});
 
   // 4. Verify final stock: item 1 = 7 (10 - 3), item 2 = 10 (deleted from form, reservation released!) + zero overflow
-  await page.getByRole('button', {name: 'เบิกด่วน'}).click();
+  await page.getByRole('button', {name: 'เบิกพัสดุ'}).click();
   await expect(card1).toContainText('พร้อมเบิก 7 รีม');
   await expect(card2).toContainText('พร้อมเบิก 10 แท่ง');
 

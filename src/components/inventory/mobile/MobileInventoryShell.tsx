@@ -43,8 +43,10 @@ import {
 import {ChalongLoadingOverlay} from '../ChalongLoadingOverlay';
 import {DeveloperCreditFooter} from '../DeveloperCreditFooter';
 import {QuickWithdrawView} from './views/QuickWithdrawView';
-import {PendingQueueView} from './views/PendingQueueView';
-import {StockManageView} from './views/StockManageView';
+import {
+  StockInspectAndManageView,
+  type InspectSubTab,
+} from './views/StockInspectAndManageView';
 import type {AssetFormSaveInput} from './sheets/AssetFormSheet';
 import {QuickAssetView} from './views/QuickAssetView';
 import {MobileReportsCutOffView} from './views/MobileReportsCutOffView';
@@ -57,7 +59,7 @@ import {OptWsSettingsSheet} from './sheets/OptWsSettingsSheet';
 import {SecurityAuditSheet} from './sheets/SecurityAuditSheet';
 import './mobile-inventory.css';
 
-type MobileTab = 'withdraw' | 'pending' | 'manage' | 'assets' | 'reports';
+type MobileTab = 'withdraw' | 'inspect' | 'reports' | 'assets';
 
 interface PrintTarget {
   title: string;
@@ -90,6 +92,7 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function MobileInventoryShell() {
   const [tab, setTab] = useState<MobileTab>('withdraw');
+  const [inspectSubTab, setInspectSubTab] = useState<InspectSubTab>('cycle');
   const [payload, setPayload] = useState<MobileInventorySyncPayload | null>(null);
   const [syncState, setSyncState] = useState<'synced' | 'syncing' | 'offline'>('syncing');
   const [busy, setBusy] = useState(false);
@@ -118,6 +121,21 @@ export function MobileInventoryShell() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qTab = params.get('tab');
+    if (qTab === 'withdraw' || qTab === 'inspect' || qTab === 'reports' || qTab === 'assets') {
+      setTab(qTab);
+    } else if (qTab === 'pending') {
+      setTab('inspect');
+      setInspectSubTab('pending');
+    } else if (qTab === 'manage') {
+      setTab('inspect');
+      setInspectSubTab('manage');
+    }
+    const qItem = params.get('itemId');
+    if (qItem && qTab === 'withdraw') {
+      setCart(prev => ({...prev, [qItem]: (prev[qItem] ?? 0) + 1}));
+    }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
@@ -516,6 +534,39 @@ export function MobileInventoryShell() {
     }
   }
 
+  async function handleSubmitCycleCount(
+    items: Array<{
+      materialId: string;
+      materialName: string;
+      systemQty: number;
+      actualQty: number;
+      unit: string;
+    }>,
+  ) {
+    setBusyLabel('กำลังบันทึกผลตรวจนับสต๊อก…');
+    setBusy(true);
+    try {
+      const res = await apiJson<{
+        ok: boolean;
+        matchedCount: number;
+        varianceCount: number;
+      }>('/api/inventory/inspect', {
+        method: 'POST',
+        body: JSON.stringify({items}),
+      });
+      setToast({
+        text: `บันทึกผลตรวจนับแล้ว (ตรงกัน ${res.matchedCount} · คลาดเคลื่อน ${res.varianceCount})`,
+      });
+    } catch (e) {
+      setToast({
+        text: e instanceof Error ? e.message : 'บันทึกผลตรวจนับไม่สำเร็จ',
+        error: true,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleRollover(fromFiscalYearBE: number, toFiscalYearBE: number) {
     setBusyLabel(`กำลังปิดยอดและยกยอดไปปีงบ ${toFiscalYearBE}…`);
     setBusy(true);
@@ -875,7 +926,7 @@ export function MobileInventoryShell() {
           </div>
         </div>
 
-        {(tab === 'withdraw' || tab === 'manage') && (
+        {(tab === 'withdraw' || tab === 'inspect') && (
           <>
             <div className="mi-search-row">
               <Search size={16} className="mi-search-icon" />
@@ -976,31 +1027,10 @@ export function MobileInventoryShell() {
           />
         )}
 
-        {tab === 'pending' && (
-          <PendingQueueView
-            requisitions={payload?.pendingRequisitions ?? []}
-            materials={materials}
-            busy={busy}
-            onUploadSignedPhoto={handleUploadPhoto}
-            onEdit={req => {
-              setEditingReq(req);
-              setReqSheetMode('edit');
-            }}
-            onPrintRequisition={req =>
-              openRequisitionPrint({
-                id: req.id,
-                runningNo: req.requisitionRunningNo,
-                fiscalYearBE: req.fiscalYearBE,
-              })
-            }
-            onCommit={handleCommitReq}
-            onCancel={handleDeleteReq}
-          />
-        )}
-
-        {tab === 'manage' && (
-          <StockManageView
+        {tab === 'inspect' && (
+          <StockInspectAndManageView
             materials={filteredMaterials}
+            allMaterials={materials}
             timeline={timeline.filter(ev => {
               if (categoryFilter !== 'ALL' && ev.categoryCode !== categoryFilter) return false;
               const q = search.trim().toLowerCase();
@@ -1010,7 +1040,9 @@ export function MobileInventoryShell() {
             latestByMaterial={latestByMaterial}
             viewTab={manageViewTab}
             onViewTabChange={setManageViewTab}
+            pendingRequisitions={payload?.pendingRequisitions ?? []}
             busy={busy}
+            initialSubTab={inspectSubTab}
             onOpenIntake={matId => {
               setIntakeMaterialId(matId);
               setIntakeOpen(true);
@@ -1022,6 +1054,21 @@ export function MobileInventoryShell() {
             onOpenDetail={item => {
               setDrawerMaterialId(item.id);
             }}
+            onUploadSignedPhoto={handleUploadPhoto}
+            onEditRequisition={req => {
+              setEditingReq(req);
+              setReqSheetMode('edit');
+            }}
+            onPrintRequisition={req =>
+              openRequisitionPrint({
+                id: req.id,
+                runningNo: req.requisitionRunningNo,
+                fiscalYearBE: req.fiscalYearBE,
+              })
+            }
+            onCommitRequisition={handleCommitReq}
+            onCancelRequisition={handleDeleteReq}
+            onSubmitCycleCount={handleSubmitCycleCount}
           />
         )}
 
@@ -1077,22 +1124,31 @@ export function MobileInventoryShell() {
         </div>
       )}
 
-      <nav className="mi-nav" aria-label="เมนูหลักมือถือ">
+      <nav
+        className="mi-nav"
+        aria-label="เมนูหลักมือถือ"
+        style={{
+          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
+        }}
+      >
         <button
           type="button"
           className={`mi-nav-btn ${tab === 'withdraw' ? 'is-active' : ''}`}
+          aria-label="เบิกพัสดุ"
           onClick={() => setTab('withdraw')}
         >
           <ShoppingBag size={20} />
-          <span>เบิกด่วน</span>
+          <span>เบิกพัสดุ</span>
         </button>
         <button
           type="button"
-          className={`mi-nav-btn ${tab === 'pending' ? 'is-active' : ''}`}
-          onClick={() => setTab('pending')}
+          className={`mi-nav-btn ${tab === 'inspect' ? 'is-active' : ''}`}
+          aria-label="ตรวจพัสดุ"
+          onClick={() => setTab('inspect')}
         >
           <ClipboardCheck size={20} />
-          <span>รอเซ็นรับ</span>
+          <span>ตรวจพัสดุ</span>
           {pendingCount > 0 && (
             <span className="mi-badge" data-testid="pending-badge">
               {pendingCount}
@@ -1101,30 +1157,21 @@ export function MobileInventoryShell() {
         </button>
         <button
           type="button"
-          className={`mi-nav-btn ${tab === 'manage' ? 'is-active' : ''}`}
-          aria-label="นำเข้า / จัดการ"
-          onClick={() => setTab('manage')}
+          className={`mi-nav-btn ${tab === 'reports' ? 'is-active' : ''}`}
+          aria-label="ดูรายงาน"
+          onClick={() => setTab('reports')}
         >
-          <Boxes size={20} />
-          <span>นำเข้า/คลัง</span>
+          <FileBarChart2 size={20} />
+          <span>ดูรายงาน</span>
         </button>
         <button
           type="button"
           className={`mi-nav-btn ${tab === 'assets' ? 'is-active' : ''}`}
-          aria-label="ยืมครุภัณฑ์"
+          aria-label="ครุภัณฑ์"
           onClick={() => setTab('assets')}
         >
           <Laptop size={20} />
           <span>ครุภัณฑ์</span>
-        </button>
-        <button
-          type="button"
-          className={`mi-nav-btn ${tab === 'reports' ? 'is-active' : ''}`}
-          aria-label="รายงาน / ตัดพัสดุ"
-          onClick={() => setTab('reports')}
-        >
-          <FileBarChart2 size={20} />
-          <span>รายงาน</span>
         </button>
       </nav>
 
