@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {torDetailSections} from "./minutes-presets";
+import {createDefaultTorDoc, formatTorBudgetText, formatTorDeliveryText, formatTorEvaluationText, formatTorPenaltyText} from "./tor-defaults";
 import { templates, type DocumentType } from "./templates";
 import {CORE_DOC_IDS} from './procurement/core/document-ids';
 const text = z.string().max(2000).default("");
@@ -134,6 +135,34 @@ export const documentSchema = z.object({
   status: z.enum(["draft", "reviewed"]).default("draft"),
   meetingNo: text, location: text, attendees: text, absentees: text, participants: text,
   startTime: text, endTime: text, recorder: text, effectiveDate: text,
+  torDoc: z.object({
+    headingPrefix: z.string().max(400).default('ขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของ'),
+    background: z.string().max(20000).default(''),
+    objectives: z.string().max(20000).default(''),
+    qualifications: z.string().max(20000).default(''),
+    specDetail: z.string().max(30000).default(''),
+    specialConditions: z.string().max(30000).default(''),
+    deliveryDays: z.string().max(60).default('90'),
+    contractKind: z.string().max(120).default('จ้าง'),
+    deliveryCustomText: z.string().max(5000).default(''),
+    evaluationCriteria: z.string().max(300).default('เกณฑ์ราคา'),
+    evaluationCustomText: z.string().max(5000).default(''),
+    budgetAmount: z.string().max(80).default(''),
+    budgetAmountText: z.string().max(500).default(''),
+    budgetCustomText: z.string().max(5000).default(''),
+    paymentTerms: z.string().max(10000).default(''),
+    penaltyUnit: z.string().max(100).default('รายวัน'),
+    penaltyRate: z.string().max(40).default('0.10'),
+    penaltyTarget: z.string().max(120).default('งานจ้าง'),
+    penaltyMinPerDay: z.string().max(60).default('100.00'),
+    penaltyCustomText: z.string().max(5000).default(''),
+    warrantyTerms: z.string().max(5000).default('ไม่มี'),
+    signers: z.array(z.object({
+      name: z.string().max(300).default(''),
+      role: z.string().max(200).default(''),
+      position: z.string().max(400).default(''),
+    })).max(12).default([]),
+  }).default(createDefaultTorDoc),
 });
 export type Draft = z.infer<typeof documentSchema>;
 export type SavedDraft = Draft & { id: string; version: number; createdAt: string; updatedAt: string; driveFileId: string | null; syncedVersion: number | null; signedScanCount: number };
@@ -177,6 +206,12 @@ export function documentChecks(d:Draft):DocumentCheck[]{
   check('header','ระบุชื่อร่างในรายการเอกสาร',d.subject.trim());
   if(d.confidentiality!=='ปกติ')check('header','เลขที่ชุดต้องไม่เกินจำนวนชุดทั้งหมด',d.secretSetNumber<=d.secretSetTotal);
   if(d.otherShowSignatures){check('signing','ระบุชื่อผู้ลงนาม',d.signer.trim());check('signing','ระบุตำแหน่งผู้ลงนาม',d.position.trim());}
+  return checks;
+ }
+ if(d.type==='tor'){
+  check('header','ระบุชื่องาน / พัสดุและวิธีจัดซื้อจัดจ้าง',d.subject.trim());
+  check('body','ระบุข้อ 1 ความเป็นมา หรือข้อ 4 รายละเอียดคุณลักษณะ',d.torDoc.background.trim()||d.torDoc.specDetail.trim());
+  if(d.confidentiality!=='ปกติ')check('header','เลขที่ชุดต้องไม่เกินจำนวนชุดทั้งหมด',d.secretSetNumber<=d.secretSetTotal);
   return checks;
  }
  check('header','ระบุเรื่องหนังสือ',d.subject.trim());
@@ -238,6 +273,23 @@ export function numerals(value:string,style:Draft["numeralStyle"]) {
 }
 export type BodySection={title:string;text:string;speaker?:{name:string;role:string}};
 export function bodySections(d:Draft):BodySection[] {
+  if(d.type==='tor'){
+    const t=d.torDoc;
+    return [
+      {title:'1. ความเป็นมา',text:t.background},
+      {title:'2. วัตถุประสงค์',text:t.objectives},
+      {title:'3. คุณสมบัติของผู้ยื่นราคา',text:t.qualifications},
+      {title:'4. รายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะดำเนินการจัดซื้อหรือขอบเขตของงาน',text:''},
+      {title:'4.1 รายละเอียดคุณลักษณะเฉพาะ',text:t.specDetail},
+      {title:'4.2 เงื่อนไขเฉพาะ',text:t.specialConditions},
+      {title:'5. กำหนดเวลาส่งมอบพัสดุ/งาน',text:formatTorDeliveryText(t)},
+      {title:'6. หลักเกณฑ์การพิจารณาคัดเลือกข้อเสนอ',text:formatTorEvaluationText(t)},
+      {title:'7. วงเงินงบประมาณ/วงเงินที่ได้รับจัดสรร',text:formatTorBudgetText(t)},
+      {title:'8. งวดงานและการจ่ายเงิน',text:t.paymentTerms},
+      {title:'9. อัตราค่าปรับ',text:formatTorPenaltyText(t)},
+      {title:'10. การกำหนดระยะเวลารับประกันความชำรุดบกพร่อง',text:t.warrantyTerms},
+    ];
+  }
   if(d.type==='minutes'&&d.minutesMode==='agenda') return [
     ...((d.minutesTor.appointmentNumber||d.minutesTor.appointmentDate||d.minutesTor.authority||d.minutesTor.budget||d.minutesTor.priceReference)&&d.meetingAgenda.some(a=>a.torDetails)?[{title:'ข้อมูลประกอบการพิจารณา',text:[d.minutesTor.appointmentNumber?'คำสั่งแต่งตั้งเลขที่ '+d.minutesTor.appointmentNumber:'',d.minutesTor.appointmentDate?'ลงวันที่ '+thaiDate(d.minutesTor.appointmentDate):'',d.minutesTor.authority?'ผู้แต่งตั้ง / หน่วยงาน '+d.minutesTor.authority:'',d.minutesTor.budget?'วงเงินงบประมาณ '+d.minutesTor.budget:'',d.minutesTor.priceReference?'แหล่งอ้างอิงราคา / มาตรฐาน '+d.minutesTor.priceReference:''].filter(Boolean).join('\n')}]:[]),
     {title:'',text:d.minutesIntroduction},

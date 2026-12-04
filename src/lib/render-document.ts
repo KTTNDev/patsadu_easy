@@ -276,6 +276,18 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       if(d.otherShowSignatures)signature();
       break;
     }
+    case "tor": {
+      const tdoc=d.torDoc;
+      if(tdoc.headingPrefix.trim())p(e(tdoc.headingPrefix.trim()),"center title tor-doc-head");
+      if(d.subject.trim())p(e(d.subject.trim()),"center title tor-doc-head");
+      p("*******************","center tor-doc-divider");
+      for(const sec of bodySections(d)){
+        const isSub=/^4\.[12]\s/.test(sec.title);
+        p(inline(sec.title),isSub?"title tor-doc-subheading":"title tor-doc-heading");
+        if(sec.text.trim())formattedLines(sec.text,"body-text tor-doc-body");
+      }
+      break;
+    }
     case "other": {
       if(!procurement){if(d.subject.trim())p(e(d.subject),"center title");if(d.organization.trim())p(e(d.organization),"center");if(date.trim())p(e(date),"center");body();if(d.otherShowSignatures)signature();break;}
       const heading=()=>`<header class="procurement-heading">${d.layout==='procurement-po'?`<div class="center-emblem">${emblem}</div>`:''}<h1>${e(d.subject)}</h1>${(d.procurementForm?.headingLines??[]).filter(line=>!photos).map(line=>`<p>${e(line)}</p>`).join('')}</header>`;
@@ -316,6 +328,10 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   }
   const overlayData=JSON.stringify(d.floatingItems.map(item=>item.kind==="image"?{...item,source:appendixImages[item.image.id]||""}:item)).replaceAll("<","\\u003c");const freeAppendixData=JSON.stringify(freeAppendix.map(({item,index})=>({id:item.id,page:item.page??1,xMm:item.xMm!,yMm:item.yMm!,widthMm:item.widthMm,alt:`ภาพที่ ${numerals(String(index+1),d.numeralStyle)}`,caption:`ภาพที่ ${numerals(String(index+1),d.numeralStyle)}${item.caption?` ${numerals(item.caption,d.numeralStyle)}`:''}`,source:appendixImages[item.id]||""}))).replaceAll("<","\\u003c");
   const compact=d.type==="internal"||d.type==="memorandum";
+  const torSigners=d.type==="tor"?d.torDoc.signers.filter(s=>s.name.trim()||s.role.trim()||s.position.trim()):[];
+  const torFooterRows=torSigners.length?Math.ceil(torSigners.length/3):0;
+  const torFooterReserveMm=torFooterRows?torFooterRows*27+8:0;
+  const torFooterHtml=torSigners.length?`<div class="tor-page-footer tor-cols-${Math.min(3,torSigners.length)}">${torSigners.map(s=>`<div class="tor-page-signer"><p class="tor-sign-line">ลงชื่อ ................................ ${e(s.role.trim())}</p><p>(${e(s.name.trim()||'................................')})</p>${s.position.trim()?`<p>${e(s.position.trim())}</p>`:''}</div>`).join('')}</div>`:'';
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(d.subject)}</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
   <style>
@@ -366,9 +382,13 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .procurement-opinion{margin-top:6mm}.procurement-opinion .opinion-line{height:6mm}.procurement-opinion .opinion-sign{margin-top:16mm}.procurement-opinion .opinion-sign p{line-height:1.05}.external-footer-motto{position:absolute;left:30mm;right:20mm;bottom:14mm;text-align:center;font-size:20pt;font-weight:700;font-style:italic;line-height:1.15;margin:0}
   .continuation-note{position:absolute;left:30mm;right:20mm;bottom:5mm;font-size:14pt;line-height:1.08}.continuation-note p{margin:0;text-indent:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
   .minutes-speech{display:flow-root;padding-left:40mm;text-indent:0;text-align:justify;white-space:normal}.minutes-speaker-person{float:left;width:36mm;margin-left:-40mm;font-weight:700;text-align:left;overflow-wrap:anywhere}
+  .tor-doc-head{margin-bottom:0;line-height:1.22}.tor-doc-divider{margin:2pt 0 8pt;line-height:1}.tor-doc-heading{margin:8pt 0 2pt;text-indent:0;break-after:avoid}.tor-doc-subheading{margin:4pt 0 2pt;padding-left:14mm;text-indent:0;break-after:avoid}.tor-doc-body{text-indent:25mm;margin-bottom:2pt}
+  .tor-page-footer{position:absolute;left:24mm;right:18mm;bottom:10mm;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6mm 4mm;font-size:13.5pt;line-height:1.15;z-index:12}.tor-page-footer.tor-cols-1{grid-template-columns:minmax(0,1fr);justify-items:end}.tor-page-footer.tor-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tor-page-signer{text-align:center;min-width:0}.tor-page-signer p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.tor-page-signer .tor-sign-line{white-space:nowrap}
+  ${torFooterReserveMm?`.tor-document .content{height:${240-torFooterReserveMm}mm}.tor-document .page:first-child .content,.tor-document .counterpart-first-page .content{height:${(d.firstPageTop==='25'?240:250)-torFooterReserveMm}mm}`:''}
   ${procurement?procurementLayoutStyles:''}
   ${procurement&&d.layout==='procurement-po'?`.procurement-po:not(.procurement-multipage) .page:first-child .content,.procurement-po:not(.procurement-multipage) .counterpart-first-page .content{height:${d.firstPageTop==='25'?252:262}mm}`:''}
-</style></head><body class="${d.type==="external"?"external-document correspondence ":["internal","memorandum"].includes(d.type)?"memo-document correspondence ":""}${d.layout==='budget-reference'?'budget-document':procurement?`procurement-document ${d.layout}`:''}"><div id="security-owner" hidden>${e(d.organization)}</div><div id="source">${blocks.join("")}</div><main id="pages"></main>
+</style></head><body class="${d.type==="external"?"external-document correspondence ":["internal","memorandum"].includes(d.type)?"memo-document correspondence ":d.type==="tor"?"tor-document ":""}${d.layout==='budget-reference'?'budget-document':procurement?`procurement-document ${d.layout}`:''}"><div id="security-owner" hidden>${e(d.organization)}</div><div id="source">${blocks.join("")}</div><main id="pages"></main>
   <script>
   window.addEventListener('message',event=>{if(event.source===parent&&event.data==='sarabun-print')window.print()});
   (async()=>{ await Promise.all([document.fonts.load('16pt DocumentThai'),document.fonts.load('bold 16pt DocumentThai')]); await document.fonts.ready; await Promise.all(Array.from(document.images).map(i=>i.decode().catch(()=>{})));
@@ -390,7 +410,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   const waitForPaper=async()=>{for(let attempt=0;attempt<120&&(content.clientHeight<1||content.clientWidth<1);attempt++)await new Promise(resolve=>setTimeout(resolve,16));if(content.clientHeight<1||content.clientWidth<1)throw new Error('Paper is not measurable')};
   const paginate=async(nodes,copy=false)=>{next(copy,true);await waitForPaper();for(let node of nodes){if((node.classList.contains('appendix-sheet')||node.classList.contains('appendix-page-start'))&&content.children.length)next(copy);if(node.classList.contains('minutes-doc-start')&&content.children.length)next(copy,true);content.append(node);
     // Meeting headings need room for the next lines, rather than sitting alone at a page foot.
-    if(node.classList.contains('minutes-section-title')&&content.children.length>1){const probe=document.createElement('div');probe.style.height=((parseFloat(getComputedStyle(node).lineHeight)||parseFloat(getComputedStyle(node).fontSize)*1.2)*3)+'px';content.append(probe);const room=fits();probe.remove();if(!room){node.remove();next(copy);content.append(node)}}
+    if((node.classList.contains('minutes-section-title')||node.classList.contains('tor-doc-heading')||node.classList.contains('tor-doc-subheading'))&&content.children.length>1){const probe=document.createElement('div');probe.style.height=((parseFloat(getComputedStyle(node).lineHeight)||parseFloat(getComputedStyle(node).fontSize)*1.2)*3)+'px';content.append(probe);const room=fits();probe.remove();if(!room){node.remove();next(copy);content.append(node)}}
     if(fits())continue;node.remove();
     if(node.classList.contains('procurement-signatures')&&content.children.length){
       // A signatory page must carry the final authored paragraph as context.
@@ -455,6 +475,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   document.getElementById('security-owner').remove();
   const pageList=Array.from(root.children);
   ${compact||procurement?`for(const page of pageList){if(Number(page.dataset.overlayPage)<=1)continue;const content=page.querySelector('.content');if(!${JSON.stringify(procurement)}&&content.firstElementChild?.matches('.appendix-sheet,.appendix-page-start'))continue;const note=document.createElement('div');note.className='continuation-note';for(const text of ${JSON.stringify([numerals([`${compact?'ใบต่อบันทึกข้อความ':'ใบต่อเอกสาร'} เรื่อง `+(d.subject||'[เรื่อง]'),d.number?'ที่ '+d.number:'',date?'ลงวันที่ '+date:''].filter(Boolean).join(' '),d.numeralStyle)])}){const line=document.createElement('p');line.textContent=text;note.append(line)}page.append(note);}`:''}
+  ${torFooterHtml?`for(const page of pageList){const c=page.querySelector('.content');if(c?.firstElementChild?.matches('.appendix-sheet,.appendix-page-start'))continue;page.insertAdjacentHTML('beforeend',${JSON.stringify(torFooterHtml)});}`:''}
   for(let i=0;i<pageList.length-1;i++){
     if(!pageList[i].dataset.copyCounterpart&&pageList[i+1].dataset.copyCounterpart)continue;
     const following=pageList[i+1].querySelector('.content');
@@ -462,7 +483,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
     const first=Array.from(following.querySelectorAll('p,b,strong')).find(n=>n.textContent.trim());
     const text=(first?first.textContent:following.textContent).trim();
     const segments=Array.from(new Intl.Segmenter('th',{granularity:'word'}).segment(text)).filter(s=>s.isWordLike);
-    if(text){const end=segments[Math.min(2,segments.length-1)];const cue=document.createElement('div');cue.className='continuation-cue';cue.textContent=text.slice(0,end?end.index+end.segment.length:24).trim()+'...';pageList[i].append(cue);const note=pageList[i].querySelector('.continuation-note');if(note)cue.style.bottom=Math.max(20,6+note.getBoundingClientRect().height/(96/25.4)+2)+'mm';
+    if(text){const end=segments[Math.min(2,segments.length-1)];const cue=document.createElement('div');cue.className='continuation-cue';cue.textContent=text.slice(0,end?end.index+end.segment.length:24).trim()+'...';pageList[i].append(cue);const note=pageList[i].querySelector('.continuation-note');const torFoot=pageList[i].querySelector('.tor-page-footer');if(torFoot)cue.style.bottom=(10+torFoot.getBoundingClientRect().height/(96/25.4)+3)+'mm';else if(note)cue.style.bottom=Math.max(20,6+note.getBoundingClientRect().height/(96/25.4)+2)+'mm';
     while(cue.scrollWidth>cue.clientWidth+1&&cue.textContent.length>4){const chars=Array.from(cue.textContent.slice(0,-3));chars.pop();cue.textContent=chars.join('')+'...';}}
   }
   const production=root.querySelector('.production');if(production){const parentBox=production.parentElement.getBoundingClientRect(),box=production.getBoundingClientRect();const gap=parentBox.bottom-box.bottom;if(gap>0)production.style.marginTop=(parseFloat(getComputedStyle(production).marginTop)+gap)+'px'}
