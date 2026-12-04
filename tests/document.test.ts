@@ -4,7 +4,7 @@ import { documentHtml } from "../src/lib/render-document";
 import { groups,templates } from "../src/lib/templates";
 const assets={regular:"data:font/ttf;base64,",bold:"data:font/ttf;base64,",garuda:"data:image/png;base64,",routingStamp:"data:image/png;base64,",copyMark:"data:image/png;base64,"};
 describe("Thai correspondence",()=>{
-  it("covers 6 categories and 13 subtypes",()=>{expect(groups).toHaveLength(6);expect(templates).toHaveLength(13)});
+  it("covers 6 categories and all core subtypes",()=>{expect(groups).toHaveLength(6);expect(templates.length).toBeGreaterThanOrEqual(13);expect(templates.map(t=>t.id)).toEqual(expect.arrayContaining(["external","internal","minutes","blank","tor"]))});
   it("uses document date and handles the October fiscal boundary",()=>{expect(documentYear("2026-09-30","fiscal")).toBe(2569);expect(documentYear("2026-10-01","fiscal")).toBe(2570);expect(documentYear("2026-12-31","calendar")).toBe(2569);expect(documentYear("2027-01-01","calendar")).toBe(2570)});
   it("rejects impossible dates and Buddhist years entered as Gregorian",()=>{expect(documentSchema.safeParse({...newDraft(),date:"2026-02-30"}).success).toBe(false);expect(documentSchema.safeParse({...newDraft(),date:"2569-09-08"}).success).toBe(false);expect(documentSchema.safeParse({...newDraft(),date:"2024-02-29"}).success).toBe(true)});
   it("keeps old drafts without a date readable and requires one before review",()=>{const d={...newDraft("internal"),date:""};expect(documentHtml(d,assets)).toContain('<b>วันที่</b><span class="memo-value">&nbsp;</span>');expect(documentSchema.safeParse(d).success).toBe(true);expect(reviewIssues(d)).toContain("ระบุวันที่หนังสือก่อนตรวจทานและส่งออก")});
@@ -24,10 +24,11 @@ describe("Thai correspondence",()=>{
   expect(html).not.toContain('วันที่ ................................................</p>');
  });
 
- it('starts all 13 new forms with Thai numerals without changing old drafts',()=>{
+ it('starts all new forms with Thai numerals without changing old drafts',()=>{
   for(const type of templates.map(t=>t.id)){
    const draft=newDraft(type);expect(draft.numeralStyle).toBe('thai');
-   expect(documentHtml({...draft,body:'หมายเลข 1234567890'},assets)).toContain('หมายเลข ๑๒๓๔๕๖๗๘๙๐');
+   const populated=type==='tor'?{...draft,torDoc:{...draft.torDoc,background:'หมายเลข 1234567890'}}:{...draft,body:'หมายเลข 1234567890'};
+   expect(documentHtml(populated,assets)).toContain('หมายเลข ๑๒๓๔๕๖๗๘๙๐');
    const {numeralStyle,...legacy}=draft;
    expect(documentSchema.parse(legacy).numeralStyle).toBe('original');
    expect(documentSchema.parse({...draft,numeralStyle:'arabic'}).numeralStyle).toBe('arabic');

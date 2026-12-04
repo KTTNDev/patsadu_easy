@@ -29,7 +29,9 @@ async function inspect(name:string,draft:Draft){
  expect(xml).toContain('w:szCs');expect(xml).not.toContain('\u200b');expect(xml).not.toMatch(/<w:(?:br|cr)[\s/>]/);expect(xml).toContain('<w:noProof/>');expect(xml).toContain('w:val="th-TH"');return {zip,xml};
 }
 for(const t of templates)it(`exports editable ${t.id} text, bold runs and native tables`,async()=>{
- const {xml}=await inspect(t.id,{...newDraft(t.id),...base});
+ const fresh=newDraft(t.id);
+ const payload=t.id==='tor'?{...fresh,...base,torDoc:{...fresh.torDoc,background:base.body}}:{...fresh,...base};
+ const {xml}=await inspect(t.id,payload);
  expect(paragraphTexts(xml).join('')).toContain('อุปกรณ์สำนักงาน');expect(xml).toContain('<w:tbl>');expect(xml).toContain('<w:b/>');
  expect(xml).toContain('w:tblHeader');expect(paragraphTexts(xml).join('')).toContain('จึงเรียนมาเพื่อโปรดพิจารณา');
 },180000);

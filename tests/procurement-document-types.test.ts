@@ -2,8 +2,8 @@ import {it,expect} from 'vitest';
 import {templates} from '../src/lib/templates';
 import {newProcurement,procurementSchema,procurementFileSchema} from '../src/lib/procurement';
 import {defaultProcurementTypes,procurementDocumentNames,procurementTypeName} from '../src/lib/procurement-document-types';
-it('uses the existing thirteen document types and separates workflow codes from document families',()=>{
- expect(templates).toHaveLength(13);const ids=new Set(templates.map(type=>type.id));
+it('uses valid core document types and separates workflow codes from document families',()=>{
+ expect(templates.length).toBeGreaterThanOrEqual(13);const ids=new Set(templates.map(type=>type.id));
  for(const code of Object.keys(procurementDocumentNames))expect(ids.has(defaultProcurementTypes[code as keyof typeof defaultProcurementTypes])).toBe(true);
  expect(defaultProcurementTypes.D06).toBe('order');expect(defaultProcurementTypes.D08).toBe('announcement');expect(defaultProcurementTypes.D01).toBe('internal');expect(defaultProcurementTypes.D07).toBe('internal');expect(defaultProcurementTypes.D09).toBe('other');expect(procurementTypeName('internal')).toContain('บันทึกข้อความ');
 });
