@@ -45,7 +45,9 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
     ['กระดาษ A4 รูปภาพ', 'รีม'],
     ['ปากกาน้ำเงิน รูปภาพ', 'แท่ง'],
   ] as const) {
-    await page.getByRole('button', {name: '+ เพิ่มรายการวัสดุใหม่'}).click();
+    // Phase 24.3: Open FAB -> Mini Action Sheet -> เพิ่มรายการวัสดุใหม่
+    await page.getByTestId('mobile-inspect-fab').click();
+    await page.getByRole('button', {name: /เพิ่มรายการวัสดุใหม่/}).click();
     const dlg = page.getByRole('dialog', {name: 'เพิ่มรายการวัสดุใหม่'});
     await dlg.locator('input[type="file"]').setInputFiles({
       name: 'item.png',
@@ -61,6 +63,7 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
     // Intake 10 units
     await page
       .locator('[data-manage-material-id]', {hasText: name})
+      .first()
       .getByRole('button', {name: 'รับเข้า'})
       .click();
     const intakeDlg = page.getByRole('dialog', {name: 'รับพัสดุเข้าคลัง'});
@@ -87,13 +90,13 @@ test('Phase 10 Mobile Visual UX, Requisition Form Edit/Delete & Staff Directory 
   await expect(formDlg).toBeVisible();
   await expect(formDlg.locator('[data-form-line-id] img')).toHaveCount(2);
 
-  await formDlg.getByRole('button', {name: '+ เพิ่มชื่อเจ้าหน้าที่ใหม่ลงฐานข้อมูล'}).click();
+  await formDlg.getByRole('button', {name: 'เพิ่มรายชื่อ'}).click();
   await formDlg.getByLabel('ชื่อ-สกุลเจ้าหน้าที่ใหม่').fill('นายธนพล ทดสอบมือถือ');
   await formDlg.getByLabel('ชื่อเล่น/ปุ่มลัด').fill('พี่ธนพล');
-  await formDlg.getByRole('button', {name: 'บันทึกและเลือกชื่อนี้'}).click();
+  await formDlg.getByRole('button', {name: 'บันทึก', exact: true}).click();
   await expect(formDlg.getByLabel('ชื่อผู้เบิก *', {exact: true})).toHaveValue('นายธนพล ทดสอบมือถือ');
 
-  await formDlg.getByRole('button', {name: /จองยอด & รอกลับไปพิมพ์ใบเบิกที่ PC/}).click();
+  await formDlg.getByRole('button', {name: /จองยอดรอเซ็น/}).click();
   await expect(formDlg).toHaveCount(0);
 
   // 3. Pending Queue -> tap "แก้ไขใบเบิก" -> change item 1 qty 2 -> 3 & delete item 2 -> save -> commit!

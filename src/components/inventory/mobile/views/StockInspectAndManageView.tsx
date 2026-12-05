@@ -6,8 +6,11 @@ import {
   ClipboardCheck,
   ClipboardList,
   Minus,
+  PackagePlus,
   Plus,
+  PlusCircle,
   Save,
+  X,
 } from 'lucide-react';
 import {toArabicDigits} from '@/lib/inventory/arabic-format';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
@@ -30,6 +33,7 @@ interface Props {
   allRequisitions?: Requisition[];
   busy: boolean;
   initialSubTab?: InspectSubTab;
+  onSubTabChange?: (next: InspectSubTab) => void;
   onOpenIntake: (materialId?: string) => void;
   onOpenCreateItem: () => void;
   onOpenDetail: (item: MobileMaterialSummary) => void;
@@ -62,6 +66,7 @@ export function StockInspectAndManageView({
   allRequisitions = [],
   busy,
   initialSubTab = 'cycle',
+  onSubTabChange,
   onOpenIntake,
   onOpenCreateItem,
   onOpenDetail,
@@ -75,8 +80,17 @@ export function StockInspectAndManageView({
   onSubmitCycleCount,
 }: Props) {
   const [subTab, setSubTab] = useState<InspectSubTab>(initialSubTab);
+  const selectSubTab = (next: InspectSubTab) => {
+    setSubTab(next);
+    onSubTabChange?.(next);
+  };
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [savingCycle, setSavingCycle] = useState(false);
+  const [fabSheetOpen, setFabSheetOpen] = useState(false);
+  const activeMaterialCount = useMemo(
+    () => allMaterials.filter(m => !m.isArchived).length,
+    [allMaterials],
+  );
 
   const cycleRows = useMemo(
     () =>
@@ -130,7 +144,7 @@ export function StockInspectAndManageView({
           type="button"
           role="tab"
           aria-selected={subTab === 'cycle'}
-          onClick={() => setSubTab('cycle')}
+          onClick={() => selectSubTab('cycle')}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -153,7 +167,7 @@ export function StockInspectAndManageView({
           type="button"
           role="tab"
           aria-selected={subTab === 'manage'}
-          onClick={() => setSubTab('manage')}
+          onClick={() => selectSubTab('manage')}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -176,7 +190,7 @@ export function StockInspectAndManageView({
           type="button"
           role="tab"
           aria-selected={subTab === 'pending'}
-          onClick={() => setSubTab('pending')}
+          onClick={() => selectSubTab('pending')}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -378,6 +392,82 @@ export function StockInspectAndManageView({
           onCommit={onCommitRequisition}
           onCancel={onCancelRequisition}
         />
+      )}
+
+      {/* Floating Action Button (+) — Inspect Tab Only */}
+      <button
+        type="button"
+        className="mi-fab"
+        aria-label="เพิ่มหรือรับพัสดุเข้าคลัง"
+        data-testid="mobile-inspect-fab"
+        disabled={busy}
+        onClick={() => setFabSheetOpen(true)}
+      >
+        <Plus size={24} strokeWidth={2} />
+      </button>
+
+      {/* Mini Action Sheet (ItemFormSheet Standard) */}
+      {fabSheetOpen && (
+        <div
+          className="mi-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="เพิ่มหรือรับพัสดุ"
+          onClick={e => {
+            if (e.target === e.currentTarget) setFabSheetOpen(false);
+          }}
+        >
+          <div className="mi-sheet" style={{paddingBottom: 'env(safe-area-inset-bottom, 0px)'}}>
+            <div className="mi-sheet-handle" aria-hidden="true" />
+            <div className="mi-sheet-head">
+              <h2>จัดการคลังพัสดุ</h2>
+              <button
+                type="button"
+                className="mi-icon-btn"
+                aria-label="ปิด"
+                onClick={() => setFabSheetOpen(false)}
+              >
+                <X size={18} strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="mi-sheet-body" style={{gap: 10}}>
+              <button
+                type="button"
+                className="mi-action-sheet-item is-primary"
+                disabled={busy || activeMaterialCount === 0}
+                onClick={() => {
+                  setFabSheetOpen(false);
+                  onOpenIntake();
+                }}
+              >
+                <span className="mi-action-sheet-icon">
+                  <PackagePlus size={20} strokeWidth={1.75} />
+                </span>
+                <span>
+                  <strong>รับพัสดุเข้าคลัง</strong>
+                  <small>เพิ่มยอดซื้อใหม่ หรือยอดยกมา</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="mi-action-sheet-item"
+                disabled={busy}
+                onClick={() => {
+                  setFabSheetOpen(false);
+                  onOpenCreateItem();
+                }}
+              >
+                <span className="mi-action-sheet-icon">
+                  <PlusCircle size={20} strokeWidth={1.75} />
+                </span>
+                <span>
+                  <strong>เพิ่มรายการวัสดุใหม่</strong>
+                  <small>สร้างรหัส ชื่อ รูปภาพ และที่เก็บใหม่</small>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

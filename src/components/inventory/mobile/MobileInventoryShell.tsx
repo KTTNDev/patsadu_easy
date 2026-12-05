@@ -3,28 +3,19 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  Boxes,
-  Car,
   ClipboardCheck,
-  Cpu,
   Download,
   FileBarChart2,
-  FileText,
   Laptop,
-  LayoutGrid,
-  Megaphone,
   Monitor,
-  Package,
+  MoreVertical,
   Printer,
   RefreshCw,
   Search,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Users,
-  Wrench,
   X,
-  Zap,
 } from 'lucide-react';
 import {MATERIAL_CATEGORIES} from '@/lib/inventory/catalog/standard-units';
 import {
@@ -121,6 +112,7 @@ export function MobileInventoryShell() {
   const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
   const [securitySheetOpen, setSecuritySheetOpen] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [lastCreatedReq, setLastCreatedReq] = useState<LastCreatedReqSummary | null>(null);
   const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
   const [installPrompt, setInstallPrompt] = useState<{
@@ -859,59 +851,46 @@ export function MobileInventoryShell() {
             <img
               src="/icons/work-inventory-logo.jpg"
               alt="ทำงาน ทำงาน ทำงาน — คลังพัสดุฉลอง"
-              width={30}
-              height={30}
+              width={28}
+              height={28}
               style={{
-                width: 30,
-                height: 30,
-                borderRadius: 9,
+                width: 28,
+                height: 28,
+                borderRadius: 8,
                 objectFit: 'cover',
                 border: '1px solid rgba(203, 213, 225, 0.9)',
                 flexShrink: 0,
               }}
             />
-            <div style={{minWidth: 0}}>
-              <h1>คลังพัสดุกองสวัสดิการฯ</h1>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: '0.66rem',
-                  color: '#64748b',
-                  lineHeight: 1.1,
-                  marginTop: 1,
-                }}
-              >
-                <span
-                  className={`mi-dot ${syncState === 'syncing' ? 'is-syncing' : syncState === 'offline' ? 'is-offline' : ''}`}
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    display: 'inline-block',
-                    background:
-                      syncState === 'offline'
-                        ? '#e11d48'
-                        : syncState === 'syncing'
-                          ? '#d97706'
-                          : '#10b981',
-                  }}
-                />
-                <span>
-                  {syncState === 'syncing'
-                    ? 'กำลังซิงก์…'
-                    : syncState === 'offline'
-                      ? 'ออฟไลน์'
-                      : payload?.storageMode === 'google-sheets'
-                        ? 'ซิงก์ Sheets'
-                        : 'พร้อมใช้งาน'}
-                </span>
-              </div>
-            </div>
+            <h1>คลังพัสดุกองสวัสดิการฯ</h1>
+            <span
+              className={`mi-dot ${syncState === 'syncing' ? 'is-syncing' : syncState === 'offline' ? 'is-offline' : ''}`}
+              title={
+                syncState === 'syncing'
+                  ? 'กำลังซิงก์…'
+                  : syncState === 'offline'
+                    ? 'ออฟไลน์'
+                    : payload?.storageMode === 'google-sheets'
+                      ? 'ซิงก์ Google Sheets แล้ว'
+                      : 'พร้อมใช้งาน'
+              }
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                display: 'inline-block',
+                flexShrink: 0,
+                background:
+                  syncState === 'offline'
+                    ? '#e11d48'
+                    : syncState === 'syncing'
+                      ? '#d97706'
+                      : '#10b981',
+              }}
+            />
           </div>
 
-          <div className="mi-header-actions">
+          <div className="mi-header-actions" style={{position: 'relative'}}>
             {installPrompt && (
               <button
                 type="button"
@@ -924,53 +903,78 @@ export function MobileInventoryShell() {
                   if (choice.outcome === 'accepted') setInstallPrompt(null);
                 }}
               >
-                <Download size={14} />
+                <Download size={14} strokeWidth={1.75} />
                 <span>ติดตั้ง</span>
               </button>
             )}
             <button
               type="button"
               className="mi-icon-btn"
-              aria-label="รายชื่อเจ้าหน้าที่"
-              title="รายชื่อเจ้าหน้าที่ (DB)"
-              onClick={() => setStaffSheetOpen(true)}
-            >
-              <Users size={15} />
-            </button>
-            <button
-              type="button"
-              className="mi-icon-btn"
-              aria-label="ความปลอดภัยและประวัติการใช้งาน"
-              title="บัญชีและประวัติ"
-              onClick={() => setSecuritySheetOpen(true)}
-            >
-              <ShieldCheck size={15} />
-            </button>
-            <button
-              type="button"
-              className="mi-icon-btn"
               aria-label="รีเฟรชข้อมูล"
               onClick={() => void syncNow(true)}
             >
-              <RefreshCw size={15} />
+              <RefreshCw size={16} strokeWidth={1.75} />
             </button>
-            {process.env.NEXT_PUBLIC_APP_MODE !== 'INVENTORY_ONLY' && (
-              <Link
-                href="/?view=inventory"
-                className="mi-icon-btn"
-                title="เปิดโหมด PC"
-                aria-label="เปิดโหมด PC พิมพ์ฟอร์ม"
-              >
-                <Monitor size={15} />
-              </Link>
+            <button
+              type="button"
+              className="mi-icon-btn"
+              aria-label="เมนูเพิ่มเติม"
+              aria-expanded={headerMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setHeaderMenuOpen(prev => !prev)}
+            >
+              <MoreVertical size={16} strokeWidth={1.75} />
+            </button>
+
+            {headerMenuOpen && (
+              <div className="mi-overflow-menu" role="menu" aria-label="เมนูจัดการระบบ">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mi-overflow-item"
+                  aria-label="รายชื่อเจ้าหน้าที่"
+                  onClick={() => {
+                    setHeaderMenuOpen(false);
+                    setStaffSheetOpen(true);
+                  }}
+                >
+                  <Users size={15} strokeWidth={1.75} />
+                  <span>รายชื่อเจ้าหน้าที่</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mi-overflow-item"
+                  aria-label="ความปลอดภัยและประวัติการใช้งาน"
+                  onClick={() => {
+                    setHeaderMenuOpen(false);
+                    setSecuritySheetOpen(true);
+                  }}
+                >
+                  <ShieldCheck size={15} strokeWidth={1.75} />
+                  <span>บัญชีและประวัติ</span>
+                </button>
+                {process.env.NEXT_PUBLIC_APP_MODE !== 'INVENTORY_ONLY' && (
+                  <Link
+                    href="/?view=inventory"
+                    role="menuitem"
+                    className="mi-overflow-item"
+                    aria-label="เปิดโหมด PC พิมพ์ฟอร์ม"
+                    onClick={() => setHeaderMenuOpen(false)}
+                  >
+                    <Monitor size={15} strokeWidth={1.75} />
+                    <span>เปิดโหมด PC</span>
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         </div>
 
-        {(tab === 'withdraw' || tab === 'inspect') && (
+        {(tab === 'withdraw' || (tab === 'inspect' && inspectSubTab !== 'pending')) && (
           <>
             <div className="mi-search-row">
-              <Search size={16} className="mi-search-icon" />
+              <Search size={16} strokeWidth={1.75} className="mi-search-icon" />
               <input
                 type="search"
                 className="mi-search-input"
@@ -981,48 +985,28 @@ export function MobileInventoryShell() {
               />
             </div>
 
-            <div className="mi-cat-strip mi-shop-cat-strip" role="tablist" aria-label="หมวดวัสดุ">
+            <div className="mi-cat-strip" role="tablist" aria-label="หมวดวัสดุ">
               <button
                 type="button"
-                className={`mi-shop-cat-tile ${categoryFilter === 'ALL' ? 'is-active' : ''}`}
+                role="tab"
+                aria-selected={categoryFilter === 'ALL'}
+                className={`mi-cat-pill ${categoryFilter === 'ALL' ? 'is-active' : ''}`}
                 onClick={() => setCategoryFilter('ALL')}
               >
-                <span className="mi-shop-cat-icon">
-                  <LayoutGrid size={16} strokeWidth={1.75} />
-                </span>
-                <span className="mi-shop-cat-label">ทั้งหมด</span>
-                <span className="mi-shop-cat-count">{materials.filter(m => !m.isArchived).length}</span>
+                ทั้งหมด ({materials.filter(m => !m.isArchived).length})
               </button>
               {usedCategories.map(c => {
                 const count = materials.filter(m => !m.isArchived && m.categoryCode === c.code).length;
-                const CatIcon =
-                  c.code === '01'
-                    ? FileText
-                    : c.code === '02'
-                      ? Zap
-                      : c.code === '03'
-                        ? Wrench
-                        : c.code === '04'
-                          ? Sparkles
-                          : c.code === '05'
-                            ? Megaphone
-                            : c.code === '06'
-                              ? Car
-                              : c.code === '07'
-                                ? Cpu
-                                : Package;
                 return (
                   <button
                     key={c.code}
                     type="button"
-                    className={`mi-shop-cat-tile ${categoryFilter === c.code ? 'is-active' : ''}`}
+                    role="tab"
+                    aria-selected={categoryFilter === c.code}
+                    className={`mi-cat-pill ${categoryFilter === c.code ? 'is-active' : ''}`}
                     onClick={() => setCategoryFilter(c.code)}
                   >
-                    <span className="mi-shop-cat-icon">
-                      <CatIcon size={16} strokeWidth={1.75} />
-                    </span>
-                    <span className="mi-shop-cat-label">{c.categoryName.replace(/^วัสดุ/, '')}</span>
-                    <span className="mi-shop-cat-count">{count}</span>
+                    {c.code} {c.categoryName.replace(/^วัสดุ/, '')} ({count})
                   </button>
                 );
               })}
@@ -1030,6 +1014,14 @@ export function MobileInventoryShell() {
           </>
         )}
       </header>
+
+      {headerMenuOpen && (
+        <div
+          className="mi-menu-backdrop"
+          aria-hidden="true"
+          onClick={() => setHeaderMenuOpen(false)}
+        />
+      )}
 
       <main className="mi-main">
         {toast && (
@@ -1112,6 +1104,7 @@ export function MobileInventoryShell() {
             allRequisitions={payload?.requisitions ?? []}
             busy={busy}
             initialSubTab={inspectSubTab}
+            onSubTabChange={setInspectSubTab}
             onOpenIntake={matId => {
               setIntakeMaterialId(matId);
               setIntakeOpen(true);
@@ -1206,55 +1199,62 @@ export function MobileInventoryShell() {
         </div>
       )}
 
-      <nav
-        className="mi-nav"
-        aria-label="เมนูหลักมือถือ"
-        style={{
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-          paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
-        }}
-      >
-        <button
-          type="button"
-          className={`mi-nav-btn ${tab === 'withdraw' ? 'is-active' : ''}`}
-          aria-label="เบิกพัสดุ"
-          onClick={() => handleNavTabPress('withdraw')}
-        >
-          <ShoppingBag size={20} />
-          <span>เบิกพัสดุ</span>
-        </button>
-        <button
-          type="button"
-          className={`mi-nav-btn ${tab === 'inspect' ? 'is-active' : ''}`}
-          aria-label="ตรวจพัสดุ"
-          onClick={() => handleNavTabPress('inspect')}
-        >
-          <ClipboardCheck size={20} />
-          <span>ตรวจพัสดุ</span>
-          {pendingCount > 0 && (
-            <span className="mi-badge" data-testid="pending-badge">
-              {pendingCount}
+      <nav className="mi-nav" aria-label="เมนูหลักมือถือ">
+        <div className="mi-nav-inner">
+          <button
+            type="button"
+            className={`mi-nav-btn ${tab === 'withdraw' ? 'is-active' : ''}`}
+            aria-label="เบิกพัสดุ"
+            aria-current={tab === 'withdraw' ? 'page' : undefined}
+            onClick={() => handleNavTabPress('withdraw')}
+          >
+            <span className="mi-nav-icon-wrap">
+              <ShoppingBag size={20} strokeWidth={1.75} />
             </span>
-          )}
-        </button>
-        <button
-          type="button"
-          className={`mi-nav-btn ${tab === 'reports' ? 'is-active' : ''}`}
-          aria-label="ดูรายงาน"
-          onClick={() => handleNavTabPress('reports')}
-        >
-          <FileBarChart2 size={20} />
-          <span>ดูรายงาน</span>
-        </button>
-        <button
-          type="button"
-          className={`mi-nav-btn ${tab === 'assets' ? 'is-active' : ''}`}
-          aria-label="ครุภัณฑ์"
-          onClick={() => handleNavTabPress('assets')}
-        >
-          <Laptop size={20} />
-          <span>ครุภัณฑ์</span>
-        </button>
+            <span>เบิกพัสดุ</span>
+          </button>
+          <button
+            type="button"
+            className={`mi-nav-btn ${tab === 'inspect' ? 'is-active' : ''}`}
+            aria-label="ตรวจพัสดุ"
+            aria-current={tab === 'inspect' ? 'page' : undefined}
+            onClick={() => handleNavTabPress('inspect')}
+          >
+            <span className="mi-nav-icon-wrap">
+              <ClipboardCheck size={20} strokeWidth={1.75} />
+              {pendingCount > 0 && (
+                <span className="mi-badge" data-testid="pending-badge">
+                  {pendingCount}
+                </span>
+              )}
+            </span>
+            <span>ตรวจพัสดุ</span>
+          </button>
+          <button
+            type="button"
+            className={`mi-nav-btn ${tab === 'reports' ? 'is-active' : ''}`}
+            aria-label="ดูรายงาน"
+            aria-current={tab === 'reports' ? 'page' : undefined}
+            onClick={() => handleNavTabPress('reports')}
+          >
+            <span className="mi-nav-icon-wrap">
+              <FileBarChart2 size={20} strokeWidth={1.75} />
+            </span>
+            <span>ดูรายงาน</span>
+          </button>
+          <button
+            type="button"
+            className={`mi-nav-btn ${tab === 'assets' ? 'is-active' : ''}`}
+            aria-label="ครุภัณฑ์"
+            aria-current={tab === 'assets' ? 'page' : undefined}
+            onClick={() => handleNavTabPress('assets')}
+          >
+            <span className="mi-nav-icon-wrap">
+              <Laptop size={20} strokeWidth={1.75} />
+            </span>
+            <span>ครุภัณฑ์</span>
+          </button>
+        </div>
       </nav>
 
       {reqSheetMode && (

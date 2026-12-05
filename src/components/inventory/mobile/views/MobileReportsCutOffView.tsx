@@ -153,81 +153,87 @@ export function MobileReportsCutOffView({
       aria-label="รายงานและตัดพัสดุ"
       data-testid="mobile-reports-cutoff-view"
     >
-      {/* Compact Shopee-style Period Bar */}
+      {/* Compact Period Bar — Row 1: Title + Non-Wrapping Cover Checkbox, Row 2: Fiscal Year + Period Pills */}
       <section className="mi-list-card" style={{gap: 8, padding: '10px 12px'}}>
-        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
-          <div style={{display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', color: '#0f172a'}}>
-            <CalendarRange size={15} color="#05386B" />
-            <span>งวดรายงาน</span>
+        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+          <div style={{display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.86rem', color: '#0f172a', minWidth: 0}}>
+            <CalendarRange size={16} strokeWidth={1.75} color="#05386B" />
+            <span style={{whiteSpace: 'nowrap'}}>งวดรายงาน</span>
           </div>
-          <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                fontSize: '0.7rem',
-                fontWeight: 600,
-                color: '#64748b',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={includeCoverPage}
-                onChange={e => setIncludeCoverPage(e.target.checked)}
-              />
-              ใบปะหน้า
-            </label>
-            <select
-              aria-label="เลือกปีงบประมาณ"
-              value={fiscalYearBE}
-              onChange={e => {
-                const next = Number(e.target.value);
-                setFiscalYearBE(next);
-                setCustomStart(`${next - 544}-10-01`);
-                setCustomEnd(`${next - 543}-09-30`);
-              }}
-              style={{
-                border: '1px solid #cbd5e1',
-                borderRadius: 8,
-                padding: '4px 8px',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                background: '#ffffff',
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              {fiscalYears.map(y => (
-                <option key={y} value={y}>
-                  ปีงบ {y}
-                </option>
-              ))}
-            </select>
-          </div>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              color: '#475569',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={includeCoverPage}
+              onChange={e => setIncludeCoverPage(e.target.checked)}
+              style={{margin: 0, width: 16, height: 16, minHeight: 16, flexShrink: 0}}
+            />
+            <span>ใบปะหน้า</span>
+          </label>
         </div>
 
-        <div
-          className="mi-cat-strip"
-          style={{paddingBottom: 2}}
-          role="tablist"
-          aria-label="เลือกงวดรายงาน"
-        >
-          {PERIOD_CHIPS.map(chip => {
-            const active = periodMode === chip.key;
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setPeriodMode(chip.key)}
-                className={`mi-cat-pill ${active ? 'is-active' : ''}`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
+        <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+          <select
+            aria-label="เลือกปีงบประมาณ"
+            value={fiscalYearBE}
+            onChange={e => {
+              const next = Number(e.target.value);
+              setFiscalYearBE(next);
+              setCustomStart(`${next - 544}-10-01`);
+              setCustomEnd(`${next - 543}-09-30`);
+            }}
+            style={{
+              border: '1px solid #cbd5e1',
+              borderRadius: 10,
+              height: 36,
+              padding: '0 12px',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              background: '#ffffff',
+              fontVariantNumeric: 'tabular-nums',
+              width: '100%',
+            }}
+          >
+            {fiscalYears.map(y => (
+              <option key={y} value={y}>
+                ปีงบประมาณ พ.ศ. {y}
+              </option>
+            ))}
+          </select>
+
+          <div
+            className="mi-cat-strip"
+            style={{padding: '2px 0', width: '100%'}}
+            role="tablist"
+            aria-label="เลือกงวดรายงาน"
+          >
+            {PERIOD_CHIPS.map(chip => {
+              const active = periodMode === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPeriodMode(chip.key)}
+                  className={`mi-cat-pill ${active ? 'is-active' : ''}`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {periodMode === 'CUSTOM' && (

@@ -66,7 +66,7 @@ test.describe('Phase 16: Mobile Full Reports, Cut-Off Tab & Identical A4 Print (
     await expect(reqDialog).toBeVisible();
 
     await reqDialog.getByLabel('ชื่อผู้เบิก *', {exact: true}).fill('นางสาวทดสอบ ระบบมือถือ');
-    await reqDialog.getByRole('button', {name: /จองยอด & รอกลับไปพิมพ์ใบเบิกที่ PC/}).click();
+    await reqDialog.getByRole('button', {name: /จองยอดรอเซ็น/}).click();
     await expect(reqDialog).toHaveCount(0, {timeout: 15000});
 
     // Confirmation banner with 1-tap "พิมพ์ใบเบิกวัสดุ (INV-01)" button
@@ -99,9 +99,9 @@ test.describe('Phase 16: Mobile Full Reports, Cut-Off Tab & Identical A4 Print (
     await expect(coverCard).toContainText('ไตรมาสที่ 1');
     await expect(coverCard).toContainText('ต.ค.');
     await expect(coverCard).toContainText('ธ.ค.');
-    await expect(coverCard).toContainText('รับซื้อระหว่างงวด');
-    await expect(coverCard).toContainText('เบิกจ่ายระหว่างงวด');
-    await expect(coverCard).toContainText('คงเหลือสุทธิ');
+    await expect(coverCard).toContainText('ซื้อเพิ่ม');
+    await expect(coverCard).toContainText('เบิกออก');
+    await expect(coverCard).toContainText('คงเหลือ');
 
     const reportsOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -109,7 +109,7 @@ test.describe('Phase 16: Mobile Full Reports, Cut-Off Tab & Identical A4 Print (
     expect(reportsOverflow).toBeLessThanOrEqual(1);
 
     // Open INV-04 A4 Preview
-    await page.getByRole('button', {name: /ดู \/ พิมพ์รายงานตัดพัสดุ \(INV-04\)/}).click();
+    await page.getByTestId('mobile-print-inv04-btn').click();
     await expect(printSheet).toBeVisible();
     await expect(previewIframe).toBeVisible({timeout: 15000});
     const inv04Html = await previewIframe.getAttribute('srcdoc');

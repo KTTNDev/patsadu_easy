@@ -1,6 +1,6 @@
 'use client';
 import {useMemo, useState} from 'react';
-import {Info, Package, PackagePlus, PlusCircle} from 'lucide-react';
+import {Info, Package, PackagePlus, RotateCcw, SlidersHorizontal, X} from 'lucide-react';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import {
   formatThaiDateTime,
@@ -46,13 +46,19 @@ export function StockManageView({
   onViewTabChange,
   busy,
   onOpenIntake,
-  onOpenCreateItem,
+  onOpenCreateItem: _onOpenCreateItem,
   onOpenDetail,
 }: Props) {
   const [timeframe, setTimeframe] = useState<TimeframeFilter>('ALL');
   const [showArchived, setShowArchived] = useState(false);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
-  const activeCount = useMemo(() => materials.filter(m => !m.isArchived).length, [materials]);
+  const hasNonDefaultFilter =
+    viewTab !== 'available' || timeframe !== 'ALL' || showArchived;
+  const activeViewLabel =
+    VIEW_TABS.find(t => t.key === viewTab)?.label ?? 'คงเหลือพร้อมเบิก';
+  const activeTimeframeLabel =
+    TIMEFRAME_CHIPS.find(c => c.key === timeframe)?.label ?? 'ทั้งหมด';
 
   const visibleMaterials = useMemo(() => {
     return materials
@@ -91,122 +97,189 @@ export function StockManageView({
 
   return (
     <div style={{display: 'flex', flexDirection: 'column', gap: 10}} aria-label="นำเข้าและจัดการวัสดุ">
-      {/* Primary Actions */}
-      <div style={{display: 'grid', gridTemplateColumns: '1fr', gap: 8}}>
+      {/* Compact Active Filter Chips + Filter Trigger Button */}
+      <div className="mi-filter-bar">
+        <div className="mi-active-chips" aria-label="ตัวกรองที่ใช้งานอยู่">
+          <span className={`mi-active-chip ${viewTab !== 'available' ? 'is-accent' : ''}`}>
+            <span>{activeViewLabel}</span>
+            {viewTab !== 'available' && (
+              <button
+                type="button"
+                className="mi-chip-clear"
+                aria-label="ล้างตัวกรองสถานะ"
+                onClick={() => onViewTabChange('available')}
+              >
+                <X size={12} strokeWidth={2} />
+              </button>
+            )}
+          </span>
+
+          {timeframe !== 'ALL' && (
+            <span className="mi-active-chip is-accent">
+              <span>{activeTimeframeLabel}</span>
+              <button
+                type="button"
+                className="mi-chip-clear"
+                aria-label="ล้างตัวกรองช่วงเวลา"
+                onClick={() => setTimeframe('ALL')}
+              >
+                <X size={12} strokeWidth={2} />
+              </button>
+            </span>
+          )}
+
+          {showArchived && (
+            <span className="mi-active-chip is-accent">
+              <span>รวมปิดใช้งาน</span>
+              <button
+                type="button"
+                className="mi-chip-clear"
+                aria-label="ซ่อนรายการที่ปิดใช้งาน"
+                onClick={() => setShowArchived(false)}
+              >
+                <X size={12} strokeWidth={2} />
+              </button>
+            </span>
+          )}
+        </div>
+
         <button
           type="button"
-          className="mi-btn mi-btn-primary"
-          disabled={busy || activeCount === 0}
-          onClick={() => onOpenIntake()}
+          className="mi-filter-trigger"
+          aria-label="ตัวกรองสถานะและช่วงเวลา"
+          data-testid="mobile-manage-filter-btn"
+          onClick={() => setFilterSheetOpen(true)}
         >
-          <PackagePlus size={18} />
-          + รับพัสดุเข้าคลัง (ซื้อเพิ่ม / ยกมา)
-        </button>
-        <button
-          type="button"
-          className="mi-btn"
-          disabled={busy}
-          onClick={onOpenCreateItem}
-        >
-          <PlusCircle size={18} />
-          + เพิ่มรายการวัสดุใหม่
+          <SlidersHorizontal size={16} strokeWidth={1.75} />
+          <span>ตัวกรอง</span>
+          {hasNonDefaultFilter && <span className="mi-filter-dot" aria-hidden="true" />}
         </button>
       </div>
 
-      {/* 4 Unified Progressive-Disclosure View Tabs */}
-      <div
-        role="tablist"
-        aria-label="มุมมองคลังพัสดุมือถือ 4 แท็บ"
-        data-testid="mobile-manage-view-tabs"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
-          gap: 6,
-          padding: 4,
-          borderRadius: 12,
-          background: '#e2e8f0',
-        }}
-      >
-        {VIEW_TABS.map(t => {
-          const active = viewTab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onViewTabChange(t.key)}
-              style={{
-                border: 'none',
-                borderRadius: 8,
-                padding: '7px 6px',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                background: active ? '#ffffff' : 'transparent',
-                color: active ? '#0f172a' : '#475569',
-                boxShadow: active ? '0 1px 3px rgba(15,23,42,0.12)' : 'none',
-                cursor: 'pointer',
-              }}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Timeframe Chips */}
-      <div
-        style={{
-          display: 'flex',
-          gap: 6,
-          overflowX: 'auto',
-          paddingBottom: 2,
-          scrollbarWidth: 'none',
-        }}
-        aria-label="ตัวกรองช่วงเวลา"
-      >
-        {TIMEFRAME_CHIPS.map(chip => (
-          <button
-            key={chip.key}
-            type="button"
-            aria-pressed={timeframe === chip.key}
-            onClick={() => setTimeframe(chip.key)}
-            style={{
-              flexShrink: 0,
-              border: `1px solid ${timeframe === chip.key ? '#1d4ed8' : '#cbd5e1'}`,
-              background: timeframe === chip.key ? '#eff6ff' : '#ffffff',
-              color: timeframe === chip.key ? '#1d4ed8' : '#475569',
-              borderRadius: 999,
-              padding: '4px 10px',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            {chip.label}
-          </button>
-        ))}
-      </div>
-
-      {viewTab === 'all' && (
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            fontSize: '0.8rem',
-            color: '#334155',
-            fontWeight: 600,
-            padding: '2px 4px',
+      {/* Filter Bottom Sheet (ItemFormSheet Standard) */}
+      {filterSheetOpen && (
+        <div
+          className="mi-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="ตัวกรองรายการพัสดุ"
+          onClick={e => {
+            if (e.target === e.currentTarget) setFilterSheetOpen(false);
           }}
         >
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={e => setShowArchived(e.target.checked)}
-          />
-          แสดงรายการที่ปิดใช้งาน (Archived)
-        </label>
+          <div className="mi-sheet" style={{paddingBottom: 'env(safe-area-inset-bottom, 0px)'}}>
+            <div className="mi-sheet-handle" aria-hidden="true" />
+            <div className="mi-sheet-head">
+              <h2>ตัวกรองรายการพัสดุ</h2>
+              <button
+                type="button"
+                className="mi-icon-btn"
+                aria-label="ปิดตัวกรอง"
+                onClick={() => setFilterSheetOpen(false)}
+              >
+                <X size={18} strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="mi-sheet-body" style={{gap: 14}}>
+              <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+                <div style={{fontSize: '0.78rem', fontWeight: 700, color: '#334155'}}>
+                  สถานะรายการ
+                </div>
+                <div
+                  role="tablist"
+                  aria-label="มุมมองคลังพัสดุมือถือ 4 แท็บ"
+                  data-testid="mobile-manage-view-tabs"
+                  style={{display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8}}
+                >
+                  {VIEW_TABS.map(t => {
+                    const active = viewTab === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className={`mi-filter-option ${active ? 'is-active' : ''}`}
+                        onClick={() => onViewTabChange(t.key)}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+                <div style={{fontSize: '0.78rem', fontWeight: 700, color: '#334155'}}>
+                  ช่วงเวลา
+                </div>
+                <div
+                  style={{display: 'flex', flexWrap: 'wrap', gap: 8}}
+                  aria-label="ตัวกรองช่วงเวลา"
+                >
+                  {TIMEFRAME_CHIPS.map(chip => {
+                    const active = timeframe === chip.key;
+                    return (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        aria-pressed={active}
+                        className={`mi-cat-pill ${active ? 'is-active' : ''}`}
+                        onClick={() => setTimeframe(chip.key)}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {viewTab === 'all' && (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.82rem',
+                    color: '#334155',
+                    fontWeight: 600,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={showArchived}
+                    onChange={e => setShowArchived(e.target.checked)}
+                  />
+                  แสดงรายการที่ปิดใช้งาน (Archived)
+                </label>
+              )}
+            </div>
+
+            <div className="mi-sheet-foot" style={{display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 8}}>
+              <button
+                type="button"
+                className="mi-btn"
+                style={{width: 'auto', padding: '0 14px'}}
+                onClick={() => {
+                  onViewTabChange('available');
+                  setTimeframe('ALL');
+                  setShowArchived(false);
+                }}
+              >
+                <RotateCcw size={15} strokeWidth={1.75} />
+                ล้างค่า
+              </button>
+              <button
+                type="button"
+                className="mi-btn mi-btn-primary"
+                onClick={() => setFilterSheetOpen(false)}
+              >
+                ตกลง
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Content: Movement Timeline OR Clean Material Cards (ZERO 1-click delete button!) */}

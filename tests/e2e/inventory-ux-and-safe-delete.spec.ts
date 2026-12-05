@@ -203,25 +203,29 @@ test('Phase 12 UX & Two-Step Safe Delete across Mobile (/m/inventory) and PC (Ma
   await page.getByRole('button', {name: 'ตรวจพัสดุ'}).click();
   await page.getByRole('tab', {name: /รับเข้า\/เพิ่มพัสดุ/}).click();
 
-  // Verify 4 unified view tabs exist
+  // Verify 4 unified view tabs exist inside Filter Bottom Sheet (Phase 24.3)
+  await page.getByTestId('mobile-manage-filter-btn').click();
   const mobileTabs = page.getByTestId('mobile-manage-view-tabs');
   await expect(mobileTabs.getByRole('tab', {name: 'คงเหลือพร้อมเบิก'})).toBeVisible();
   await expect(mobileTabs.getByRole('tab', {name: 'ใกล้หมด / หมด'})).toBeVisible();
   await expect(mobileTabs.getByRole('tab', {name: 'ประวัติเบิก-รับเข้า'})).toBeVisible();
   await expect(mobileTabs.getByRole('tab', {name: 'รายการทั้งหมด'})).toBeVisible();
+  await page.getByRole('button', {name: 'ตกลง'}).click();
 
   // Verify NO 1-click delete/trash button on main cards
   const mistakeCard = page.locator('[data-manage-material-id="p12-mat-mistake"]');
   await expect(mistakeCard).toBeVisible();
   await expect(mistakeCard.getByRole('button', {name: /ลบ/})).toHaveCount(0);
 
-  // Verify movement timeline tab displays timestamps
-  await mobileTabs.getByRole('tab', {name: 'ประวัติเบิก-รับเข้า'}).click();
+  // Verify movement timeline tab displays timestamps via Filter Bottom Sheet
+  await page.getByTestId('mobile-manage-filter-btn').click();
+  await page.getByTestId('mobile-manage-view-tabs').getByRole('tab', {name: 'ประวัติเบิก-รับเข้า'}).click();
+  await page.getByRole('button', {name: 'ตกลง'}).click();
   await expect(page.getByTestId('mobile-movement-timeline')).toContainText('นางสาวณกัญญา ดีเบา');
   await expect(page.getByTestId('mobile-movement-timeline')).toContainText('ตัดสต๊อกแล้ว');
 
   // Switch back -> open Detail Sheet -> Tab 3 -> Danger Zone -> 2-step typed confirm hard-delete
-  await mobileTabs.getByRole('tab', {name: 'คงเหลือพร้อมเบิก'}).click();
+  await page.getByRole('button', {name: 'ล้างตัวกรองสถานะ'}).click();
   await mistakeCard.getByRole('button', {name: /รายละเอียด/}).click();
 
   const drawer = page.getByTestId('material-detail-drawer');
