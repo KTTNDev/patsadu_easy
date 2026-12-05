@@ -1,6 +1,7 @@
 'use client';
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import type {AssetLoan, Requisition} from '@/lib/inventory/types';
+import type {AssetLoan, OptWsAgencyMeta, Requisition, StaffMember} from '@/lib/inventory/types';
+import {Settings2, Users} from 'lucide-react';
 import {
   downloadInventoryExport,
   fetchInventoryDomain,
@@ -11,6 +12,8 @@ import {AssetLoanModal} from './modals/AssetLoanModal';
 import {CommitSignatureModal} from './modals/CommitSignatureModal';
 import {RequisitionModal} from './modals/RequisitionModal';
 import {StockIntakeModal} from './modals/StockIntakeModal';
+import {OptWsSettingsSheet} from './mobile/sheets/OptWsSettingsSheet';
+import {StaffDirectorySheet} from './mobile/sheets/StaffDirectorySheet';
 import {AnnualAuditTab} from './tabs/AnnualAuditTab';
 import {AssetRegistryTab} from './tabs/AssetRegistryTab';
 import {MaterialFifoTab} from './tabs/MaterialFifoTab';
@@ -18,6 +21,7 @@ import {ChalongLoadingOverlay} from './ChalongLoadingOverlay';
 import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import {DeveloperCreditFooter} from './DeveloperCreditFooter';
 import './inventory-fifo.css';
+import './mobile/mobile-inventory.css';
 
 export type FifoWorkspaceTab = 'materials' | 'assets' | 'audit';
 
@@ -42,6 +46,8 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
   const [commitTarget, setCommitTarget] = useState<Requisition | null>(null);
   const [cancelReqTarget, setCancelReqTarget] = useState<Requisition | null>(null);
   const [loanModal, setLoanModal] = useState<{mode: 'create' | 'return'; loan?: AssetLoan} | null>(null);
+  const [showStaffSheet, setShowStaffSheet] = useState(false);
+  const [showSettingsSheet, setShowSettingsSheet] = useState(false);
 
   useEffect(() => {
     onBusy?.(busy);
@@ -138,31 +144,55 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
   return (
     <div className="inv-shell" data-testid="inventory-fifo-workspace">
       <ChalongLoadingOverlay visible={busy} label={busyLabel} />
-      <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังพัสดุและครุภัณฑ์" style={{marginBottom: 12}}>
-        <button
-          type="button"
-          className="inv-tab-btn"
-          aria-pressed={activeTab === 'materials'}
-          onClick={() => setActiveTab('materials')}
-        >
-          คลังวัสดุ &amp; เบิกจ่าย
-        </button>
-        <button
-          type="button"
-          className="inv-tab-btn"
-          aria-pressed={activeTab === 'assets'}
-          onClick={() => setActiveTab('assets')}
-        >
-          ครุภัณฑ์ &amp; ยืม-คืน
-        </button>
-        <button
-          type="button"
-          className="inv-tab-btn"
-          aria-pressed={activeTab === 'audit'}
-          onClick={() => setActiveTab('audit')}
-        >
-          รายงาน &amp; ตรวจนับประจำปี
-        </button>
+      <div
+        className="inv-between"
+        style={{marginBottom: 12, flexWrap: 'wrap', gap: 8}}
+      >
+        <div className="inv-tab-bar" role="tablist" aria-label="แท็บงานคลังพัสดุและครุภัณฑ์">
+          <button
+            type="button"
+            className="inv-tab-btn"
+            aria-pressed={activeTab === 'materials'}
+            onClick={() => setActiveTab('materials')}
+          >
+            คลังวัสดุ &amp; เบิกจ่าย
+          </button>
+          <button
+            type="button"
+            className="inv-tab-btn"
+            aria-pressed={activeTab === 'assets'}
+            onClick={() => setActiveTab('assets')}
+          >
+            ครุภัณฑ์ &amp; ยืม-คืน
+          </button>
+          <button
+            type="button"
+            className="inv-tab-btn"
+            aria-pressed={activeTab === 'audit'}
+            onClick={() => setActiveTab('audit')}
+          >
+            รายงาน &amp; ตรวจนับประจำปี
+          </button>
+        </div>
+
+        <div className="inv-row" style={{gap: 6}}>
+          <button
+            type="button"
+            className="inv-btn inv-btn-sm"
+            onClick={() => setShowStaffSheet(true)}
+          >
+            <Users size={14} strokeWidth={1.75} />
+            รายชื่อเจ้าหน้าที่ ({state.staffDirectory.filter(s => s.isActive !== false).length})
+          </button>
+          <button
+            type="button"
+            className="inv-btn inv-btn-sm"
+            onClick={() => setShowSettingsSheet(true)}
+          >
+            <Settings2 size={14} strokeWidth={1.75} />
+            ตั้งค่าผู้ลงนาม อปท.
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -247,6 +277,32 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
           state={state}
           busy={busy}
           onExport={handleExport}
+          onOpenSettings={() => setShowSettingsSheet(true)}
+          onSubmitCycleCount={async items => {
+            setBusyLabel('กำลังบันทึกผลตรวจนับสต๊อก…');
+            setBusy(true);
+            setError('');
+            setNotice('');
+            try {
+              const res = await fetch('/api/inventory/inspect', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({items}),
+              });
+              const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                summary?: string;
+                error?: string;
+              };
+              if (!res.ok) throw new Error(data.error || 'บันทึกผลตรวจนับไม่สำเร็จ');
+              setNotice(data.summary || `บันทึกผลตรวจนับแล้ว ${items.length} รายการ`);
+              await reload();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'บันทึกผลตรวจนับไม่สำเร็จ');
+            } finally {
+              setBusy(false);
+            }
+          }}
           onCarryForward={async (fromFiscalYearBE, toFiscalYearBE) => {
             await runAction(
               {action: 'carryForward', fromFiscalYearBE, toFiscalYearBE},
@@ -393,6 +449,113 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
             );
             setLoanModal(null);
           }}
+        />
+      )}
+
+      {showStaffSheet && (
+        <StaffDirectorySheet
+          staffDirectory={state.staffDirectory.filter(s => s.isActive !== false)}
+          busy={busy}
+          onCreate={async input => {
+            setBusy(true);
+            setError('');
+            try {
+              const res = await fetch('/api/inventory/staff', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(input),
+              });
+              const data = (await res.json().catch(() => ({}))) as {
+                staff?: StaffMember;
+                error?: string;
+              };
+              if (!res.ok) throw new Error(data.error || 'เพิ่มรายชื่อเจ้าหน้าที่ไม่สำเร็จ');
+              setNotice(`เพิ่มรายชื่อ "${input.fullName}" ลงฐานข้อมูลแล้ว`);
+              await reload();
+              return data.staff;
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onUpdate={async (id, patch) => {
+            setBusy(true);
+            setError('');
+            try {
+              const res = await fetch('/api/inventory/staff', {
+                method: 'PATCH',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({id, ...patch}),
+              });
+              const data = (await res.json().catch(() => ({}))) as {error?: string};
+              if (!res.ok) throw new Error(data.error || 'แก้ไขรายชื่อไม่สำเร็จ');
+              setNotice('อัปเดตข้อมูลเจ้าหน้าที่แล้ว');
+              await reload();
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onDelete={async id => {
+            setBusy(true);
+            setError('');
+            try {
+              const res = await fetch('/api/inventory/staff', {
+                method: 'DELETE',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({id}),
+              });
+              const data = (await res.json().catch(() => ({}))) as {error?: string};
+              if (!res.ok) throw new Error(data.error || 'ลบรายชื่อไม่สำเร็จ');
+              setNotice('อัปเดตรายชื่อเจ้าหน้าที่แล้ว');
+              await reload();
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onClose={() => setShowStaffSheet(false)}
+        />
+      )}
+
+      {showSettingsSheet && (
+        <OptWsSettingsSheet
+          initial={
+            state.reportSettings ?? {
+              divisionName: division,
+              localOrgName: municipality,
+              parentGovName: municipality,
+              district: 'เมืองภูเก็ต',
+              province: 'ภูเก็ต',
+              postalCode: '83130',
+              coordinatorName: '',
+              coordinatorPosition: '',
+              phone: '',
+              fax: '',
+              preparerName: '',
+              preparerPosition: '',
+              financeDirectorName: '',
+              clerkName: '',
+              executiveName: '',
+            }
+          }
+          busy={busy}
+          onSave={async (meta: OptWsAgencyMeta) => {
+            setBusy(true);
+            setError('');
+            try {
+              const res = await fetch('/api/inventory/settings', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(meta),
+              });
+              const data = (await res.json().catch(() => ({}))) as {error?: string};
+              if (!res.ok) throw new Error(data.error || 'บันทึกการตั้งค่าไม่สำเร็จ');
+              setNotice('บันทึกข้อมูลหัวแบบฟอร์มและผู้ลงนาม 4 ตำแหน่งแล้ว');
+              setShowSettingsSheet(false);
+              await reload();
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onClose={() => setShowSettingsSheet(false)}
         />
       )}
 

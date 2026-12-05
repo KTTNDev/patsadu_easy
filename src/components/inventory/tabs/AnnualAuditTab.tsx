@@ -18,9 +18,27 @@ interface Props {
   onExport: (format: 'pdf' | 'docx', payload: Record<string, unknown>, filename: string) => Promise<void>;
   onCarryForward: (fromFiscalYearBE: number, toFiscalYearBE: number) => Promise<void>;
   onArchiveLocalYear: (fiscalYearBE: number, landscapeStockCard: boolean) => Promise<void>;
+  onOpenSettings?: () => void;
+  onSubmitCycleCount?: (
+    items: Array<{
+      materialId: string;
+      materialName: string;
+      systemQty: number;
+      actualQty: number;
+      unit: string;
+    }>,
+  ) => Promise<void>;
 }
 
-export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchiveLocalYear}: Props) {
+export function AnnualAuditTab({
+  state,
+  busy,
+  onExport,
+  onCarryForward,
+  onArchiveLocalYear,
+  onOpenSettings,
+  onSubmitCycleCount,
+}: Props) {
   const defaultFy = useMemo(() => {
     const years = [currentThaiFiscalYear(), ...state.lots.map(l => l.fiscalYearBE), ...state.ledger.map(e => e.fiscalYearBE)];
     return Math.max(...years);
@@ -34,6 +52,41 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
   const [includeCoverPage, setIncludeCoverPage] = useState<boolean>(true);
   const [expandedMaterialId, setExpandedMaterialId] = useState<string | null>(null);
   const [rolloverConfirmText, setRolloverConfirmText] = useState('');
+  const [includePendingInBinder, setIncludePendingInBinder] = useState(true);
+  const [cycleCounts, setCycleCounts] = useState<Record<string, number>>({});
+
+  const fyRequisitionsCount = useMemo(
+    () =>
+      state.requisitions.filter(
+        r =>
+          r.fiscalYearBE === fiscalYearBE &&
+          r.status !== 'CANCELLED' &&
+          (includePendingInBinder ? true : r.status === 'COMMITTED'),
+      ).length,
+    [state.requisitions, fiscalYearBE, includePendingInBinder],
+  );
+
+  const cycleRows = useMemo(() => {
+    const qtyByMat = new Map<string, number>();
+    for (const lot of state.lots) {
+      qtyByMat.set(lot.materialId, (qtyByMat.get(lot.materialId) ?? 0) + lot.remainingQty);
+    }
+    return state.materials
+      .filter(m => !m.isArchived)
+      .map(m => {
+        const systemQty = qtyByMat.get(m.id) ?? 0;
+        const actualQty = cycleCounts[m.id] ?? systemQty;
+        return {
+          materialId: m.id,
+          materialName: m.name,
+          unit: m.unit,
+          storageLocation: m.storageLocation,
+          systemQty,
+          actualQty,
+          diff: actualQty - systemQty,
+        };
+      });
+  }, [state.materials, state.lots, cycleCounts]);
 
   const currentMonth = new Date().getMonth() + 1;
   const isFiscalYearEndSeason = currentMonth === 9 || currentMonth === 10;
@@ -539,8 +592,177 @@ export function AnnualAuditTab({state, busy, onExport, onCarryForward, onArchive
               </button>
             </div>
           </div>
+
+          <div className="inv-card" style={{background: '#f8fbfa', display: 'grid', gap: 8}}>
+            <strong>4. รายงานวัสดุคงเหลือ (แบบ อปท. - วส.)</strong>
+            <p style={{margin: 0, fontSize: 12, color: '#4c665f'}}>
+              แบบฟอร์มมาตรฐาน อปท. แยกล็อต FIFO พร้อมช่องลงนาม 4 ตำแหน่ง
+            </p>
+            <div className="inv-row" style={{flexWrap: 'wrap'}}>
+              <button
+                type="button"
+                className="inv-btn inv-btn-primary inv-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  void onExport(
+                    'pdf',
+                    {kind: 'OPT_WS_REMAINING', fiscalYearBE, asOfDate: periodSpec.asOfDate},
+                    `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.pdf`,
+                  )
+                }
+              >
+                แบบ อปท. - วส. (PDF)
+              </button>
+              <button
+                type="button"
+                className="inv-btn inv-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  void onExport(
+                    'docx',
+                    {kind: 'OPT_WS_REMAINING', fiscalYearBE, asOfDate: periodSpec.asOfDate},
+                    `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.docx`,
+                  )
+                }
+              >
+                Word (.docx)
+              </button>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  className="inv-btn inv-btn-sm"
+                  disabled={busy}
+                  onClick={onOpenSettings}
+                >
+                  ตั้งค่าผู้ลงนาม 4 ตำแหน่ง
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="inv-card" style={{background: '#f8fbfa', display: 'grid', gap: 8}}>
+            <strong>5. รวมใบเบิกวัสดุทั้งปี (INV-01 Binder · {fyRequisitionsCount} ใบ)</strong>
+            <label className="inv-inline-check" style={{fontSize: 12}}>
+              <input
+                type="checkbox"
+                checked={includePendingInBinder}
+                onChange={e => setIncludePendingInBinder(e.target.checked)}
+              />
+              รวมใบเบิกที่ยังรอเซ็นด้วย (พิมพ์รวบเล่ม / เลือกพิมพ์เฉพาะหน้าได้)
+            </label>
+            <div className="inv-row">
+              <button
+                type="button"
+                className="inv-btn inv-btn-primary inv-btn-sm"
+                disabled={busy || fyRequisitionsCount === 0}
+                onClick={() =>
+                  void onExport(
+                    'pdf',
+                    {kind: 'INV-01_BINDER', fiscalYearBE, includePending: includePendingInBinder},
+                    `รวมใบเบิกวัสดุ-${fiscalYearBE}.pdf`,
+                  )
+                }
+              >
+                PDF รวมใบเบิก
+              </button>
+              <button
+                type="button"
+                className="inv-btn inv-btn-sm"
+                disabled={busy || fyRequisitionsCount === 0}
+                onClick={() =>
+                  void onExport(
+                    'docx',
+                    {kind: 'INV-01_BINDER', fiscalYearBE, includePending: includePendingInBinder},
+                    `รวมใบเบิกวัสดุ-${fiscalYearBE}.docx`,
+                  )
+                }
+              >
+                Word รวมใบเบิก
+              </button>
+            </div>
+          </div>
         </div>
       </section>
+
+      {/* Collapsible PC Shelf Cycle Count (Synced with Mobile /api/inventory/inspect) */}
+      {onSubmitCycleCount && cycleRows.length > 0 && (
+        <details className="inv-card">
+          <summary style={{cursor: 'pointer', fontWeight: 700, fontSize: 14, color: '#05386B'}}>
+            ตรวจนับสต๊อกจริงเทียบระบบ (Cycle Count · {cycleRows.length} รายการ)
+          </summary>
+          <div style={{marginTop: 12, display: 'grid', gap: 10}}>
+            <div style={{overflowX: 'auto'}}>
+              <table className="inv-table">
+                <thead>
+                  <tr>
+                    <th>รายการพัสดุ</th>
+                    <th>ที่เก็บ</th>
+                    <th style={{textAlign: 'right'}}>ยอดระบบ</th>
+                    <th style={{textAlign: 'center', width: 130}}>นับได้จริง</th>
+                    <th style={{textAlign: 'right'}}>ส่วนต่าง</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cycleRows.map(row => (
+                    <tr key={row.materialId}>
+                      <td><strong>{row.materialName}</strong></td>
+                      <td>{row.storageLocation || '—'}</td>
+                      <td style={{textAlign: 'right', fontVariantNumeric: 'tabular-nums'}}>
+                        {row.systemQty} {row.unit}
+                      </td>
+                      <td style={{textAlign: 'center'}}>
+                        <input
+                          type="number"
+                          min={0}
+                          step="1"
+                          value={row.actualQty}
+                          onChange={e =>
+                            setCycleCounts(prev => ({
+                              ...prev,
+                              [row.materialId]: Math.max(0, Number(e.target.value) || 0),
+                            }))
+                          }
+                          style={{width: 88, textAlign: 'center', padding: '4px 6px'}}
+                        />
+                      </td>
+                      <td
+                        style={{
+                          textAlign: 'right',
+                          fontWeight: 700,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: row.diff === 0 ? '#047857' : row.diff < 0 ? '#be123c' : '#b45309',
+                        }}
+                      >
+                        {row.diff === 0 ? 'ตรงกัน' : row.diff > 0 ? `+${row.diff}` : row.diff}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="inv-row" style={{justifyContent: 'flex-end'}}>
+              <button
+                type="button"
+                className="inv-btn inv-btn-primary inv-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  void onSubmitCycleCount(
+                    cycleRows.map(r => ({
+                      materialId: r.materialId,
+                      materialName: r.materialName,
+                      systemQty: r.systemQty,
+                      actualQty: r.actualQty,
+                      unit: r.unit,
+                    })),
+                  )
+                }
+              >
+                บันทึกผลตรวจนับสต๊อก ({cycleRows.length} รายการ)
+              </button>
+            </div>
+          </div>
+        </details>
+      )}
 
       {/* Live Cover Page Preview Card */}
       {includeCoverPage && (

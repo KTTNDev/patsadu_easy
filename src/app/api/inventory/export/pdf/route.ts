@@ -1,5 +1,4 @@
 import {z} from 'zod';
-import {archiveInventoryFile} from '@/lib/handover-archive/archive-service';
 import {safeArchivePart} from '@/lib/handover-archive/fs-utils';
 import {effectiveReceiverName} from '@/lib/inventory/fifo-engine';
 import {ReportPeriodModeSchema} from '@/lib/inventory/fiscal-period';
@@ -21,6 +20,11 @@ export const runtime = 'nodejs';
 
 const PdfExportSchema = z.discriminatedUnion('kind', [
   z.object({kind: z.literal('INV-01'), requisitionId: z.string().min(1)}),
+  z.object({
+    kind: z.literal('INV-01_BINDER'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    includePending: z.boolean().optional(),
+  }),
   z.object({
     kind: z.literal('INV-02'),
     fiscalYearBE: z.number().int().min(2400).max(2742),
@@ -79,6 +83,43 @@ export async function POST(request: Request) {
     const ctx = resolveInventoryContext();
 
     if (process.env.NEXT_PUBLIC_APP_MODE === 'INVENTORY_ONLY') {
+      if (req.kind === 'INV-01_BINDER') {
+        const list = state.requisitions
+          .filter(
+            r =>
+              r.fiscalYearBE === req.fiscalYearBE &&
+              r.status !== 'CANCELLED' &&
+              (req.includePending ? true : r.status === 'COMMITTED'),
+          )
+          .sort(
+            (a, b) =>
+              a.requisitionRunningNo.localeCompare(b.requisitionRunningNo, 'en', {numeric: true}) ||
+              a.requestDate.localeCompare(b.requestDate),
+          );
+        if (list.length === 0) {
+          throw new Error(`ยังไม่มีใบเบิกวัสดุในปีงบประมาณ ${req.fiscalYearBE}`);
+        }
+        const docs = list.map(item => renderInventoryHtml(buildInv01RequisitionForm(state, item, ctx)));
+        const firstDoc = docs[0]!;
+        const headMatch = firstDoc.match(/<head[\s\S]*?<\/head>/i);
+        const headHtml = headMatch ? headMatch[0] : '<head><meta charset="utf-8"></head>';
+        const bodies = docs.map((d, idx) => {
+          const m = d.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+          const inner = m ? m[1] : d;
+          return idx === 0
+            ? `<div class="inv-binder-page">${inner}</div>`
+            : `<div class="inv-binder-page" style="page-break-before: always; break-before: page;">${inner}</div>`;
+        });
+        return Response.json(
+          {
+            mode: 'CLIENT_A4_PRINT',
+            html: `<!DOCTYPE html><html lang="th">${headHtml}<body>${bodies.join('\n')}</body></html>`,
+            title: `รวมใบเบิกวัสดุ ปีงบ ${req.fiscalYearBE} (${list.length} ใบ)`,
+            pageOrientation: 'portrait',
+          },
+          {headers: PRIVATE_HEADERS},
+        );
+      }
       const form =
         req.kind === 'INV-01'
           ? (() => {
@@ -161,6 +202,28 @@ export async function POST(request: Request) {
     let filename = 'inventory-form.pdf';
 
     switch (req.kind) {
+      case 'INV-01_BINDER': {
+        const list = state.requisitions
+          .filter(
+            r =>
+              r.fiscalYearBE === req.fiscalYearBE &&
+              r.status !== 'CANCELLED' &&
+              (req.includePending ? true : r.status === 'COMMITTED'),
+          )
+          .sort(
+            (a, b) =>
+              a.requisitionRunningNo.localeCompare(b.requisitionRunningNo, 'en', {numeric: true}) ||
+              a.requestDate.localeCompare(b.requestDate),
+          );
+        if (list.length === 0) {
+          throw new Error(`ยังไม่มีใบเบิกวัสดุในปีงบประมาณ ${req.fiscalYearBE}`);
+        }
+        result = await mergeInventoryPdfs(
+          list.map(item => buildInv01RequisitionForm(state, item, ctx)),
+        );
+        filename = `รวมใบเบิกวัสดุ-${req.fiscalYearBE}.pdf`;
+        break;
+      }
       case 'INV-01': {
         const item = state.requisitions.find(r => r.id === req.requisitionId);
         if (!item) throw new Error('ไม่พบใบเบิกวัสดุที่เลือก');
@@ -269,40 +332,43 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      if (req.kind === 'INV-01') {
-        const item = state.requisitions.find(r => r.id === req.requisitionId);
-        if (item) {
+    if (process.env.VERCEL !== '1' && process.env.NEXT_PUBLIC_APP_MODE !== 'INVENTORY_ONLY') {
+      try {
+        const {archiveInventoryFile} = await import('@/lib/handover-archive/archive-service');
+        if (req.kind === 'INV-01') {
+          const item = state.requisitions.find(r => r.id === req.requisitionId);
+          if (item) {
+            archiveInventoryFile(
+              item.fiscalYearBE,
+              '01_ใบเบิกวัสดุ_INV-01',
+              `ใบเบิกวัสดุ_${safeArchivePart(item.requisitionRunningNo, 12)}-${item.fiscalYearBE}_${safeArchivePart(effectiveReceiverName(item), 32)}.pdf`,
+              result.pdfBytes,
+            );
+          }
+        } else if (req.kind === 'INV-02') {
+          const mat = req.materialId ? state.materials.find(m => m.id === req.materialId) : undefined;
           archiveInventoryFile(
-            item.fiscalYearBE,
-            '01_ใบเบิกวัสดุ_INV-01',
-            `ใบเบิกวัสดุ_${safeArchivePart(item.requisitionRunningNo, 12)}-${item.fiscalYearBE}_${safeArchivePart(effectiveReceiverName(item), 32)}.pdf`,
+            req.fiscalYearBE,
+            '02_บัญชีวัสดุ_INV-02',
+            mat ? `${String(mat.ledgerSeqNo).padStart(3, '0')}_${safeArchivePart(mat.name, 55)}.pdf` : `บัญชีวัสดุทั้งกอง_${req.fiscalYearBE}.pdf`,
             result.pdfBytes,
           );
+        } else if (req.kind === 'INV-03') {
+          const loan = state.assetLoans.find(l => l.id === req.loanId);
+          if (loan) {
+            archiveInventoryFile(
+              loan.fiscalYearBE,
+              '03_ทะเบียนครุภัณฑ์และใบยืม_INV-03',
+              `ใบยืมครุภัณฑ์_ยค${safeArchivePart(loan.loanRunningNo, 12)}-${loan.fiscalYearBE}_${safeArchivePart(loan.borrowerName, 32)}.pdf`,
+              result.pdfBytes,
+            );
+          }
+        } else {
+          archiveInventoryFile(req.fiscalYearBE, '04_รายงานตัดพัสดุและตรวจนับประจำปี', filename.replace(/-/g, '_'), result.pdfBytes);
         }
-      } else if (req.kind === 'INV-02') {
-        const mat = req.materialId ? state.materials.find(m => m.id === req.materialId) : undefined;
-        archiveInventoryFile(
-          req.fiscalYearBE,
-          '02_บัญชีวัสดุ_INV-02',
-          mat ? `${String(mat.ledgerSeqNo).padStart(3, '0')}_${safeArchivePart(mat.name, 55)}.pdf` : `บัญชีวัสดุทั้งกอง_${req.fiscalYearBE}.pdf`,
-          result.pdfBytes,
-        );
-      } else if (req.kind === 'INV-03') {
-        const loan = state.assetLoans.find(l => l.id === req.loanId);
-        if (loan) {
-          archiveInventoryFile(
-            loan.fiscalYearBE,
-            '03_ทะเบียนครุภัณฑ์และใบยืม_INV-03',
-            `ใบยืมครุภัณฑ์_ยค${safeArchivePart(loan.loanRunningNo, 12)}-${loan.fiscalYearBE}_${safeArchivePart(loan.borrowerName, 32)}.pdf`,
-            result.pdfBytes,
-          );
-        }
-      } else {
-        archiveInventoryFile(req.fiscalYearBE, '04_รายงานตัดพัสดุและตรวจนับประจำปี', filename.replace(/-/g, '_'), result.pdfBytes);
+      } catch {
+        // Non-blocking handover mirror
       }
-    } catch {
-      // Non-blocking handover mirror
     }
 
     return new Response(new Uint8Array(result.pdfBytes), {
