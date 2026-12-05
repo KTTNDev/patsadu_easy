@@ -783,8 +783,8 @@
   text-align: center;
   padding: 36px 16px;
   color: #71717a;
-  background: #ffffff;
-  border: 1px solid rgba(228, 228, 231, 0.85);
+  background: #f2f4f7;
+  border: 1px solid rgba(203, 213, 225, 0.85);
   border-radius: 14px;
   display: flex;
   flex-direction: column;
@@ -792,4 +792,317 @@
   gap: 8px;
   font-size: 0.86rem;
   font-weight: 600;
+}
+
+/* ===== Shopee / Lazada Visual-First Category Icon Strip ===== */
+.mi-shop-cat-strip {
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+
+.mi-shop-cat-tile {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 66px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  background: #f2f4f7;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.mi-shop-cat-tile:active {
+  transform: scale(0.96);
+}
+
+.mi-shop-cat-tile.is-active {
+  background: #05386b;
+  border-color: #05386b;
+  color: #ffffff;
+}
+
+.mi-shop-cat-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(5, 56, 107, 0.08);
+  color: #05386b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mi-shop-cat-tile.is-active .mi-shop-cat-icon {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.mi-shop-cat-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mi-shop-cat-count {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+}
+
+.mi-shop-cat-tile.is-active .mi-shop-cat-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* ===== Visual 4-Tile KPI Strip ===== */
+.mi-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 520px) {
+  .mi-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.mi-kpi-tile {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f2f4f7;
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mi-kpi-tile.is-highlight {
+  background: #e6f0f8;
+  border-color: rgba(5, 56, 107, 0.28);
+}
+
+.mi-kpi-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.mi-kpi-val {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Visual-First 2-Column A4 Document Storefront Grid ===== */
+.mi-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mi-doc-card {
+  background: #f2f4f7;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.mi-doc-thumb-stage {
+  position: relative;
+  height: 108px;
+  background: #e6ebf0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 10px;
+  border-bottom: 1px solid rgba(203, 213, 225, 0.7);
+}
+
+.mi-doc-orient-pill {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(5, 56, 107, 0.1);
+  color: #05386b;
+}
+
+.mi-doc-orient-pill.is-teal {
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+}
+
+/* Pure white miniature A4 sheet visual cue */
+.mi-mini-a4 {
+  background: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mi-mini-a4.is-portrait {
+  width: 62px;
+  height: 82px;
+}
+
+.mi-mini-a4.is-landscape {
+  width: 92px;
+  height: 64px;
+}
+
+.mi-mini-a4-bar {
+  height: 6px;
+  border-radius: 2px;
+  width: 100%;
+}
+
+.mi-mini-a4-bar.is-navy {
+  background: #05386b;
+}
+
+.mi-mini-a4-bar.is-teal {
+  background: #0f766e;
+}
+
+.mi-mini-a4-bar.is-slate {
+  background: #334155;
+}
+
+.mi-mini-a4-line {
+  height: 3px;
+  border-radius: 2px;
+  background: #cbd5e1;
+}
+
+.mi-mini-a4-line.w-85 { width: 85%; }
+.mi-mini-a4-line.w-70 { width: 70%; }
+.mi-mini-a4-line.w-60 { width: 60%; }
+.mi-mini-a4-line.w-45 { width: 45%; }
+
+.mi-mini-a4-table {
+  margin-top: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  flex: 1;
+}
+
+.mi-mini-a4-table.is-wide {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.mi-mini-a4-table span {
+  background: #e2e8f0;
+  border-radius: 1px;
+}
+
+.mi-mini-a4-kpi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+
+.mi-mini-a4-kpi span {
+  height: 12px;
+  border-radius: 2px;
+  background: #dbeafe;
+}
+
+.mi-doc-utility-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #f2f4f7;
+  border: 1px solid rgba(5, 56, 107, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mi-doc-card-body {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.mi-doc-card-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.mi-doc-card-sub {
+  font-size: 0.68rem;
+  color: #64748b;
+  line-height: 1.25;
+  margin-bottom: 4px;
+}
+
+.mi-doc-date-input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 3px 6px;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  background: #ffffff;
+  color: #0f172a;
+  margin-bottom: 5px;
+}
+
+.mi-doc-actions {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.mi-doc-btn-main {
+  flex: 1;
+  min-height: 34px !important;
+  padding: 5px 8px !important;
+  font-size: 0.74rem !important;
+  border-radius: 9px !important;
+}
+
+.mi-doc-btn-icon {
+  width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+  flex-shrink: 0;
 }

@@ -271,7 +271,7 @@ export function WorkspaceNavigation({
             title="พัฒนาระบบโดย นายกิตตินันท์ พลรบ · เจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง"
           >
             <img
-              src="/chalong-logo.jpg"
+              src="/icons/work-inventory-logo.jpg"
               alt="เทศบาลตำบลฉลอง"
               width={20}
               height={20}

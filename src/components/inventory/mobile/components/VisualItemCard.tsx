@@ -68,7 +68,11 @@ export function VisualItemCard({item, qtyInCart, onSetCartQty, onQuickEditPhoto}
         <h2 className="mi-card-title" title={item.name}>
           {item.name}
         </h2>
-        <div className="mi-card-spec">{item.specification || item.unit}</div>
+        <div className="mi-card-spec">
+          {item.storageLocation?.trim()
+            ? `${item.storageLocation} · ${item.unit}`
+            : item.specification || item.unit}
+        </div>
 
         <div style={{marginTop: 'auto', paddingTop: 6}}>
           {qtyInCart > 0 ? (

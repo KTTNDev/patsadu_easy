@@ -119,16 +119,17 @@ function MobileInventoryLoginInner() {
         }}
       >
         <img
-          src="/chalong-logo.jpg"
-          alt="ตราเทศบาลตำบลฉลอง จังหวัดภูเก็ต"
-          width={68}
-          height={68}
+          src="/icons/work-inventory-logo.jpg"
+          alt="ทำงาน ทำงาน ทำงาน — คลังพัสดุฉลอง"
+          width={72}
+          height={72}
           style={{
-            width: 68,
-            height: 68,
-            borderRadius: '9999px',
+            width: 72,
+            height: 72,
+            borderRadius: 18,
             objectFit: 'cover',
             border: '1px solid rgba(228, 228, 231, 0.9)',
+            boxShadow: '0 8px 20px rgba(15, 23, 42, 0.14)',
           }}
         />
 

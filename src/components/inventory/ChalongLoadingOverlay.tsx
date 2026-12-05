@@ -125,8 +125,8 @@ export function ChalongLoadingOverlay({
             }}
           />
           <img
-            src="/chalong-logo.jpg"
-            alt="ตราเทศบาลตำบลฉลอง"
+            src="/icons/work-inventory-logo.jpg"
+            alt="ทำงาน ทำงาน ทำงาน — คลังพัสดุฉลอง"
             width={inline ? 52 : 62}
             height={inline ? 52 : 62}
             style={{

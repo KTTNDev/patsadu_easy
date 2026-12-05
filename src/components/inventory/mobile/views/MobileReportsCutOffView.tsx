@@ -1,6 +1,7 @@
 'use client';
 import {useEffect, useMemo, useState} from 'react';
 import {
+  Archive,
   BookOpen,
   CalendarRange,
   ChevronDown,
@@ -10,6 +11,9 @@ import {
   Printer,
   RotateCw,
   Settings2,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
 } from 'lucide-react';
 import {
   resolveThaiFiscalPeriod,
@@ -149,45 +153,63 @@ export function MobileReportsCutOffView({
       aria-label="รายงานและตัดพัสดุ"
       data-testid="mobile-reports-cutoff-view"
     >
-      {/* Fiscal Year & Period Selector */}
-      <section className="mi-list-card" style={{gap: 10}}>
+      {/* Compact Shopee-style Period Bar */}
+      <section className="mi-list-card" style={{gap: 8, padding: '10px 12px'}}>
         <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
-          <div style={{display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '0.88rem'}}>
-            <CalendarRange size={16} color="#1d4ed8" />
-            <span>เลือกปีงบประมาณและงวดตัดพัสดุ</span>
+          <div style={{display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', color: '#0f172a'}}>
+            <CalendarRange size={15} color="#05386B" />
+            <span>งวดรายงาน</span>
           </div>
-          <select
-            aria-label="เลือกปีงบประมาณ"
-            value={fiscalYearBE}
-            onChange={e => {
-              const next = Number(e.target.value);
-              setFiscalYearBE(next);
-              setCustomStart(`${next - 544}-10-01`);
-              setCustomEnd(`${next - 543}-09-30`);
-            }}
-            style={{
-              border: '1px solid #cbd5e1',
-              borderRadius: 8,
-              padding: '5px 8px',
-              fontSize: '0.82rem',
-              fontWeight: 700,
-              background: '#ffffff',
-            }}
-          >
-            {fiscalYears.map(y => (
-              <option key={y} value={y}>
-                ปีงบ {(y)}
-              </option>
-            ))}
-          </select>
+          <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: '0.7rem',
+                fontWeight: 600,
+                color: '#64748b',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={includeCoverPage}
+                onChange={e => setIncludeCoverPage(e.target.checked)}
+              />
+              ใบปะหน้า
+            </label>
+            <select
+              aria-label="เลือกปีงบประมาณ"
+              value={fiscalYearBE}
+              onChange={e => {
+                const next = Number(e.target.value);
+                setFiscalYearBE(next);
+                setCustomStart(`${next - 544}-10-01`);
+                setCustomEnd(`${next - 543}-09-30`);
+              }}
+              style={{
+                border: '1px solid #cbd5e1',
+                borderRadius: 8,
+                padding: '4px 8px',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                background: '#ffffff',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {fiscalYears.map(y => (
+                <option key={y} value={y}>
+                  ปีงบ {y}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 6,
-          }}
+          className="mi-cat-strip"
+          style={{paddingBottom: 2}}
           role="tablist"
           aria-label="เลือกงวดรายงาน"
         >
@@ -200,16 +222,7 @@ export function MobileReportsCutOffView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPeriodMode(chip.key)}
-                style={{
-                  border: `1px solid ${active ? '#1d4ed8' : '#cbd5e1'}`,
-                  background: active ? '#eff6ff' : '#ffffff',
-                  color: active ? '#1d4ed8' : '#475569',
-                  borderRadius: 999,
-                  padding: '5px 10px',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className={`mi-cat-pill ${active ? 'is-active' : ''}`}
               >
                 {chip.label}
               </button>
@@ -239,159 +252,173 @@ export function MobileReportsCutOffView({
             </div>
           </div>
         )}
-
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            color: '#334155',
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={includeCoverPage}
-            onChange={e => setIncludeCoverPage(e.target.checked)}
-          />
-          แนบใบปะหน้ารายงาน (ระบุปีงบประมาณและช่วงเดือน)
-        </label>
       </section>
 
-      {/* Live Cover Page Summary Card */}
+      {/* Compact Visual KPI Dashboard Strip */}
       <section
         className="mi-list-card"
         data-testid="mobile-live-cover-preview"
-        style={{
-          border: '2px double #0b4f3d',
-          background: '#fbfefd',
-          gap: 10,
-        }}
+        style={{gap: 8, padding: '10px 12px'}}
       >
-        <div style={{textAlign: 'center'}}>
-          <div style={{fontSize: '0.7rem', fontWeight: 700, color: '#0b664b'}}>
-            ตัวอย่างใบปะหน้ารายงาน (หน้า 1)
+        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6}}>
+          <div style={{fontSize: '0.82rem', fontWeight: 700, color: '#05386B'}}>
+            {resolvedPeriod.uiFiscalYearLabel} · {resolvedPeriod.uiPeriodLabel}
           </div>
-          <div style={{fontSize: '0.9rem', fontWeight: 800, color: '#0f172a', marginTop: 2}}>
-            {resolvedPeriod.uiFiscalYearLabel}
-          </div>
-          <div style={{fontSize: '0.82rem', fontWeight: 700, color: '#0b4f3d'}}>
-            {resolvedPeriod.uiPeriodLabel}
-          </div>
-          <div style={{fontSize: '0.72rem', color: '#475569'}}>
+          <div style={{fontSize: '0.68rem', color: '#64748b', flexShrink: 0}}>
             {resolvedPeriod.uiDateRangeLabel}
           </div>
         </div>
 
-        <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6}}>
-          <div style={{padding: 8, borderRadius: 8, background: '#ffffff', border: '1px solid #e2e8f0'}}>
-            <div style={{fontSize: '0.68rem', color: '#64748b'}}>ยอดยกมาต้นงวด</div>
-            <div style={{fontWeight: 800, fontSize: '0.84rem'}}>
-              {(formatMoney(summary.totals.openingAmount))} บ.
+        <div className="mi-kpi-grid">
+          <div className="mi-kpi-tile">
+            <div className="mi-kpi-head">
+              <Archive size={13} color="#64748b" />
+              <span>ยกมา</span>
+            </div>
+            <div className="mi-kpi-val">{formatMoney(summary.totals.openingAmount)}</div>
+          </div>
+          <div className="mi-kpi-tile">
+            <div className="mi-kpi-head">
+              <TrendingUp size={13} color="#0F766E" />
+              <span>ซื้อเพิ่ม</span>
+            </div>
+            <div className="mi-kpi-val" style={{color: '#0F766E'}}>
+              {formatMoney(summary.totals.totalInAmount)}
             </div>
           </div>
-          <div style={{padding: 8, borderRadius: 8, background: '#ffffff', border: '1px solid #e2e8f0'}}>
-            <div style={{fontSize: '0.68rem', color: '#64748b'}}>รับซื้อระหว่างงวด</div>
-            <div style={{fontWeight: 800, fontSize: '0.84rem', color: '#047857'}}>
-              {(formatMoney(summary.totals.totalInAmount))} บ.
+          <div className="mi-kpi-tile">
+            <div className="mi-kpi-head">
+              <TrendingDown size={13} color="#B45309" />
+              <span>เบิกออก</span>
+            </div>
+            <div className="mi-kpi-val" style={{color: '#B45309'}}>
+              {formatMoney(summary.totals.totalOutAmount)}
             </div>
           </div>
-          <div style={{padding: 8, borderRadius: 8, background: '#ffffff', border: '1px solid #e2e8f0'}}>
-            <div style={{fontSize: '0.68rem', color: '#64748b'}}>เบิกจ่ายระหว่างงวด</div>
-            <div style={{fontWeight: 800, fontSize: '0.84rem', color: '#b45309'}}>
-              {(formatMoney(summary.totals.totalOutAmount))} บ.
+          <div className="mi-kpi-tile is-highlight">
+            <div className="mi-kpi-head">
+              <Wallet size={13} color="#05386B" />
+              <span>คงเหลือ (บาท)</span>
             </div>
-          </div>
-          <div style={{padding: 8, borderRadius: 8, background: '#ecfdf5', border: '1px solid #6ee7b7'}}>
-            <div style={{fontSize: '0.68rem', color: '#065f46'}}>คงเหลือสุทธิ</div>
-            <div style={{fontWeight: 800, fontSize: '0.84rem', color: '#065f46'}}>
-              {(formatMoney(summary.totals.closingAmount))} บ.
+            <div className="mi-kpi-val" style={{color: '#05386B'}}>
+              {formatMoney(summary.totals.closingAmount)}
             </div>
           </div>
         </div>
+      </section>
 
-        {/* 1-Tap Export & Rollover Actions */}
-        <div style={{display: 'grid', gridTemplateColumns: '1fr', gap: 7}}>
-          {/* Phase 19 Official OPT-WS & Landscape Stock Card Section */}
+      {/* Visual-First 2-Column A4 Document Storefront Grid */}
+      <section className="mi-doc-grid" aria-label="แบบฟอร์มเอกสาร A4">
+        {/* Card 1: แบบ อปท. - วส. (Portrait A4 visual preview) */}
+        <article className="mi-doc-card">
           <div
-            style={{
-              background: '#ffffff',
-              border: '1px solid rgba(228, 228, 231, 0.9)',
-              borderRadius: 12,
-              padding: 10,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
+            className="mi-doc-thumb-stage"
+            onClick={() =>
+              !busy &&
+              onOpenPrint({
+                title: `แบบ อปท. - วส. (รายงานวัสดุคงเหลือ พ.ศ. ${fiscalYearBE})`,
+                payload: {kind: 'OPT_WS_REMAINING', fiscalYearBE, asOfDate: optWsAsOfDate},
+                docxFilename: `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.docx`,
+              })
+            }
           >
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
-              <span style={{fontSize: '0.78rem', fontWeight: 700, color: '#18181b'}}>
-                แบบฟอร์มมาตรฐาน อปท. (A4)
-              </span>
-              <input
-                type="date"
-                aria-label="วันที่รายงานแบบ อปท. - วส."
-                value={optWsAsOfDate}
-                onChange={e => setOptWsAsOfDate(e.target.value)}
-                style={{
-                  border: '1px solid rgba(228, 228, 231, 0.95)',
-                  borderRadius: 8,
-                  padding: '4px 8px',
-                  fontSize: '0.74rem',
-                  fontVariantNumeric: 'tabular-nums',
-                  color: '#18181b',
-                  background: '#fafafa',
-                }}
-              />
+            <div className="mi-mini-a4 is-portrait" aria-hidden="true">
+              <div className="mi-mini-a4-bar is-navy" />
+              <div className="mi-mini-a4-line w-70" />
+              <div className="mi-mini-a4-line w-45" />
+              <div className="mi-mini-a4-table">
+                <span /><span /><span />
+                <span /><span /><span />
+                <span /><span /><span />
+              </div>
             </div>
-
-            <div style={{display: 'grid', gridTemplateColumns: '1fr auto', gap: 6}}>
+            <span className="mi-doc-orient-pill">A4 แนวตั้ง</span>
+          </div>
+          <div className="mi-doc-card-body">
+            <div className="mi-doc-card-title">แบบ อปท. - วส.</div>
+            <div className="mi-doc-card-sub">วัสดุคงเหลือประจำปี</div>
+            <input
+              type="date"
+              aria-label="วันที่รายงานแบบ อปท. - วส."
+              value={optWsAsOfDate}
+              onChange={e => setOptWsAsOfDate(e.target.value)}
+              className="mi-doc-date-input"
+            />
+            <div className="mi-doc-actions">
               <button
                 type="button"
-                className="mi-btn mi-btn-primary"
+                className="mi-btn mi-btn-primary mi-doc-btn-main"
                 data-testid="mobile-print-optws-btn"
                 disabled={busy}
                 onClick={() =>
                   onOpenPrint({
                     title: `แบบ อปท. - วส. (รายงานวัสดุคงเหลือ พ.ศ. ${fiscalYearBE})`,
-                    payload: {
-                      kind: 'OPT_WS_REMAINING',
-                      fiscalYearBE,
-                      asOfDate: optWsAsOfDate,
-                    },
+                    payload: {kind: 'OPT_WS_REMAINING', fiscalYearBE, asOfDate: optWsAsOfDate},
                     docxFilename: `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.docx`,
                   })
                 }
               >
-                <FileText size={16} />
-                รายงานวัสดุคงเหลือ (แบบ อปท. - วส.)
+                <FileText size={13} />
+                ดู A4
               </button>
               <button
                 type="button"
-                className="mi-btn"
+                className="mi-btn mi-doc-btn-icon"
                 aria-label="โหลด Word แบบ อปท. - วส."
-                style={{width: 'auto', padding: '0 10px'}}
+                title="โหลด Word (.docx)"
                 disabled={busy}
                 onClick={() =>
                   void onDownloadDocx(
-                    {
-                      kind: 'OPT_WS_REMAINING',
-                      fiscalYearBE,
-                      asOfDate: optWsAsOfDate,
-                    },
+                    {kind: 'OPT_WS_REMAINING', fiscalYearBE, asOfDate: optWsAsOfDate},
                     `รายงานวัสดุคงเหลือ-อปท-วส-${fiscalYearBE}.docx`,
                   )
                 }
               >
-                <FileDown size={16} />
+                <FileDown size={14} />
               </button>
             </div>
+          </div>
+        </article>
 
-            <div style={{display: 'grid', gridTemplateColumns: '1fr auto', gap: 6}}>
+        {/* Card 2: บัญชีวัสดุ INV-02 (Landscape A4 visual preview) */}
+        <article className="mi-doc-card">
+          <div
+            className="mi-doc-thumb-stage"
+            onClick={() =>
+              !busy &&
+              state.materials.length > 0 &&
+              onOpenPrint({
+                title: `บัญชีวัสดุทั้งกอง (INV-02 แนวนอน พ.ศ. ${fiscalYearBE})`,
+                payload: {
+                  kind: 'INV-02',
+                  fiscalYearBE,
+                  landscape: true,
+                  periodMode,
+                  periodStart: periodMode === 'FULL_YEAR' ? undefined : resolvedPeriod.startDateISO,
+                  periodEnd: periodMode === 'FULL_YEAR' ? undefined : resolvedPeriod.endDateISO,
+                  includeCoverPage,
+                },
+                docxFilename: `บัญชีวัสดุทั้งกอง-${fiscalYearBE}.docx`,
+              })
+            }
+          >
+            <div className="mi-mini-a4 is-landscape" aria-hidden="true">
+              <div className="mi-mini-a4-bar is-teal" />
+              <div className="mi-mini-a4-table is-wide">
+                <span /><span /><span /><span /><span />
+                <span /><span /><span /><span /><span />
+                <span /><span /><span /><span /><span />
+              </div>
+            </div>
+            <span className="mi-doc-orient-pill is-teal">A4 แนวนอน</span>
+          </div>
+          <div className="mi-doc-card-body">
+            <div className="mi-doc-card-title">บัญชีวัสดุ (INV-02)</div>
+            <div className="mi-doc-card-sub">แยกล็อต FIFO ทั้งกอง</div>
+            <div className="mi-doc-actions" style={{marginTop: 'auto'}}>
               <button
                 type="button"
-                className="mi-btn"
+                className="mi-btn mi-btn-primary mi-doc-btn-main"
                 data-testid="mobile-print-stockcard-binder-btn"
                 disabled={busy || state.materials.length === 0}
                 onClick={() =>
@@ -410,14 +437,14 @@ export function MobileReportsCutOffView({
                   })
                 }
               >
-                <BookOpen size={16} />
-                พิมพ์เล่มบัญชีวัสดุทั้งกอง (INV-02 แนวนอน)
+                <BookOpen size={13} />
+                ดู A4
               </button>
               <button
                 type="button"
-                className="mi-btn"
+                className="mi-btn mi-doc-btn-icon"
                 aria-label="โหลด Word บัญชีวัสดุทั้งกอง (INV-02)"
-                style={{width: 'auto', padding: '0 10px'}}
+                title="โหลด Word (.docx)"
                 disabled={busy || state.materials.length === 0}
                 onClick={() =>
                   void onDownloadDocx(
@@ -434,155 +461,199 @@ export function MobileReportsCutOffView({
                   )
                 }
               >
-                <FileDown size={16} />
+                <FileDown size={14} />
               </button>
             </div>
-
-            {onOpenSettings && (
-              <button
-                type="button"
-                className="mi-btn mi-btn-subtle"
-                data-testid="mobile-open-optws-settings-btn"
-                disabled={busy}
-                onClick={onOpenSettings}
-              >
-                <Settings2 size={15} />
-                ตั้งค่าหัวแบบฟอร์ม / ผู้ลงนาม 4 ตำแหน่ง
-              </button>
-            )}
           </div>
+        </article>
 
-          <button
-            type="button"
-            className="mi-btn mi-btn-primary"
-            data-testid="mobile-print-inv04-btn"
-            disabled={busy}
+        {/* Card 3: รายงานตัดพัสดุ INV-04 (Summary visual preview) */}
+        <article className="mi-doc-card">
+          <div
+            className="mi-doc-thumb-stage"
             onClick={() =>
+              !busy &&
               onOpenPrint({
-                title: `รายงานสรุปตัดพัสดุ (INV-04) พ.ศ. ${(fiscalYearBE)}`,
+                title: `รายงานสรุปตัดพัสดุ (INV-04) พ.ศ. ${fiscalYearBE}`,
                 payload: inv04Payload,
                 docxFilename: `รายงานสรุปตัดพัสดุ-${fiscalYearBE}.docx`,
               })
             }
           >
-            <Printer size={17} />
-            ดู / พิมพ์รายงานตัดพัสดุ (INV-04)
-          </button>
+            <div className="mi-mini-a4 is-portrait" aria-hidden="true">
+              <div className="mi-mini-a4-bar is-slate" />
+              <div className="mi-mini-a4-kpi">
+                <span /><span />
+              </div>
+              <div className="mi-mini-a4-line w-85" />
+              <div className="mi-mini-a4-line w-70" />
+              <div className="mi-mini-a4-line w-60" />
+            </div>
+            <span className="mi-doc-orient-pill">สรุปงวด</span>
+          </div>
+          <div className="mi-doc-card-body">
+            <div className="mi-doc-card-title">ตัดพัสดุ (INV-04)</div>
+            <div className="mi-doc-card-sub">สรุปยอดตามงวด</div>
+            <div className="mi-doc-actions" style={{marginTop: 'auto'}}>
+              <button
+                type="button"
+                className="mi-btn mi-btn-primary mi-doc-btn-main"
+                data-testid="mobile-print-inv04-btn"
+                disabled={busy}
+                onClick={() =>
+                  onOpenPrint({
+                    title: `รายงานสรุปตัดพัสดุ (INV-04) พ.ศ. ${fiscalYearBE}`,
+                    payload: inv04Payload,
+                    docxFilename: `รายงานสรุปตัดพัสดุ-${fiscalYearBE}.docx`,
+                  })
+                }
+              >
+                <Printer size={13} />
+                ดู A4
+              </button>
+              <button
+                type="button"
+                className="mi-btn mi-doc-btn-icon"
+                aria-label="โหลด Word รายงานตัดพัสดุ (.docx)"
+                title="โหลด Word (.docx)"
+                disabled={busy}
+                onClick={() =>
+                  void onDownloadDocx(inv04Payload, `รายงานสรุปตัดพัสดุ-${fiscalYearBE}.docx`)
+                }
+              >
+                <FileDown size={14} />
+              </button>
+            </div>
+          </div>
+        </article>
 
-          <button
-            type="button"
-            className="mi-btn"
-            disabled={busy}
-            onClick={() =>
-              void onDownloadDocx(inv04Payload, `รายงานสรุปตัดพัสดุ-${fiscalYearBE}.docx`)
-            }
+        {/* Card 4: ตั้งค่าผู้ลงนาม & ปิดงบปี */}
+        <article className="mi-doc-card">
+          <div
+            className="mi-doc-thumb-stage"
+            onClick={() => !busy && onOpenSettings?.()}
           >
-            <FileDown size={17} />
-            โหลด Word รายงานตัดพัสดุ (.docx)
-          </button>
-
-          {/* Advanced Collapsible Year-End Rollover Guard */}
-          <details
-            style={{
-              marginTop: 4,
-              borderRadius: 10,
-              border: '1px solid rgba(228,228,231,0.9)',
-              background: '#FAFAFA',
-              padding: '8px 10px',
-            }}
-          >
-            <summary
-              style={{
-                cursor: 'pointer',
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                color: '#52525B',
-                userSelect: 'none',
-              }}
-            >
-              ตั้งค่าขั้นสูง: ปิดยอดสิ้นปีงบประมาณ (ใช้เฉพาะปลาย ก.ย. – ต.ค.)
-            </summary>
-
-            <div style={{marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8}}>
-              {alreadyRolledOver ? (
-                <div
-                  style={{
-                    textAlign: 'center',
-                    fontSize: '0.76rem',
-                    fontWeight: 700,
-                    color: '#065f46',
-                    background: '#dcfce7',
-                    padding: '7px 10px',
-                    borderRadius: 8,
-                  }}
+            <div className="mi-doc-utility-icon" aria-hidden="true">
+              <Settings2 size={26} strokeWidth={1.6} color="#05386B" />
+            </div>
+            <span className="mi-doc-orient-pill">ตั้งค่า</span>
+          </div>
+          <div className="mi-doc-card-body">
+            <div className="mi-doc-card-title">ผู้ลงนาม & หัวฟอร์ม</div>
+            <div className="mi-doc-card-sub">ตั้งค่า 4 ตำแหน่ง อปท.</div>
+            <div className="mi-doc-actions" style={{marginTop: 'auto'}}>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  className="mi-btn mi-btn-subtle mi-doc-btn-main"
+                  data-testid="mobile-open-optws-settings-btn"
+                  disabled={busy}
+                  onClick={onOpenSettings}
                 >
-                  ปิดยอดและยกยอดไปปีงบ พ.ศ. {fiscalYearBE + 1} แล้ว
-                </div>
-              ) : (
-                <>
-                  {!isFiscalYearEndSeason && (
-                    <div
-                      style={{
-                        fontSize: '0.73rem',
-                        color: '#991B1B',
-                        background: '#FEF2F2',
-                        border: '1px solid #FECACA',
-                        borderRadius: 8,
-                        padding: '7px 9px',
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      <strong>คำเตือน:</strong> ขณะนี้ยังไม่ถึงช่วงสิ้นปีงบประมาณ (ก.ย.–ต.ค.) การปิดยอดจะยกคงเหลือทุกล็อตไปปีงบ {fiscalYearBE + 1} และไม่สามารถกดย้อนกลับได้
-                    </div>
-                  )}
-
-                  <div style={{fontSize: '0.73rem', color: '#52525B', lineHeight: 1.45}}>
-                    ยกยอดคงเหลือ ({summary.totals.closingQty} หน่วย · {formatMoney(summary.totals.closingAmount)} บาท) ไปเป็น &quot;ยอดยกมา&quot; วันที่ 1 ต.ค. ของปีงบ {fiscalYearBE + 1}
-                  </div>
-
-                  <div style={{fontSize: '0.73rem', color: '#92400E', fontWeight: 600}}>
-                    พิมพ์คำว่า &quot;{rolloverPhrase}&quot; เพื่อปลดล็อกปุ่มปิดงบ:
-                  </div>
-                  <input
-                    type="text"
-                    value={rolloverConfirmText}
-                    onChange={e => setRolloverConfirmText(e.target.value)}
-                    placeholder={rolloverPhrase}
-                    aria-label="พิมพ์คำยืนยันปิดยอดสิ้นปีงบประมาณ"
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      border: '1px solid #FCD34D',
-                      background: '#FFFFFF',
-                      fontSize: '0.82rem',
-                    }}
-                  />
-
-                  <button
-                    type="button"
-                    className="mi-btn"
-                    disabled={busy || summary.totals.closingQty <= 0 || !isRolloverConfirmValid}
-                    style={{
-                      borderColor: isRolloverConfirmValid ? '#D97706' : '#E4E4E7',
-                      color: isRolloverConfirmValid ? '#FFFFFF' : '#A1A1AA',
-                      background: isRolloverConfirmValid ? '#D97706' : '#F4F4F5',
-                    }}
-                    onClick={async () => {
-                      if (!isRolloverConfirmValid) return;
-                      await onRollover(fiscalYearBE, fiscalYearBE + 1);
-                      setRolloverConfirmText('');
-                    }}
-                  >
-                    <RotateCw size={16} />
-                    ยืนยันปิดยอดสิ้นปีงบประมาณ พ.ศ. {fiscalYearBE}
-                  </button>
-                </>
+                  <Settings2 size={13} />
+                  ตั้งค่า
+                </button>
               )}
             </div>
-          </details>
-        </div>
+          </div>
+        </article>
       </section>
+
+      {/* Collapsible Year-End Rollover Guard (Tucked cleanly away) */}
+      <details
+        style={{
+          borderRadius: 12,
+          border: '1px solid rgba(203, 213, 225, 0.85)',
+          background: '#F2F4F7',
+          padding: '8px 12px',
+        }}
+      >
+        <summary
+          style={{
+            cursor: 'pointer',
+            fontSize: '0.74rem',
+            fontWeight: 700,
+            color: '#475569',
+            userSelect: 'none',
+          }}
+        >
+          ปิดยอดสิ้นปีงบประมาณ (เฉพาะปลาย ก.ย. – ต.ค.)
+        </summary>
+
+        <div style={{marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8}}>
+          {alreadyRolledOver ? (
+            <div
+              style={{
+                textAlign: 'center',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                color: '#065f46',
+                background: '#dcfce7',
+                padding: '7px 10px',
+                borderRadius: 8,
+              }}
+            >
+              ปิดยอดและยกยอดไปปีงบ พ.ศ. {fiscalYearBE + 1} แล้ว
+            </div>
+          ) : (
+            <>
+              {!isFiscalYearEndSeason && (
+                <div
+                  style={{
+                    fontSize: '0.72rem',
+                    color: '#991B1B',
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA',
+                    borderRadius: 8,
+                    padding: '6px 9px',
+                  }}
+                >
+                  ยังไม่ถึงช่วงสิ้นปีงบประมาณ (ก.ย.–ต.ค.) การปิดยอดไม่สามารถย้อนกลับได้
+                </div>
+              )}
+
+              <div style={{fontSize: '0.72rem', color: '#475569'}}>
+                ยกยอด {summary.totals.closingQty} หน่วย ({formatMoney(summary.totals.closingAmount)} บ.) → ปีงบ {fiscalYearBE + 1}
+              </div>
+
+              <input
+                type="text"
+                value={rolloverConfirmText}
+                onChange={e => setRolloverConfirmText(e.target.value)}
+                placeholder={`พิมพ์ "${rolloverPhrase}" เพื่อปลดล็อก`}
+                aria-label="พิมพ์คำยืนยันปิดยอดสิ้นปีงบประมาณ"
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: '1px solid #FCD34D',
+                  background: '#FFFFFF',
+                  fontSize: '0.8rem',
+                }}
+              />
+
+              <button
+                type="button"
+                className="mi-btn"
+                disabled={busy || summary.totals.closingQty <= 0 || !isRolloverConfirmValid}
+                style={{
+                  borderColor: isRolloverConfirmValid ? '#D97706' : '#CBD5E1',
+                  color: isRolloverConfirmValid ? '#FFFFFF' : '#94A3B8',
+                  background: isRolloverConfirmValid ? '#D97706' : '#E2E8F0',
+                }}
+                onClick={async () => {
+                  if (!isRolloverConfirmValid) return;
+                  await onRollover(fiscalYearBE, fiscalYearBE + 1);
+                  setRolloverConfirmText('');
+                }}
+              >
+                <RotateCw size={15} />
+                ยืนยันปิดยอดปีงบ {fiscalYearBE}
+              </button>
+            </>
+          )}
+        </div>
+      </details>
 
       {/* Expandable Cut-Off Valuation List */}
       <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>

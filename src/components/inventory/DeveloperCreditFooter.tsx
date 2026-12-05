@@ -25,7 +25,7 @@ export function DeveloperCreditFooter({compact = false}: Props) {
     >
       <div style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
         <img
-          src="/chalong-logo.jpg"
+          src="/icons/work-inventory-logo.jpg"
           alt="เทศบาลตำบลฉลอง"
           width={16}
           height={16}

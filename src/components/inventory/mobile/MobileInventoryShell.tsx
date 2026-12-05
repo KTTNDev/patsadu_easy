@@ -4,18 +4,27 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Boxes,
+  Car,
   ClipboardCheck,
+  Cpu,
   Download,
   FileBarChart2,
+  FileText,
   Laptop,
+  LayoutGrid,
+  Megaphone,
   Monitor,
+  Package,
   Printer,
   RefreshCw,
   Search,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Users,
+  Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import {MATERIAL_CATEGORIES} from '@/lib/inventory/catalog/standard-units';
 import {
@@ -833,32 +842,58 @@ export function MobileInventoryShell() {
         <div className="mi-header-top">
           <div className="mi-brand">
             <img
-              src="/chalong-logo.jpg"
-              alt="ตราเทศบาลตำบลฉลอง"
-              width={26}
-              height={26}
+              src="/icons/work-inventory-logo.jpg"
+              alt="ทำงาน ทำงาน ทำงาน — คลังพัสดุฉลอง"
+              width={30}
+              height={30}
               style={{
-                width: 26,
-                height: 26,
-                borderRadius: '9999px',
+                width: 30,
+                height: 30,
+                borderRadius: 9,
                 objectFit: 'cover',
-                border: '1px solid rgba(228, 228, 231, 0.9)',
+                border: '1px solid rgba(203, 213, 225, 0.9)',
                 flexShrink: 0,
               }}
             />
-            <h1>คลังพัสดุกองสวัสดิการฯ</h1>
-            <span
-              className={`mi-sync-badge ${syncState === 'syncing' ? 'is-syncing' : syncState === 'offline' ? 'is-offline' : ''}`}
-            >
-              <span className="mi-dot" />
-              {syncState === 'syncing'
-                ? 'กำลังซิงก์…'
-                : syncState === 'offline'
-                  ? 'ออฟไลน์'
-                  : payload?.storageMode === 'google-sheets'
-                    ? 'ซิงก์ Sheets'
-                    : 'ซิงก์แล้ว'}
-            </span>
+            <div style={{minWidth: 0}}>
+              <h1>คลังพัสดุกองสวัสดิการฯ</h1>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: '0.66rem',
+                  color: '#64748b',
+                  lineHeight: 1.1,
+                  marginTop: 1,
+                }}
+              >
+                <span
+                  className={`mi-dot ${syncState === 'syncing' ? 'is-syncing' : syncState === 'offline' ? 'is-offline' : ''}`}
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    display: 'inline-block',
+                    background:
+                      syncState === 'offline'
+                        ? '#e11d48'
+                        : syncState === 'syncing'
+                          ? '#d97706'
+                          : '#10b981',
+                  }}
+                />
+                <span>
+                  {syncState === 'syncing'
+                    ? 'กำลังซิงก์…'
+                    : syncState === 'offline'
+                      ? 'ออฟไลน์'
+                      : payload?.storageMode === 'google-sheets'
+                        ? 'ซิงก์ Sheets'
+                        : 'พร้อมใช้งาน'}
+                </span>
+              </div>
+            </div>
           </div>
 
           <div className="mi-header-actions">
@@ -866,7 +901,7 @@ export function MobileInventoryShell() {
               <button
                 type="button"
                 className="mi-icon-btn"
-                style={{background: '#047857', borderColor: '#047857', color: '#fff'}}
+                style={{background: '#0F766E', borderColor: '#0F766E', color: '#fff'}}
                 aria-label="ติดตั้งแอปลงหน้าจอมือถือ"
                 onClick={async () => {
                   await installPrompt.prompt();
@@ -881,15 +916,6 @@ export function MobileInventoryShell() {
             <button
               type="button"
               className="mi-icon-btn"
-              aria-label="ความปลอดภัยและประวัติการใช้งาน"
-              title="บัญชี สิทธิ์ผู้ใช้งาน ล้างแคช และประวัติ"
-              onClick={() => setSecuritySheetOpen(true)}
-            >
-              <ShieldCheck size={15} />
-            </button>
-            <button
-              type="button"
-              className="mi-icon-btn"
               aria-label="รายชื่อเจ้าหน้าที่"
               title="รายชื่อเจ้าหน้าที่ (DB)"
               onClick={() => setStaffSheetOpen(true)}
@@ -899,28 +925,28 @@ export function MobileInventoryShell() {
             <button
               type="button"
               className="mi-icon-btn"
+              aria-label="ความปลอดภัยและประวัติการใช้งาน"
+              title="บัญชีและประวัติ"
+              onClick={() => setSecuritySheetOpen(true)}
+            >
+              <ShieldCheck size={15} />
+            </button>
+            <button
+              type="button"
+              className="mi-icon-btn"
               aria-label="รีเฟรชข้อมูล"
               onClick={() => void syncNow(true)}
             >
               <RefreshCw size={15} />
             </button>
-            {process.env.NEXT_PUBLIC_APP_MODE === 'INVENTORY_ONLY' ? (
-              <span
-                className="mi-sync-badge"
-                style={{background: '#eff6ff', color: '#1d4ed8'}}
-                title="โหมดคลังพัสดุออนไลน์ (ซิงก์ Google Sheets)"
-              >
-                ออนไลน์
-              </span>
-            ) : (
+            {process.env.NEXT_PUBLIC_APP_MODE !== 'INVENTORY_ONLY' && (
               <Link
                 href="/?view=inventory"
                 className="mi-icon-btn"
-                title="เปิดโหมด PC พิมพ์ฟอร์ม"
+                title="เปิดโหมด PC"
                 aria-label="เปิดโหมด PC พิมพ์ฟอร์ม"
               >
                 <Monitor size={15} />
-                <span>PC</span>
               </Link>
             )}
           </div>
@@ -934,30 +960,57 @@ export function MobileInventoryShell() {
                 type="search"
                 className="mi-search-input"
                 aria-label="ค้นหาชื่อพัสดุ"
-                placeholder="ค้นหาชื่อพัสดุ รหัส หรือขนาด..."
+                placeholder="ค้นหาพัสดุ รหัส หรือที่เก็บ..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
             </div>
 
-            <div className="mi-cat-strip" role="tablist" aria-label="หมวดวัสดุ">
+            <div className="mi-cat-strip mi-shop-cat-strip" role="tablist" aria-label="หมวดวัสดุ">
               <button
                 type="button"
-                className={`mi-cat-pill ${categoryFilter === 'ALL' ? 'is-active' : ''}`}
+                className={`mi-shop-cat-tile ${categoryFilter === 'ALL' ? 'is-active' : ''}`}
                 onClick={() => setCategoryFilter('ALL')}
               >
-                ทั้งหมด
+                <span className="mi-shop-cat-icon">
+                  <LayoutGrid size={16} strokeWidth={1.75} />
+                </span>
+                <span className="mi-shop-cat-label">ทั้งหมด</span>
+                <span className="mi-shop-cat-count">{materials.filter(m => !m.isArchived).length}</span>
               </button>
-              {usedCategories.map(c => (
-                <button
-                  key={c.code}
-                  type="button"
-                  className={`mi-cat-pill ${categoryFilter === c.code ? 'is-active' : ''}`}
-                  onClick={() => setCategoryFilter(c.code)}
-                >
-                  {c.code} {c.categoryName.replace(/^วัสดุ/, '')}
-                </button>
-              ))}
+              {usedCategories.map(c => {
+                const count = materials.filter(m => !m.isArchived && m.categoryCode === c.code).length;
+                const CatIcon =
+                  c.code === '01'
+                    ? FileText
+                    : c.code === '02'
+                      ? Zap
+                      : c.code === '03'
+                        ? Wrench
+                        : c.code === '04'
+                          ? Sparkles
+                          : c.code === '05'
+                            ? Megaphone
+                            : c.code === '06'
+                              ? Car
+                              : c.code === '07'
+                                ? Cpu
+                                : Package;
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    className={`mi-shop-cat-tile ${categoryFilter === c.code ? 'is-active' : ''}`}
+                    onClick={() => setCategoryFilter(c.code)}
+                  >
+                    <span className="mi-shop-cat-icon">
+                      <CatIcon size={16} strokeWidth={1.75} />
+                    </span>
+                    <span className="mi-shop-cat-label">{c.categoryName.replace(/^วัสดุ/, '')}</span>
+                    <span className="mi-shop-cat-count">{count}</span>
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
