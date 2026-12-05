@@ -147,6 +147,8 @@ export function serializeRequisitionRow(req: Requisition): string[] {
     req.createdAt ?? '',
     req.updatedAt ?? '',
     req.receiverPosition ?? '',
+    req.issuerName ?? '',
+    req.issuerPosition ?? '',
   ];
 }
 
@@ -168,6 +170,8 @@ export function parseRequisitionRow(r: string[]): Requisition | null {
     requesterPosition: r[5] || '-',
     receiverName: optStr(r[6]),
     receiverPosition: optStr(r[15]),
+    issuerName: optStr(r[16]),
+    issuerPosition: optStr(r[17]),
     purpose: r[7] || 'เพื่อใช้ในการปฏิบัติราชการ',
     status: (r[8] || 'DRAFT') as Requisition['status'],
     lines,
@@ -416,6 +420,15 @@ export class GoogleSheetsInventoryRepository implements AsyncInventoryRepository
     }
 
     const tabs = await this.client.batchGet();
+    let reportSettings: InventoryDomainState['reportSettings'] = undefined;
+    const settingsRow = (tabs.Settings ?? []).find(r => r[0] === 'reportSettings');
+    if (settingsRow?.[1]) {
+      try {
+        reportSettings = JSON.parse(settingsRow[1]);
+      } catch {
+        reportSettings = undefined;
+      }
+    }
     const state = InventoryDomainStateSchema.parse({
       materials: tabs.Materials.map(parseMaterialRow).filter((x): x is MaterialItem => x !== null),
       lots: tabs.StockLots.map(parseStockLotRow).filter((x): x is StockLot => x !== null),
@@ -425,6 +438,7 @@ export class GoogleSheetsInventoryRepository implements AsyncInventoryRepository
       assetLoans: tabs.AssetLoans.map(parseAssetLoanRow).filter((x): x is AssetLoan => x !== null),
       staffDirectory: (tabs.StaffDirectory ?? []).map(parseStaffRow).filter((x): x is StaffMember => x !== null),
       lineBindings: (tabs.LineBindings ?? []).map(parseLineBindingRow).filter((x): x is LineBinding => x !== null),
+      reportSettings,
     });
 
     const version = Math.max(
@@ -480,6 +494,12 @@ export class GoogleSheetsInventoryRepository implements AsyncInventoryRepository
       {tab: 'AssetLoans', rows: validated.assetLoans.map(serializeAssetLoanRow)},
       {tab: 'StaffDirectory', rows: validated.staffDirectory.map(serializeStaffRow)},
       {tab: 'LineBindings', rows: (validated.lineBindings ?? []).map(serializeLineBindingRow)},
+      {
+        tab: 'Settings',
+        rows: validated.reportSettings
+          ? [['reportSettings', JSON.stringify(validated.reportSettings), new Date().toISOString()]]
+          : [],
+      },
     ];
 
     await this.client.replaceTabs(tabUpdates);

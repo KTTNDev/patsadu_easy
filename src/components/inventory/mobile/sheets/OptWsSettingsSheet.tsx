@@ -1,18 +1,24 @@
 'use client';
 import {useState} from 'react';
 import {Save, X} from 'lucide-react';
-import type {OptWsAgencyMeta} from '@/lib/inventory/types';
+import type {OptWsAgencyMeta, StaffMember} from '@/lib/inventory/types';
 
 interface Props {
   initial: OptWsAgencyMeta;
+  staffDirectory?: readonly StaffMember[];
   busy: boolean;
   onSave: (next: OptWsAgencyMeta) => Promise<void>;
   onClose: () => void;
 }
 
-export function OptWsSettingsSheet({initial, busy, onSave, onClose}: Props) {
-  const [form, setForm] = useState<OptWsAgencyMeta>({...initial});
+export function OptWsSettingsSheet({initial, staffDirectory = [], busy, onSave, onClose}: Props) {
+  const [form, setForm] = useState<OptWsAgencyMeta>({
+    ...initial,
+    defaultIssuerName: initial.defaultIssuerName || 'นางสาววีนัส ลิมปนะวิทย์',
+    defaultIssuerPosition: initial.defaultIssuerPosition || 'ผู้ช่วยเจ้าพนักงานธุรการ',
+  });
   const [error, setError] = useState('');
+  const activeStaff = staffDirectory.filter(s => s.isActive !== false);
 
   function setField<K extends keyof OptWsAgencyMeta>(key: K, value: OptWsAgencyMeta[K]) {
     setForm(prev => ({...prev, [key]: value}));
@@ -200,6 +206,61 @@ export function OptWsSettingsSheet({initial, busy, onSave, onClose}: Props) {
               value={form.executiveName}
               onChange={e => setField('executiveName', e.target.value)}
             />
+          </div>
+
+          <div style={{fontSize: '0.76rem', fontWeight: 700, color: '#52525b', marginTop: 8}}>
+            ผู้จ่ายวัสดุเริ่มต้น (สำหรับใบเบิกวัสดุใหม่ — ไม่กระทบใบเบิกเก่า)
+          </div>
+
+          {activeStaff.length > 0 && (
+            <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
+              {activeStaff.map(s => {
+                const selected = form.defaultIssuerName === s.fullName;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`mi-chip ${selected ? 'is-active' : ''}`}
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '0.78rem',
+                      borderRadius: 999,
+                      border: selected ? '1px solid #05386B' : '1px solid #CBD5E1',
+                      background: selected ? '#05386B' : '#F8FAFC',
+                      color: selected ? '#FFFFFF' : '#334155',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => {
+                      setField('defaultIssuerName', s.fullName);
+                      setField('defaultIssuerPosition', s.position);
+                    }}
+                  >
+                    {s.nickname || s.fullName}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8}}>
+            <div className="mi-field">
+              <label htmlFor="optws-issuer">ชื่อผู้จ่ายวัสดุ (ค่าเริ่มต้น)</label>
+              <input
+                id="optws-issuer"
+                value={form.defaultIssuerName ?? ''}
+                onChange={e => setField('defaultIssuerName', e.target.value)}
+                placeholder="นางสาววีนัส ลิมปนะวิทย์"
+              />
+            </div>
+            <div className="mi-field">
+              <label htmlFor="optws-issuer-pos">ตำแหน่งผู้จ่ายวัสดุ</label>
+              <input
+                id="optws-issuer-pos"
+                value={form.defaultIssuerPosition ?? ''}
+                onChange={e => setField('defaultIssuerPosition', e.target.value)}
+                placeholder="ผู้ช่วยเจ้าพนักงานธุรการ"
+              />
+            </div>
           </div>
         </div>
 

@@ -373,6 +373,8 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
           materials={state.materials}
           lots={state.lots}
           staffDirectory={state.staffDirectory}
+          defaultIssuerName={state.reportSettings?.defaultIssuerName}
+          defaultIssuerPosition={state.reportSettings?.defaultIssuerPosition}
           defaultDivision={division}
           defaultMunicipality={municipality}
           busy={busy}
@@ -517,6 +519,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
 
       {showSettingsSheet && (
         <OptWsSettingsSheet
+          staffDirectory={state.staffDirectory}
           initial={
             state.reportSettings ?? {
               divisionName: division,
@@ -534,6 +537,8 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
               financeDirectorName: '',
               clerkName: '',
               executiveName: '',
+              defaultIssuerName: 'นางสาววีนัส ลิมปนะวิทย์',
+              defaultIssuerPosition: 'ผู้ช่วยเจ้าพนักงานธุรการ',
             }
           }
           busy={busy}

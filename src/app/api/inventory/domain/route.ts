@@ -113,6 +113,8 @@ const ActionSchema = z.discriminatedUnion('action', [
     requesterPosition: z.string().trim().min(1),
     receiverName: z.string().optional(),
     receiverPosition: z.string().optional(),
+    issuerName: z.string().optional(),
+    issuerPosition: z.string().optional(),
     purpose: z.string().optional(),
     submitImmediately: z.boolean().default(true),
     lines: z.array(z.object({
@@ -308,6 +310,8 @@ export async function POST(request: Request) {
           requesterPosition: cmd.requesterPosition,
           receiverName: cmd.receiverName,
           receiverPosition: cmd.receiverPosition,
+          issuerName: cmd.issuerName,
+          issuerPosition: cmd.issuerPosition,
           purpose: cmd.purpose,
           lines: cmd.lines,
         });

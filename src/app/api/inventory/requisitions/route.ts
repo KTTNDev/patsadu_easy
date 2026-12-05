@@ -36,6 +36,8 @@ const CreateReqSchema = z.object({
   receiverName: z.string().max(160).optional(),
   receiverPosition: z.string().max(160).optional(),
   receiverId: z.string().optional(),
+  issuerName: z.string().max(160).optional(),
+  issuerPosition: z.string().max(160).optional(),
   purpose: z.string().max(400).optional(),
   mode: z.enum(['RESERVE', 'COMMIT_NOW']).default('RESERVE'),
   signedPhotoUrl: z.string().max(300).optional(),

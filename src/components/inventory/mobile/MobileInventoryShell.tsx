@@ -1265,6 +1265,8 @@ export function MobileInventoryShell() {
           materials={materials}
           activeLots={payload?.activeLots ?? []}
           staffDirectory={staffDirectory}
+          defaultIssuerName={payload?.reportSettings?.defaultIssuerName}
+          defaultIssuerPosition={payload?.reportSettings?.defaultIssuerPosition}
           busy={busy}
           onCreateStaff={handleCreateStaff}
           onOpenStaffDirectory={() => setStaffSheetOpen(true)}
@@ -1352,6 +1354,7 @@ export function MobileInventoryShell() {
 
       {settingsSheetOpen && (
         <OptWsSettingsSheet
+          staffDirectory={staffDirectory}
           initial={
             payload?.reportSettings ?? {
               divisionName: 'กองสวัสดิการสังคม',
@@ -1369,6 +1372,8 @@ export function MobileInventoryShell() {
               financeDirectorName: '',
               clerkName: '',
               executiveName: '',
+              defaultIssuerName: 'นางสาววีนัส ลิมปนะวิทย์',
+              defaultIssuerPosition: 'ผู้ช่วยเจ้าพนักงานธุรการ',
             }
           }
           busy={busy}

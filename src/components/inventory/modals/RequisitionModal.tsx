@@ -8,6 +8,8 @@ interface Props {
   materials: readonly MaterialItem[];
   lots: readonly StockLot[];
   staffDirectory?: readonly StaffMember[];
+  defaultIssuerName?: string;
+  defaultIssuerPosition?: string;
   defaultDivision: string;
   defaultMunicipality: string;
   busy: boolean;
@@ -22,6 +24,8 @@ export function RequisitionModal({
   materials,
   lots,
   staffDirectory = [],
+  defaultIssuerName = 'นางสาววีนัส ลิมปนะวิทย์',
+  defaultIssuerPosition = 'ผู้ช่วยเจ้าพนักงานธุรการ',
   defaultDivision,
   defaultMunicipality,
   busy,
@@ -53,6 +57,8 @@ export function RequisitionModal({
   const [receiverId, setReceiverId] = useState<string | undefined>(undefined);
   const [receiverName, setReceiverName] = useState('');
   const [receiverPosition, setReceiverPosition] = useState('');
+  const [issuerName, setIssuerName] = useState(defaultIssuerName);
+  const [issuerPosition, setIssuerPosition] = useState(defaultIssuerPosition);
   const [purpose, setPurpose] = useState(`เพื่อใช้ในการปฏิบัติราชการ งาน${defaultDivision} ${defaultMunicipality}`);
   const [lines, setLines] = useState<Array<{materialId: string; requestedQty: string}>>([
     {materialId: firstWithStock, requestedQty: '1'},
@@ -137,6 +143,8 @@ export function RequisitionModal({
           receiverId: receiverName.trim() ? receiverId : undefined,
           receiverName: receiverName.trim() || undefined,
           receiverPosition: receiverPosition.trim() || undefined,
+          issuerName: issuerName.trim() || undefined,
+          issuerPosition: issuerPosition.trim() || undefined,
           purpose: purpose.trim() || undefined,
           submitImmediately: true,
           lines: lines.map(l => ({
@@ -240,6 +248,51 @@ export function RequisitionModal({
               placeholder="เว้นว่าง = ใช้ตำแหน่งผู้เบิก"
             />
           </label>
+          <label className="inv-field">
+            <span>ผู้จ่ายวัสดุ</span>
+            <input
+              value={issuerName}
+              onChange={e => {
+                const val = e.target.value;
+                const matched = activeStaff.find(s => s.fullName === val);
+                setIssuerName(val);
+                if (matched) setIssuerPosition(matched.position);
+              }}
+              placeholder="นางสาววีนัส ลิมปนะวิทย์"
+            />
+          </label>
+          <label className="inv-field">
+            <span>ตำแหน่งผู้จ่ายวัสดุ</span>
+            <input
+              value={issuerPosition}
+              onChange={e => setIssuerPosition(e.target.value)}
+              placeholder="ผู้ช่วยเจ้าพนักงานธุรการ"
+            />
+          </label>
+          {activeStaff.length > 0 && (
+            <div className="inv-field inv-wide">
+              <span>เลือกผู้จ่ายวัสดุด่วน</span>
+              <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
+                {activeStaff.map(s => {
+                  const active = issuerName === s.fullName;
+                  return (
+                    <button
+                      key={`issuer-${s.id}`}
+                      type="button"
+                      className={`inv-btn inv-btn-sm ${active ? 'inv-btn-primary' : ''}`}
+                      title={`${s.fullName} — ${s.position}`}
+                      onClick={() => {
+                        setIssuerName(s.fullName);
+                        setIssuerPosition(s.position);
+                      }}
+                    >
+                      {s.nickname || s.fullName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <label className="inv-field inv-wide">
             <span>วัตถุประสงค์การเบิก</span>
             <input value={purpose} onChange={e => setPurpose(e.target.value)} />

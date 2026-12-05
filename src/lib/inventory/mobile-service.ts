@@ -434,6 +434,8 @@ export interface MobileQuickRequisitionInput {
   receiverName?: string;
   receiverPosition?: string;
   receiverId?: string;
+  issuerName?: string;
+  issuerPosition?: string;
   purpose?: string;
   mode: 'RESERVE' | 'COMMIT_NOW';
   signedPhotoUrl?: string;
@@ -457,6 +459,8 @@ export function createMobileRequisition(
     requesterPosition: input.requesterPosition?.trim() || 'เจ้าหน้าที่กองสวัสดิการสังคม',
     receiverName: input.receiverName?.trim() || undefined,
     receiverPosition: input.receiverPosition?.trim() || undefined,
+    issuerName: input.issuerName?.trim() || state.reportSettings?.defaultIssuerName?.trim() || 'นางสาววีนัส ลิมปนะวิทย์',
+    issuerPosition: input.issuerPosition?.trim() || state.reportSettings?.defaultIssuerPosition?.trim() || 'ผู้ช่วยเจ้าพนักงานธุรการ',
     purpose: input.purpose?.trim() || 'เบิกวัสดุเพื่อใช้ในการปฏิบัติราชการ (บันทึกจากมือถือ)',
     lines: input.lines,
   });

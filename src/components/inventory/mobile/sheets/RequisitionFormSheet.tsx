@@ -14,6 +14,8 @@ interface Props {
   materials: MobileMaterialSummary[];
   activeLots: StockLot[];
   staffDirectory: StaffMember[];
+  defaultIssuerName?: string;
+  defaultIssuerPosition?: string;
   busy: boolean;
   onCreateStaff: (input: {
     fullName: string;
@@ -29,6 +31,8 @@ interface Props {
     receiverName?: string;
     receiverPosition?: string;
     receiverId?: string;
+    issuerName?: string;
+    issuerPosition?: string;
     purpose: string;
     mode: 'RESERVE' | 'COMMIT_NOW';
     lines: Array<{materialId: string; requestedQty: number}>;
@@ -57,6 +61,8 @@ export function RequisitionFormSheet({
   materials,
   activeLots,
   staffDirectory,
+  defaultIssuerName = 'นางสาววีนัส ลิมปนะวิทย์',
+  defaultIssuerPosition = 'ผู้ช่วยเจ้าพนักงานธุรการ',
   busy,
   onCreateStaff,
   onOpenStaffDirectory,
@@ -86,6 +92,13 @@ export function RequisitionFormSheet({
     editingRequisition?.receiverPosition ?? '',
   );
   const [receiverId, setReceiverId] = useState<string | undefined>(editingRequisition?.receiverId);
+  const [issuerName, setIssuerName] = useState(
+    editingRequisition?.issuerName ?? defaultIssuerName,
+  );
+  const [issuerPosition, setIssuerPosition] = useState(
+    editingRequisition?.issuerPosition ?? defaultIssuerPosition,
+  );
+  const [showIssuerPicker, setShowIssuerPicker] = useState(false);
   const [purpose, setPurpose] = useState(
     editingRequisition?.purpose ?? 'เพื่อใช้ในการปฏิบัติราชการ กองสวัสดิการสังคม',
   );
@@ -229,6 +242,8 @@ export function RequisitionFormSheet({
         receiverName: sameReceiver ? undefined : receiverName.trim() || undefined,
         receiverPosition: sameReceiver ? undefined : receiverPosition.trim() || undefined,
         receiverId: sameReceiver ? undefined : receiverId,
+        issuerName: issuerName.trim() || undefined,
+        issuerPosition: issuerPosition.trim() || undefined,
         purpose: purpose.trim(),
         mode: submitMode,
         lines,
@@ -343,6 +358,36 @@ export function RequisitionFormSheet({
               </div>
             </>
           )}
+
+          <div className="mi-field">
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+              <label style={{margin: 0}}>ผู้จ่ายวัสดุ: <strong style={{color: '#0f172a'}}>{issuerName || 'นางสาววีนัส ลิมปนะวิทย์'}</strong></label>
+              <button
+                type="button"
+                className="mi-btn mi-btn-ghost"
+                style={{padding: '2px 8px', minHeight: 26, fontSize: '0.75rem'}}
+                onClick={() => setShowIssuerPicker(v => !v)}
+              >
+                {showIssuerPicker ? 'ซ่อน' : 'เปลี่ยนผู้จ่าย'}
+              </button>
+            </div>
+            {showIssuerPicker && (
+              <div style={{marginTop: 6, display: 'grid', gap: 6}}>
+                <StaffQuickPicker
+                  label="เลือกผู้จ่ายวัสดุ"
+                  inputId="mi-req-issuer"
+                  staffDirectory={staffDirectory}
+                  selectedName={issuerName}
+                  onSelect={st => {
+                    setIssuerName(st.fullName);
+                    setIssuerPosition(st.position);
+                  }}
+                  onCreateStaff={onCreateStaff}
+                  busy={busy}
+                />
+              </div>
+            )}
+          </div>
 
           <div className="mi-field">
             <label htmlFor="mi-req-purpose">วัตถุประสงค์</label>

@@ -9,6 +9,7 @@ export const INVENTORY_SHEET_TABS = [
   'AuthorizedUsers',
   'AuditLog',
   'LineBindings',
+  'Settings',
 ] as const;
 
 export type InventorySheetTab = (typeof INVENTORY_SHEET_TABS)[number];
@@ -67,6 +68,8 @@ export const SHEET_HEADERS: Record<InventorySheetTab, readonly string[]> = {
     'createdAt',
     'updatedAt',
     'receiverPosition',
+    'issuerName',
+    'issuerPosition',
   ],
   LedgerEntries: [
     'id',
@@ -166,6 +169,11 @@ export const SHEET_HEADERS: Record<InventorySheetTab, readonly string[]> = {
     'notifyLowStock',
     'linkedAt',
     'isActive',
+  ],
+  Settings: [
+    'key',
+    'valueJson',
+    'updatedAt',
   ],
 };
 

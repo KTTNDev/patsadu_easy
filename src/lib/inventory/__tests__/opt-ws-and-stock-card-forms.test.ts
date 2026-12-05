@@ -53,6 +53,8 @@ function makeMultiLotState(): InventoryDomainState {
       financeDirectorName: 'นางสาวการคลัง ทดสอบ',
       clerkName: 'นายปลัด ทดสอบ',
       executiveName: 'นายนายก ทดสอบ',
+      defaultIssuerName: 'นางสาววีนัส ลิมปนะวิทย์',
+      defaultIssuerPosition: 'ผู้ช่วยเจ้าพนักงานธุรการ',
     },
   };
 

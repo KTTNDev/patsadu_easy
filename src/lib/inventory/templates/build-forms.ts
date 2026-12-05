@@ -44,8 +44,8 @@ export interface InventoryFormContext {
 const DEFAULT_SIGNATORIES: SignatoryChain = {
   procurementOfficer: {
     id: 'officer',
-    fullName: 'นายกิตตินันท์ พลรบ',
-    position: 'เจ้าพนักงานธุรการปฏิบัติงาน',
+    fullName: 'นางสาววีนัส ลิมปนะวิทย์',
+    position: 'ผู้ช่วยเจ้าพนักงานธุรการ',
   },
   divisionDirector: {
     id: 'director',
@@ -276,7 +276,22 @@ export function buildInv01RequisitionForm(
         positionLines: requesterPositionText ? [thaiText(requesterPositionText)] : [],
       },
       approver: toSig('ผู้อนุมัติ', sigs.divisionDirector),
-      issuer: toSig('ผู้จ่ายวัสดุ', sigs.procurementOfficer),
+      issuer: (() => {
+        const customName =
+          requisition.issuerName?.trim() ||
+          state.reportSettings?.defaultIssuerName?.trim();
+        const customPos =
+          requisition.issuerPosition?.trim() ||
+          state.reportSettings?.defaultIssuerPosition?.trim();
+        if (customName) {
+          return {
+            roleLabel: 'ผู้จ่ายวัสดุ',
+            fullName: thaiText(customName),
+            positionLines: customPos ? [thaiText(customPos)] : [],
+          };
+        }
+        return toSig('ผู้จ่ายวัสดุ', sigs.procurementOfficer);
+      })(),
       receiver: {
         roleLabel: 'ผู้รับของ',
         fullName: thaiText(receiverName),
@@ -1027,6 +1042,8 @@ export function resolveOptWsAgencyMeta(
     financeDirectorName: saved.financeDirectorName || fallback.financeDirectorName,
     clerkName: saved.clerkName || fallback.clerkName,
     executiveName: saved.executiveName || fallback.executiveName,
+    defaultIssuerName: saved.defaultIssuerName || fallback.defaultIssuerName,
+    defaultIssuerPosition: saved.defaultIssuerPosition || fallback.defaultIssuerPosition,
   };
 }
 

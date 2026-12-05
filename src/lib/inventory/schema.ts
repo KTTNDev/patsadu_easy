@@ -94,6 +94,8 @@ export const RequisitionSchema = z.object({
   receiverName: z.string().optional(),
   receiverPosition: z.string().optional(),
   receiverId: z.string().optional(),
+  issuerName: z.string().optional(),
+  issuerPosition: z.string().optional(),
   purpose: z.string().default('เพื่อใช้ในการปฏิบัติราชการ งานกองสวัสดิการสังคม เทศบาลตำบลฉลอง'),
   status: RequisitionStatusSchema,
   lines: z.array(RequisitionLineSchema).min(1),
@@ -224,6 +226,8 @@ export const OptWsAgencyMetaSchema = z.object({
   financeDirectorName: z.string().default(''),
   clerkName: z.string().default(''),
   executiveName: z.string().default(''),
+  defaultIssuerName: z.string().default('นางสาววีนัส ลิมปนะวิทย์'),
+  defaultIssuerPosition: z.string().default('ผู้ช่วยเจ้าพนักงานธุรการ'),
 });
 
 export const LineBindingSchema = z.object({

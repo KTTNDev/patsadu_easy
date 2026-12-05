@@ -245,6 +245,8 @@ export interface CreateRequisitionDraftInput {
   requesterPosition: string;
   receiverName?: string;
   receiverPosition?: string;
+  issuerName?: string;
+  issuerPosition?: string;
   purpose?: string;
   lines: ReadonlyArray<{
     id?: string;
@@ -286,6 +288,8 @@ export function createRequisitionDraft(
     requesterPosition: input.requesterPosition,
     receiverName: input.receiverName?.trim() || undefined,
     receiverPosition: input.receiverPosition?.trim() || undefined,
+    issuerName: input.issuerName?.trim() || state.reportSettings?.defaultIssuerName?.trim() || 'นางสาววีนัส ลิมปนะวิทย์',
+    issuerPosition: input.issuerPosition?.trim() || state.reportSettings?.defaultIssuerPosition?.trim() || 'ผู้ช่วยเจ้าพนักงานธุรการ',
     purpose: input.purpose,
     status: 'DRAFT',
     lines,
@@ -311,7 +315,7 @@ export function assertRequisitionMutable(requisition: Pick<Requisition, 'status'
 export function updateRequisitionDraft(
   state: InventoryDomainState,
   requisitionId: string,
-  patch: Partial<Pick<Requisition, 'requestDate' | 'requesterName' | 'requesterPosition' | 'receiverName' | 'receiverPosition' | 'purpose' | 'requisitionRunningNo'>>,
+  patch: Partial<Pick<Requisition, 'requestDate' | 'requesterName' | 'requesterPosition' | 'receiverName' | 'receiverPosition' | 'issuerName' | 'issuerPosition' | 'purpose' | 'requisitionRunningNo'>>,
 ): {state: InventoryDomainState; requisition: Requisition} {
   const existing = state.requisitions.find(r => r.id === requisitionId);
   if (!existing) throw new Error(`ไม่พบใบเบิกวัสดุรหัส ${requisitionId}`);
