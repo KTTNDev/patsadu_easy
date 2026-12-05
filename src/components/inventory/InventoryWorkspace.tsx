@@ -316,6 +316,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
         <RequisitionModal
           materials={state.materials}
           lots={state.lots}
+          staffDirectory={state.staffDirectory}
           defaultDivision={division}
           defaultMunicipality={municipality}
           busy={busy}

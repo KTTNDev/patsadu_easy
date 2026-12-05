@@ -69,18 +69,7 @@ export async function POST(request: Request) {
     const repo = getActiveInventoryRepository();
     let createdStaffId = '';
     const record = await repo.update(state => {
-      // Seed default staff on first write if directory was completely empty
-      let working = state;
-      if (working.staffDirectory.length === 0) {
-        working = {
-          ...working,
-          staffDirectory: DEFAULT_DIVISION_STAFF.map((s, idx) => ({
-            ...s,
-            id: `seed-staff-${idx + 1}`,
-          })),
-        };
-      }
-      const res = createStaffMember(working, input);
+      const res = createStaffMember(state, input);
       createdStaffId = res.staff.id;
       return res.state;
     });
@@ -109,7 +98,7 @@ export async function PATCH(request: Request) {
     const repo = getActiveInventoryRepository();
     const record = await repo.update(state => {
       let working = state;
-      if (working.staffDirectory.length === 0) {
+      if (working.staffDirectory.length === 0 && id.startsWith('seed-staff-')) {
         working = {
           ...working,
           staffDirectory: DEFAULT_DIVISION_STAFF.map((s, idx) => ({
@@ -144,7 +133,7 @@ export async function DELETE(request: Request) {
     let action: 'DELETED' | 'DEACTIVATED' = 'DELETED';
     const record = await repo.update(state => {
       let working = state;
-      if (working.staffDirectory.length === 0) {
+      if (working.staffDirectory.length === 0 && id.startsWith('seed-staff-')) {
         working = {
           ...working,
           staffDirectory: DEFAULT_DIVISION_STAFF.map((s, idx) => ({

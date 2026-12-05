@@ -1,12 +1,13 @@
 'use client';
 import {useMemo,useState} from 'react';
 import {getMaterialStockTotals,InsufficientStockError,previewFifoAllocation,round2} from '@/lib/inventory/fifo-engine';
-import type {MaterialItem,StockLot} from '@/lib/inventory/types';
+import type {MaterialItem,StaffMember,StockLot} from '@/lib/inventory/types';
 import {currentThaiFiscalYear,formatBaht,todayIso} from '../client-api';
 
 interface Props {
   materials: readonly MaterialItem[];
   lots: readonly StockLot[];
+  staffDirectory?: readonly StaffMember[];
   defaultDivision: string;
   defaultMunicipality: string;
   busy: boolean;
@@ -20,12 +21,17 @@ interface Props {
 export function RequisitionModal({
   materials,
   lots,
+  staffDirectory = [],
   defaultDivision,
   defaultMunicipality,
   busy,
   onClose,
   onSubmit,
 }: Props) {
+  const activeStaff = useMemo(
+    () => staffDirectory.filter(s => s.isActive !== false),
+    [staffDirectory],
+  );
   const availableMaterials = useMemo(
     () =>
       materials.map(m => ({
@@ -39,8 +45,12 @@ export function RequisitionModal({
   const [fiscalYearBE, setFiscalYearBE] = useState(String(currentThaiFiscalYear()));
   const [runningNo, setRunningNo] = useState('');
   const [requestDate, setRequestDate] = useState(todayIso());
-  const [requesterName, setRequesterName] = useState('');
-  const [requesterPosition, setRequesterPosition] = useState('นักพัฒนาชุมชนปฏิบัติการ');
+  const [requesterId, setRequesterId] = useState<string | undefined>(activeStaff[0]?.id);
+  const [requesterName, setRequesterName] = useState(activeStaff[0]?.fullName ?? '');
+  const [requesterPosition, setRequesterPosition] = useState(
+    activeStaff[0]?.position ?? 'เจ้าหน้าที่กองสวัสดิการสังคม',
+  );
+  const [receiverId, setReceiverId] = useState<string | undefined>(undefined);
   const [receiverName, setReceiverName] = useState('');
   const [receiverPosition, setReceiverPosition] = useState('');
   const [purpose, setPurpose] = useState(`เพื่อใช้ในการปฏิบัติราชการ งาน${defaultDivision} ${defaultMunicipality}`);
@@ -121,8 +131,10 @@ export function RequisitionModal({
           requisitionRunningNo: runningNo.trim() || undefined,
           fiscalYearBE: Number(fiscalYearBE),
           requestDate,
+          requesterId,
           requesterName: requesterName.trim(),
           requesterPosition: requesterPosition.trim(),
+          receiverId: receiverName.trim() ? receiverId : undefined,
           receiverName: receiverName.trim() || undefined,
           receiverPosition: receiverPosition.trim() || undefined,
           purpose: purpose.trim() || undefined,
@@ -162,9 +174,46 @@ export function RequisitionModal({
             <span>วันที่เบิก</span>
             <input type="date" value={requestDate} onChange={e => setRequestDate(e.target.value)} />
           </label>
+          {activeStaff.length > 0 && (
+            <label className="inv-field inv-wide">
+              <span>เลือกผู้เบิกจากรายชื่อเจ้าหน้าที่ (DB)</span>
+              <select
+                value={requesterId ?? ''}
+                onChange={e => {
+                  const picked = activeStaff.find(s => s.id === e.target.value);
+                  if (picked) {
+                    setRequesterId(picked.id);
+                    setRequesterName(picked.fullName);
+                    setRequesterPosition(picked.position);
+                  } else {
+                    setRequesterId(undefined);
+                  }
+                }}
+              >
+                <option value="">-- เลือกจากฐานข้อมูลรายชื่อ ({activeStaff.length} คน) --</option>
+                {activeStaff.map(s => (
+                  <option key={s.id} value={s.id}>
+                    {s.fullName}
+                    {s.nickname ? ` (${s.nickname})` : ''} — {s.position}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="inv-field">
             <span>ชื่อผู้เบิก</span>
-            <input required value={requesterName} onChange={e => setRequesterName(e.target.value)} placeholder="เช่น นางสาวณกัญญา ดีเบา" />
+            <input
+              required
+              value={requesterName}
+              onChange={e => {
+                const val = e.target.value;
+                const matched = activeStaff.find(s => s.fullName === val);
+                setRequesterName(val);
+                setRequesterId(matched?.id);
+                if (matched) setRequesterPosition(matched.position);
+              }}
+              placeholder="พิมพ์หรือเลือกชื่อผู้เบิก"
+            />
           </label>
           <label className="inv-field">
             <span>ตำแหน่งผู้เบิก</span>
@@ -172,7 +221,17 @@ export function RequisitionModal({
           </label>
           <label className="inv-field">
             <span>ผู้รับของ (ถ้ามี / รับแทน)</span>
-            <input value={receiverName} onChange={e => setReceiverName(e.target.value)} placeholder="เว้นว่าง = ใช้ชื่อผู้เบิก" />
+            <input
+              value={receiverName}
+              onChange={e => {
+                const val = e.target.value;
+                const matched = activeStaff.find(s => s.fullName === val);
+                setReceiverName(val);
+                setReceiverId(matched?.id);
+                if (matched) setReceiverPosition(matched.position);
+              }}
+              placeholder="เว้นว่าง = ใช้ชื่อผู้เบิก"
+            />
           </label>
           <label className="inv-field">
             <span>ตำแหน่งผู้รับของ</span>

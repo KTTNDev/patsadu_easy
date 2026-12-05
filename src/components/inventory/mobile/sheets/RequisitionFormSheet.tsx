@@ -1,5 +1,5 @@
 'use client';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {CheckCircle2, Clock, PlusCircle, Trash2, X} from 'lucide-react';
 import {previewFifoAllocation} from '@/lib/inventory/fifo-engine';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
@@ -105,6 +105,41 @@ export function RequisitionFormSheet({
   const [addingItem, setAddingItem] = useState(false);
   const [addItemSearch, setAddItemSearch] = useState('');
   const [error, setError] = useState('');
+
+  // Keep selected requester/receiver synchronized with live StaffDirectory (DB) updates
+  useEffect(() => {
+    if (mode !== 'create') return;
+    if (requesterId) {
+      const matched = staffDirectory.find(s => s.id === requesterId);
+      if (matched) {
+        setRequesterName(matched.fullName);
+        setRequesterPosition(matched.position);
+      } else {
+        const next = staffDirectory[0];
+        setRequesterId(next?.id);
+        setRequesterName(next?.fullName ?? '');
+        setRequesterPosition(next?.position ?? 'เจ้าหน้าที่กองสวัสดิการสังคม');
+      }
+    } else if (!requesterName.trim() && staffDirectory.length > 0) {
+      const next = staffDirectory[0]!;
+      setRequesterId(next.id);
+      setRequesterName(next.fullName);
+      setRequesterPosition(next.position);
+    }
+  }, [staffDirectory, mode, requesterId, requesterName]);
+
+  useEffect(() => {
+    if (mode !== 'create' || sameReceiver || !receiverId) return;
+    const matched = staffDirectory.find(s => s.id === receiverId);
+    if (matched) {
+      setReceiverName(matched.fullName);
+      setReceiverPosition(matched.position);
+    } else {
+      setReceiverId(undefined);
+      setReceiverName('');
+      setReceiverPosition('');
+    }
+  }, [staffDirectory, mode, sameReceiver, receiverId]);
 
   const byId = useMemo(() => new Map(materials.map(m => [m.id, m])), [materials]);
 

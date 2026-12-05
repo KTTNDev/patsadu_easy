@@ -54,7 +54,13 @@ export function StaffQuickPicker({
   const [localError, setLocalError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const topFrequent = useMemo(() => staffDirectory.slice(0, 5), [staffDirectory]);
+  const topFrequent = useMemo(() => staffDirectory.slice(0, 6), [staffDirectory]);
+  const selectedStaff = useMemo(
+    () =>
+      (selectedId ? staffDirectory.find(s => s.id === selectedId) : undefined) ??
+      staffDirectory.find(s => s.fullName === selectedName),
+    [staffDirectory, selectedId, selectedName],
+  );
 
   async function handleAddInline() {
     setLocalError('');
@@ -125,11 +131,44 @@ export function StaffQuickPicker({
         </div>
       )}
 
+      {staffDirectory.length > 0 && (
+        <select
+          aria-label={`เลือกจากฐานข้อมูล (${label})`}
+          value={selectedStaff?.id ?? ''}
+          onChange={e => {
+            const picked = staffDirectory.find(s => s.id === e.target.value);
+            if (picked) {
+              onSelect({id: picked.id, fullName: picked.fullName, position: picked.position});
+            }
+          }}
+          style={{
+            width: '100%',
+            minHeight: 42,
+            padding: '8px 10px',
+            borderRadius: 10,
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+            fontSize: '0.88rem',
+            color: '#0f172a',
+          }}
+        >
+          <option value="">
+            -- เลือกจากรายชื่อในฐานข้อมูล ({staffDirectory.length} คน) --
+          </option>
+          {staffDirectory.map(s => (
+            <option key={s.id} value={s.id}>
+              {s.fullName}
+              {s.nickname ? ` (${s.nickname})` : ''} — {s.position}
+            </option>
+          ))}
+        </select>
+      )}
+
       <input
         id={inputId}
         list={`${inputId}-datalist`}
         value={selectedName}
-        placeholder="ค้นหาหรือพิมพ์ชื่อ-สกุลเจ้าหน้าที่..."
+        placeholder="หรือพิมพ์ชื่อ-สกุลเจ้าหน้าที่..."
         onChange={e => {
           const val = e.target.value;
           const match = staffDirectory.find(s => s.fullName === val);
@@ -148,6 +187,11 @@ export function StaffQuickPicker({
           fontSize: '0.9rem',
         }}
       />
+      {selectedStaff && (
+        <div style={{fontSize: '0.75rem', color: '#475569'}}>
+          ตำแหน่ง: {selectedStaff.position} · {selectedStaff.subUnit}
+        </div>
+      )}
       <datalist id={`${inputId}-datalist`}>
         {staffDirectory.map(s => (
           <option key={s.id} value={s.fullName}>
