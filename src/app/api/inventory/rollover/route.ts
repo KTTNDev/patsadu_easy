@@ -10,7 +10,7 @@ import {
   rolloverFiscalYear,
 } from '@/lib/inventory/fifo-engine';
 import {buildMobileSyncPayload} from '@/lib/inventory/mobile-service';
-import {recordInventoryAudit} from '@/lib/inventory/security-service';
+import {recordInventoryAudit, resolveActorFromRequest} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 
 export const runtime = 'nodejs';
@@ -23,6 +23,13 @@ const RolloverSchema = z.object({
 export async function POST(request: Request) {
   try {
     await guardExportRequest(request);
+    const actor = await resolveActorFromRequest(request);
+    if (actor.role !== 'ADMIN') {
+      return Response.json(
+        {error: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่สามารถปิดยอดสิ้นปีงบประมาณได้'},
+        {status: 403, headers: PRIVATE_HEADERS},
+      );
+    }
     const {fromFiscalYearBE, toFiscalYearBE} = RolloverSchema.parse(
       await readExportJson(request),
     );

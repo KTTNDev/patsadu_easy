@@ -429,6 +429,50 @@ describe('Phase 23: LINE LIFF Auth, LineBindings, Webhook & Fail-Open Notificati
 
     // Follow welcome guide
     expect(JSON.stringify(res.replies[6]?.[0])).toContain('ผู้ช่วยคลังพัสดุฉลอง');
+
+    // Security check: Unbound stranger MUST be blocked from reading stock, summary, timeline, and VOOM draft
+    const strangerBody = JSON.stringify({
+      events: [
+        {
+          type: 'message',
+          replyToken: 'rt-str-1',
+          source: {userId: 'U_STRANGER_999'},
+          message: {type: 'text', text: 'กระดาษเหลือเท่าไหร่'},
+        },
+        {
+          type: 'message',
+          replyToken: 'rt-str-2',
+          source: {userId: 'U_STRANGER_999'},
+          message: {type: 'text', text: 'สรุปยอด'},
+        },
+        {
+          type: 'message',
+          replyToken: 'rt-str-3',
+          source: {userId: 'U_STRANGER_999'},
+          message: {type: 'text', text: 'ไทม์ไลน์ล่าสุด'},
+        },
+        {
+          type: 'postback',
+          replyToken: 'rt-str-4',
+          source: {userId: 'U_STRANGER_999'},
+          postback: {data: 'action=VOOM_DRAFT'},
+        },
+      ],
+    });
+    const strangerRes = await processLineWebhookPayload(
+      strangerBody,
+      signBody(strangerBody),
+      req,
+      {channelSecret: TEST_SECRET},
+    );
+    expect(strangerRes.status).toBe(200);
+    expect(strangerRes.replies).toHaveLength(4);
+    for (const r of strangerRes.replies) {
+      const json = JSON.stringify(r[0]);
+      expect(json).toContain('จำกัดสิทธิ์เฉพาะเจ้าหน้าที่');
+      expect(json).not.toContain('กระดาษถ่ายเอกสาร A4');
+      expect(json).not.toContain('เครื่องคอมพิวเตอร์ตั้งโต๊ะ Dell');
+    }
   });
 
   it('executes fail-open when LINE_CHANNEL_ACCESS_TOKEN is unset', () => {

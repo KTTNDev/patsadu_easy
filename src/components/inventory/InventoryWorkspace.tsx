@@ -542,7 +542,7 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
             setError('');
             try {
               const res = await fetch('/api/inventory/settings', {
-                method: 'POST',
+                method: 'PATCH',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(meta),
               });

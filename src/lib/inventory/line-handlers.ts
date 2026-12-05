@@ -20,6 +20,7 @@ import {
   buildMaterialSearchCarouselFlex,
   buildPendingRequisitionsFlex,
   buildPeriodSummaryFlex,
+  buildUnboundAccountFlex,
   buildVoomAnnouncementDraftText,
   replyLineMessage,
   verifyLineIdToken,
@@ -530,6 +531,17 @@ export async function processLineWebhookPayload(
         continue;
       }
 
+      // Security gate: only bound active staff may query internal stock, budget, timeline, or assets
+      const isBoundStaff = (state.lineBindings ?? []).some(
+        b => b.isActive && b.lineUserId === lineUserId,
+      );
+      if (!isBoundStaff) {
+        const unboundMsg: LineMessagePayload[] = [buildUnboundAccountFlex()];
+        replies.push(unboundMsg);
+        if (replyToken) await replyLineMessage(replyToken, unboundMsg, options);
+        continue;
+      }
+
       if (intent.type === 'TIMELINE') {
         const timelineEvents = collectInventoryTimelineEvents(state);
         const messages: LineMessagePayload[] = [buildActivityTimelineFlex(timelineEvents)];
@@ -689,6 +701,15 @@ export async function processLineWebhookPayload(
 
       if (action === 'VOOM_DRAFT') {
         const record = await repo.load();
+        const isBoundStaff = (record.data.lineBindings ?? []).some(
+          b => b.isActive && b.lineUserId === lineUserId,
+        );
+        if (!isBoundStaff) {
+          const unboundMsg: LineMessagePayload[] = [buildUnboundAccountFlex()];
+          replies.push(unboundMsg);
+          if (replyToken) await replyLineMessage(replyToken, unboundMsg, options);
+          continue;
+        }
         const draftText = buildVoomAnnouncementDraftText(record.data);
         const messages: LineMessagePayload[] = [
           {

@@ -22,6 +22,15 @@ export function resolvePinAuthSecret(
 ): string {
   const configured = env.INVENTORY_AUTH_SECRET?.trim() || env.SESSION_SECRET?.trim();
   if (configured && configured.length >= 16) return configured;
+  // Derive a non-public deployment secret from runtime credentials if dedicated auth secret wasn't set
+  const derivedParts = [
+    env.LINE_CHANNEL_SECRET?.trim(),
+    env.GOOGLE_CLIENT_SECRET?.trim(),
+    env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim(),
+  ].filter((v): v is string => Boolean(v));
+  if (derivedParts.length > 0) {
+    return `sarabun-derived:${derivedParts.join(':')}`;
+  }
   return 'sarabun-inventory-pin-default-secret-32chars';
 }
 

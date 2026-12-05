@@ -6,6 +6,7 @@ import {
 } from '@/lib/procurement/exporters/api';
 import {buildMobileSyncPayload} from '@/lib/inventory/mobile-service';
 import {OptWsAgencyMetaSchema} from '@/lib/inventory/schema';
+import {recordInventoryAudit, resolveActorFromRequest} from '@/lib/inventory/security-service';
 import {
   getActiveInventoryRepository,
   resolveInventoryContext,
@@ -29,6 +30,13 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     await guardExportRequest(request);
+    const actor = await resolveActorFromRequest(request);
+    if (actor.role !== 'ADMIN') {
+      return Response.json(
+        {error: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่สามารถแก้ไขหัวแบบฟอร์มและผู้ลงนามได้'},
+        {status: 403, headers: PRIVATE_HEADERS},
+      );
+    }
     const body = await readExportJson(request);
     const parsed = OptWsAgencyMetaSchema.partial().parse(body);
     const repo = getActiveInventoryRepository();
@@ -39,6 +47,12 @@ export async function PATCH(request: Request) {
         ...state,
         reportSettings: OptWsAgencyMetaSchema.parse({...current, ...parsed}),
       };
+    });
+    await recordInventoryAudit(request, {
+      action: 'UPDATE',
+      entityType: 'SETTINGS',
+      entityId: 'reportSettings',
+      summary: 'อัปเดตข้อมูลหัวแบบฟอร์มและผู้ลงนาม 4 ตำแหน่ง อปท.',
     });
     return Response.json(
       {

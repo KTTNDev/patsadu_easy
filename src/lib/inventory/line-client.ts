@@ -940,6 +940,67 @@ export function buildAssetSearchCarouselFlex(
   };
 }
 
+export function buildUnboundAccountFlex(): LineFlexMessage {
+  return {
+    type: 'flex',
+    altText: 'กรุณาผูกบัญชีเจ้าหน้าที่ผ่าน LINE ก่อนตรวจสอบข้อมูลคลังพัสดุ',
+    contents: {
+      type: 'bubble',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: LINE_NAVY,
+        contents: [
+          {
+            type: 'text',
+            text: 'จำกัดสิทธิ์เฉพาะเจ้าหน้าที่',
+            color: '#FFFFFF',
+            weight: 'bold',
+            size: 'sm',
+          },
+          {
+            type: 'text',
+            text: 'คลังพัสดุฉลอง · ยืนยันตัวตนครั้งแรก',
+            color: '#CBD5E1',
+            size: 'xxs',
+          },
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        contents: [
+          {
+            type: 'text',
+            text: 'บัญชี LINE ของคุณยังไม่ได้ผูกกับรายชื่อเจ้าหน้าที่ในระบบ กรุณากดปุ่มด้านล่างเพื่อผูกบัญชี 1 ครั้งก่อนสอบถามยอดพัสดุและรายงานครับ',
+            size: 'xs',
+            color: LINE_INK,
+            wrap: true,
+          },
+        ],
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: LINE_NAVY,
+            height: 'sm',
+            action: {
+              type: 'uri',
+              label: 'ผูกบัญชีเจ้าหน้าที่',
+              uri: buildLiffDeepLink({tab: 'withdraw'}),
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
 export function buildBotHelpFlex(): LineFlexMessage {
   const item = (cmd: string, desc: string) => ({
     type: 'box',
