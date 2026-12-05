@@ -508,40 +508,17 @@ export function RequisitionFormSheet({
 
         <div className="mi-sheet-foot">
           {mode === 'create' ? (
-            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%'}}>
-              <button
-                type="button"
-                className="mi-btn"
-                aria-label="จองยอดรอเซ็น"
-                disabled={busy || hasError}
-                onClick={() => void handleCreate('RESERVE')}
-                style={{
-                  background: '#FFFBEB',
-                  borderColor: '#F59E0B',
-                  color: '#B45309',
-                  fontWeight: 700,
-                }}
-              >
-                <Clock size={16} />
-                {busy ? 'บันทึก…' : 'จองรอเซ็น'}
-              </button>
-              <button
-                type="button"
-                className="mi-btn mi-btn-success"
-                aria-label="ยืนยันตัดสต๊อกทันที"
-                disabled={busy || hasError}
-                onClick={() => void handleCreate('COMMIT_NOW')}
-                style={{
-                  background: '#0F766E',
-                  borderColor: '#0F766E',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                }}
-              >
-                <CheckCircle2 size={16} />
-                ตัดสต๊อกเลย
-              </button>
-            </div>
+            <button
+              type="button"
+              className="mi-btn mi-btn-primary"
+              aria-label="จองยอดรอเซ็น"
+              disabled={busy || hasError}
+              onClick={() => void handleCreate('RESERVE')}
+              style={{width: '100%', fontWeight: 700}}
+            >
+              <Clock size={16} />
+              {busy ? 'กำลังบันทึก…' : 'สร้างใบเบิก'}
+            </button>
           ) : (
             <div style={{display: 'grid', gridTemplateColumns: editingRequisition && onDeleteRequisition ? '1fr auto' : '1fr', gap: 8, width: '100%'}}>
               <button

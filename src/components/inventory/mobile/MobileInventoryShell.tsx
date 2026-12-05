@@ -1109,6 +1109,7 @@ export function MobileInventoryShell() {
             viewTab={manageViewTab}
             onViewTabChange={setManageViewTab}
             pendingRequisitions={payload?.pendingRequisitions ?? []}
+            allRequisitions={payload?.requisitions ?? []}
             busy={busy}
             initialSubTab={inspectSubTab}
             onOpenIntake={matId => {

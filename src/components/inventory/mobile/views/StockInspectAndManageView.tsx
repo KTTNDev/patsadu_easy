@@ -27,6 +27,7 @@ interface Props {
   viewTab: InventoryViewTab;
   onViewTabChange: (tab: InventoryViewTab) => void;
   pendingRequisitions: Requisition[];
+  allRequisitions?: Requisition[];
   busy: boolean;
   initialSubTab?: InspectSubTab;
   onOpenIntake: (materialId?: string) => void;
@@ -56,6 +57,7 @@ export function StockInspectAndManageView({
   viewTab,
   onViewTabChange,
   pendingRequisitions,
+  allRequisitions = [],
   busy,
   initialSubTab = 'cycle',
   onOpenIntake,
@@ -361,6 +363,7 @@ export function StockInspectAndManageView({
       {subTab === 'pending' && (
         <PendingQueueView
           requisitions={pendingRequisitions}
+          allRequisitions={allRequisitions}
           materials={allMaterials}
           busy={busy}
           onUploadSignedPhoto={onUploadSignedPhoto}

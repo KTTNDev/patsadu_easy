@@ -1,12 +1,13 @@
 'use client';
-import {useState} from 'react';
-import {Camera, CheckCircle2, ClipboardCheck, Edit3, Printer, XCircle} from 'lucide-react';
+import {useMemo, useState} from 'react';
+import {Camera, CheckCircle2, ClipboardCheck, Edit3, History, Printer, Search, XCircle} from 'lucide-react';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import type {Requisition} from '@/lib/inventory/types';
 import {ItemPhotoThumb} from '../components/ItemPhotoThumb';
 
 interface Props {
   requisitions: Requisition[];
+  allRequisitions?: Requisition[];
   materials: MobileMaterialSummary[];
   busy: boolean;
   onUploadSignedPhoto: (file: File) => Promise<{fileId: string; previewUrl: string}>;
@@ -18,6 +19,7 @@ interface Props {
 
 export function PendingQueueView({
   requisitions,
+  allRequisitions = [],
   materials,
   busy,
   onUploadSignedPhoto,
@@ -26,21 +28,155 @@ export function PendingQueueView({
   onCommit,
   onCancel,
 }: Props) {
+  const [viewMode, setViewMode] = useState<'pending' | 'history'>('pending');
+  const [historyQuery, setHistoryQuery] = useState('');
   const [photosByReq, setPhotosByReq] = useState<Record<string, string>>({});
   const [uploadingId, setUploadingId] = useState<string | null>(null);
-  const byId = new Map(materials.map(m => [m.id, m]));
+  const byId = useMemo(() => new Map(materials.map(m => [m.id, m])), [materials]);
+
+  const committedRequisitions = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return allRequisitions
+      .filter(r => r.status === 'COMMITTED')
+      .sort((a, b) =>
+        (b.committedDate || b.requestDate).localeCompare(a.committedDate || a.requestDate) ||
+        b.requisitionRunningNo.localeCompare(a.requisitionRunningNo),
+      )
+      .filter(r => {
+        if (!q) return true;
+        const matNames = r.lines.map(l => byId.get(l.materialId)?.name ?? '').join(' ');
+        return `${r.requisitionRunningNo}/${r.fiscalYearBE} ${r.requesterName} ${r.receiverName ?? ''} ${matNames}`
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [allRequisitions, historyQuery, byId]);
+
+  const modeSwitcher = (
+    <div style={{display: 'flex', gap: 6}}>
+      <button
+        type="button"
+        className={`mi-chip ${viewMode === 'pending' ? 'is-selected' : ''}`}
+        style={{flex: 1, justifyContent: 'center'}}
+        onClick={() => setViewMode('pending')}
+      >
+        <ClipboardCheck size={14} />
+        รอเซ็น ({requisitions.length})
+      </button>
+      <button
+        type="button"
+        className={`mi-chip ${viewMode === 'history' ? 'is-selected' : ''}`}
+        style={{flex: 1, justifyContent: 'center'}}
+        onClick={() => setViewMode('history')}
+      >
+        <History size={14} />
+        พิมพ์ย้อนหลัง ({allRequisitions.filter(r => r.status === 'COMMITTED').length})
+      </button>
+    </div>
+  );
+
+  if (viewMode === 'history') {
+    return (
+      <div style={{display: 'flex', flexDirection: 'column', gap: 10}} aria-label="ประวัติใบเบิกสำหรับพิมพ์ย้อนหลัง">
+        {modeSwitcher}
+        <div className="mi-search-row">
+          <Search size={15} className="mi-search-icon" />
+          <input
+            type="search"
+            className="mi-search-input"
+            aria-label="ค้นหาใบเบิกย้อนหลัง"
+            placeholder="ค้นหาเลขที่ใบเบิก ชื่อผู้เบิก หรือพัสดุ..."
+            value={historyQuery}
+            onChange={e => setHistoryQuery(e.target.value)}
+          />
+        </div>
+        {committedRequisitions.length === 0 ? (
+          <div className="mi-empty">
+            <History size={24} strokeWidth={1.75} />
+            <div>ไม่พบประวัติใบเบิก</div>
+          </div>
+        ) : (
+          committedRequisitions.map(req => (
+            <article key={req.id} className="mi-list-card" data-history-req-id={req.id}>
+              <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
+                <div>
+                  <div className="mi-num" style={{fontWeight: 800, fontSize: '0.92rem'}}>
+                    ใบเบิกที่ {req.requisitionRunningNo}/{req.fiscalYearBE}
+                  </div>
+                  <div style={{fontSize: '0.78rem', color: '#475569'}}>
+                    {req.requesterName} · {req.committedDate || req.requestDate}
+                  </div>
+                </div>
+                <span className="mi-stock-pill mi-stock-ok">ตัดสต๊อกแล้ว</span>
+              </div>
+
+              <div
+                style={{
+                  background: '#f8fafc',
+                  borderRadius: 10,
+                  padding: '7px 10px',
+                  fontSize: '0.8rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                {req.lines.map(line => {
+                  const mat = byId.get(line.materialId);
+                  return (
+                    <div
+                      key={line.id}
+                      style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}
+                    >
+                      <div style={{display: 'flex', alignItems: 'center', gap: 8, minWidth: 0}}>
+                        <ItemPhotoThumb
+                          src={mat?.photoUrl}
+                          alt={mat?.name || line.materialId}
+                          size={32}
+                        />
+                        <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
+                          {mat?.name || line.materialId}
+                        </span>
+                      </div>
+                      <strong className="mi-num" style={{flexShrink: 0}}>
+                        {line.requestedQty} {mat?.unit || 'ชิ้น'}
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                className="mi-btn mi-btn-primary"
+                style={{minHeight: 38, fontSize: '0.8rem'}}
+                disabled={busy}
+                onClick={() => onPrintRequisition(req)}
+              >
+                <Printer size={15} />
+                พิมพ์ใบเบิกย้อนหลัง
+              </button>
+            </article>
+          ))
+        )}
+      </div>
+    );
+  }
 
   if (requisitions.length === 0) {
     return (
-      <div className="mi-empty">
-        <ClipboardCheck size={24} strokeWidth={1.75} />
-        <div>ไม่มีใบเบิกรอเซ็นรับ</div>
+      <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
+        {modeSwitcher}
+        <div className="mi-empty">
+          <ClipboardCheck size={24} strokeWidth={1.75} />
+          <div>ไม่มีใบเบิกรอเซ็นรับ</div>
+        </div>
       </div>
     );
   }
 
   return (
     <div style={{display: 'flex', flexDirection: 'column', gap: 10}} aria-label="รายการรอเซ็นรับ">
+      {modeSwitcher}
       {requisitions.map(req => {
         const photoUrl = photosByReq[req.id];
         return (
