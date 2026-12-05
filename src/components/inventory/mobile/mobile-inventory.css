@@ -1,10 +1,10 @@
 .mi-app {
   box-sizing: border-box;
   width: 100%;
-  max-width: 540px;
+  max-width: 960px;
   min-height: 100dvh;
   margin: 0 auto;
-  background: #fafafa;
+  background: #e6ebf0;
   color: #18181b;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
@@ -243,17 +243,31 @@
   color: #991b1b;
 }
 
-/* Shopify-POS 2-Column Visual Grid */
+/* Shopee-Density Responsive Card Grid (3 cols phone / 4 cols tablet / 5 cols desktop) */
 .mi-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (min-width: 560px) {
+  .mi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+  }
+}
+
+@media (min-width: 800px) {
+  .mi-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
 }
 
 .mi-card {
-  background: #ffffff;
-  border: 1px solid rgba(228, 228, 231, 0.85);
-  border-radius: 14px;
+  background: #f2f4f7;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 10px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -300,17 +314,21 @@
 
 .mi-photo-badge {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 5px;
+  left: 5px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
+  gap: 3px;
+  max-width: calc(100% - 10px);
+  padding: 2px 6px;
   border-radius: 9999px;
-  font-size: 0.7rem;
+  font-size: 0.6rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   pointer-events: none;
@@ -335,30 +353,55 @@
 }
 
 .mi-card-body {
-  padding: 10px;
+  padding: 6px 7px 7px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   flex: 1;
 }
 
 .mi-card-title {
   margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: #18181b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mi-card-spec {
+  font-size: 0.64rem;
+  color: #64748b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.mi-card-spec {
-  font-size: 0.75rem;
-  color: #71717a;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.mi-card .mi-btn-subtle {
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 0.72rem;
+  border-radius: 7px;
+  background: #e2e8f0;
+  color: #05386b;
+}
+
+.mi-card .mi-stepper {
+  min-height: 28px;
+  border-radius: 7px;
+}
+
+.mi-card .mi-stepper button {
+  min-width: 26px;
+  min-height: 26px;
+  font-size: 0.9rem;
+}
+
+.mi-card .mi-stepper span {
+  font-size: 0.78rem;
 }
 
 .mi-stock-pill {
@@ -505,7 +548,7 @@
   transform: translateX(-50%);
   bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   width: calc(100% - 24px);
-  max-width: 508px;
+  max-width: 928px;
   z-index: 42;
   background: #18181b;
   color: #ffffff;
@@ -546,7 +589,7 @@
   transform: translateX(-50%);
   bottom: 0;
   width: 100%;
-  max-width: 540px;
+  max-width: 960px;
   z-index: 40;
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(12px);
@@ -919,7 +962,14 @@
 .mi-doc-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
+}
+
+@media (min-width: 680px) {
+  .mi-doc-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
 }
 
 .mi-doc-card {
