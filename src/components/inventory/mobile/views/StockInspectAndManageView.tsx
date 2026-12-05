@@ -13,6 +13,7 @@ import {toArabicDigits} from '@/lib/inventory/arabic-format';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import type {InventoryMovementEvent, InventoryViewTab} from '@/lib/inventory/movement-timeline';
 import type {Requisition} from '@/lib/inventory/types';
+import {ItemPhotoThumb} from '../components/ItemPhotoThumb';
 import {PendingQueueView} from './PendingQueueView';
 import {StockManageView} from './StockManageView';
 
@@ -191,135 +192,153 @@ export function StockInspectAndManageView({
       </div>
 
       {subTab === 'cycle' && (
-        <div style={{display: 'flex', flexDirection: 'column', gap: 8}} data-testid="cycle-count-view">
+        <div style={{display: 'flex', flexDirection: 'column', gap: 10}} data-testid="cycle-count-view">
           {cycleRows.length === 0 ? (
-            <div style={{padding: 24, textAlign: 'center', color: '#64748B', fontSize: '0.84rem'}}>
-              ไม่พบรายการพัสดุสำหรับตรวจนับ
+            <div className="mi-empty">
+              <div>ไม่พบรายการพัสดุ</div>
             </div>
           ) : (
             <>
-              {cycleRows.map(({material, systemQty, actualQty, diff}) => {
-                const badgeBg =
-                  diff === 0 ? '#ECFDF5' : diff < 0 ? '#FFF1F2' : '#FFFBEB';
-                const badgeColor =
-                  diff === 0 ? '#047857' : diff < 0 ? '#BE123C' : '#B45309';
-                const badgeText =
-                  diff === 0
-                    ? 'ตรงกัน'
-                    : diff < 0
-                      ? `ขาด ${toArabicDigits(String(diff))}`
-                      : `เกิน +${toArabicDigits(String(diff))}`;
-                return (
-                  <div
-                    key={material.id}
-                    style={{
-                      background: '#FFFFFF',
-                      border: '1px solid rgba(228,228,231,0.8)',
-                      borderRadius: 12,
-                      padding: '10px 12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                    }}
-                  >
-                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8}}>
-                      <div style={{minWidth: 0}}>
-                        <div style={{fontSize: '0.86rem', fontWeight: 700, color: '#18181B'}}>
-                          {material.name}
-                        </div>
-                        <div className="mi-num" style={{fontSize: '0.75rem', color: '#71717A'}}>
-                          ยอดในระบบ: {toArabicDigits(String(systemQty))} {material.unit}
-                        </div>
-                      </div>
-                      <span
-                        className="mi-num"
-                        style={{
-                          flexShrink: 0,
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: badgeBg,
-                          color: badgeColor,
-                        }}
-                      >
-                        {badgeText}
-                      </span>
-                    </div>
-
-                    <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
-                      <span style={{fontSize: '0.76rem', color: '#52525B', fontWeight: 600}}>
-                        ยอดนับได้จริง
-                      </span>
-                      <div style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
-                        <button
-                          type="button"
-                          aria-label={`ลดยอดนับ ${material.name}`}
-                          onClick={() => setActual(material.id, actualQty - 1)}
-                          style={{
-                            width: 30,
-                            height: 30,
-                            borderRadius: 8,
-                            border: '1px solid #CBD5E1',
-                            background: '#F8FAFC',
-                            display: 'grid',
-                            placeItems: 'center',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Minus size={14} />
-                        </button>
-                        <input
-                          type="number"
-                          min={0}
-                          step="1"
-                          aria-label={`ยอดนับจริง ${material.name}`}
-                          className="mi-num"
-                          value={actualQty}
-                          onChange={e => setActual(material.id, Number(e.target.value) || 0)}
-                          style={{
-                            width: 64,
-                            height: 30,
-                            textAlign: 'center',
-                            borderRadius: 8,
-                            border: '1px solid #CBD5E1',
-                            fontWeight: 700,
-                            fontSize: '0.86rem',
-                          }}
+              <div className="mi-grid">
+                {cycleRows.map(({material, systemQty, actualQty, diff}) => {
+                  const pillClass =
+                    diff === 0 ? 'mi-stock-ok' : diff < 0 ? 'mi-stock-empty' : 'mi-stock-low';
+                  const dotClass =
+                    diff === 0 ? 'is-ok' : diff < 0 ? 'is-out' : 'is-low';
+                  const badgeText =
+                    diff === 0
+                      ? 'ตรงกัน'
+                      : diff < 0
+                        ? `ขาด ${toArabicDigits(String(diff))}`
+                        : `เกิน +${toArabicDigits(String(diff))}`;
+                  return (
+                    <article
+                      key={material.id}
+                      className={`mi-card ${diff !== 0 ? 'is-selected' : ''}`}
+                    >
+                      <div className="mi-card-photo-wrap">
+                        <span className={`mi-photo-badge ${pillClass}`}>
+                          <span className={`mi-status-dot ${dotClass}`} />
+                          {badgeText}
+                        </span>
+                        <ItemPhotoThumb
+                          src={material.photoUrl}
+                          alt={material.name}
+                          categoryCode={material.categoryCode}
+                          size="full"
+                          zoomable
                         />
-                        <button
-                          type="button"
-                          aria-label={`เพิ่มยอดนับ ${material.name}`}
-                          onClick={() => setActual(material.id, actualQty + 1)}
+                      </div>
+
+                      <div className="mi-card-body">
+                        <h3 className="mi-card-title" title={material.name}>
+                          {material.name}
+                        </h3>
+                        <div className="mi-card-spec mi-num">
+                          ระบบ {toArabicDigits(String(systemQty))} {material.unit}
+                          {material.storageLocation ? ` · ${material.storageLocation}` : ''}
+                        </div>
+
+                        <div
                           style={{
-                            width: 30,
-                            height: 30,
-                            borderRadius: 8,
-                            border: '1px solid #CBD5E1',
-                            background: '#F8FAFC',
-                            display: 'grid',
-                            placeItems: 'center',
-                            cursor: 'pointer',
+                            marginTop: 'auto',
+                            paddingTop: 6,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 4,
                           }}
                         >
-                          <Plus size={14} />
-                        </button>
+                          <button
+                            type="button"
+                            aria-label={`ลดยอดนับ ${material.name}`}
+                            onClick={() => setActual(material.id, actualQty - 1)}
+                            style={{
+                              width: 30,
+                              height: 30,
+                              borderRadius: 8,
+                              border: '1px solid #CBD5E1',
+                              background: '#F2F4F7',
+                              color: '#0F172A',
+                              display: 'grid',
+                              placeItems: 'center',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Minus size={14} />
+                          </button>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step="1"
+                            aria-label={`ยอดนับจริง ${material.name}`}
+                            className="mi-num"
+                            value={actualQty}
+                            onChange={e => setActual(material.id, Number(e.target.value) || 0)}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              height: 30,
+                              textAlign: 'center',
+                              borderRadius: 8,
+                              border: '1px solid #CBD5E1',
+                              background: '#FFFFFF',
+                              fontWeight: 700,
+                              fontSize: '0.86rem',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            aria-label={`เพิ่มยอดนับ ${material.name}`}
+                            onClick={() => setActual(material.id, actualQty + 1)}
+                            style={{
+                              width: 30,
+                              height: 30,
+                              borderRadius: 8,
+                              border: '1px solid #CBD5E1',
+                              background: '#F2F4F7',
+                              color: '#0F172A',
+                              display: 'grid',
+                              placeItems: 'center',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
+                    </article>
+                  );
+                })}
+              </div>
 
-              <button
-                type="button"
-                className="mi-btn mi-btn-primary"
-                disabled={busy || savingCycle}
-                onClick={() => void handleSaveCycle()}
-                style={{width: '100%', padding: '11px 14px'}}
+              <div
+                style={{
+                  position: 'sticky',
+                  bottom: 6,
+                  zIndex: 10,
+                }}
               >
-                {savingCycle ? <CheckCircle2 size={16} /> : <Save size={16} />}
-                {savingCycle ? 'กำลังบันทึกผลตรวจนับ…' : `บันทึกผลตรวจนับ (${toArabicDigits(String(cycleRows.length))} รายการ)`}
-              </button>
+                <button
+                  type="button"
+                  className="mi-btn mi-btn-primary"
+                  disabled={busy || savingCycle}
+                  onClick={() => void handleSaveCycle()}
+                  style={{
+                    width: '100%',
+                    padding: '11px 14px',
+                    boxShadow: '0 6px 18px rgba(5, 56, 107, 0.25)',
+                  }}
+                >
+                  {savingCycle ? <CheckCircle2 size={16} /> : <Save size={16} />}
+                  {savingCycle
+                    ? 'กำลังบันทึก…'
+                    : `บันทึกตรวจนับ (${toArabicDigits(String(cycleRows.length))})`}
+                </button>
+              </div>
             </>
           )}
         </div>

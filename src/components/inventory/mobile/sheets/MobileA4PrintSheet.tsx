@@ -340,8 +340,8 @@ export function MobileA4PrintSheet({
         <div className="mi-sheet-head" style={{flexShrink: 0}}>
           <div style={{minWidth: 0}}>
             <h2 style={{margin: 0, fontSize: '0.95rem', lineHeight: 1.25}}>{resolvedTitle}</h2>
-            <div style={{fontSize: '0.72rem', color: '#64748b'}}>
-              รูปแบบมาตรฐานราชการ A4 ({orientation === 'landscape' ? 'แนวนอน' : 'แนวตั้ง'}) · ตรงกับ PC 100%
+            <div style={{fontSize: '0.7rem', color: '#64748b'}}>
+              A4 ({orientation === 'landscape' ? 'แนวนอน' : 'แนวตั้ง'}) · ถ่าง 2 นิ้วซูมได้
             </div>
           </div>
           <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
@@ -477,7 +477,7 @@ export function MobileA4PrintSheet({
               style={{fontSize: '0.78rem', padding: '10px 8px'}}
             >
               <Printer size={15} />
-              พิมพ์ A4 / เบราว์เซอร์
+              พิมพ์ A4
             </button>
             <button
               type="button"
@@ -488,7 +488,7 @@ export function MobileA4PrintSheet({
               style={{fontSize: '0.78rem', padding: '10px 8px'}}
             >
               <Send size={15} />
-              {sendingLine ? 'กำลังส่ง…' : 'ส่งเข้าแชท LINE'}
+              {sendingLine ? 'กำลังส่ง…' : 'ส่ง LINE'}
             </button>
           </div>
           <button
@@ -500,7 +500,7 @@ export function MobileA4PrintSheet({
             style={{width: '100%', fontSize: '0.78rem', padding: '9px 8px'}}
           >
             <FileDown size={15} />
-            {downloading ? 'กำลังโหลด…' : 'ดาวน์โหลด Word (.docx)'}
+            {downloading ? 'กำลังโหลด…' : 'โหลด Word (.docx)'}
             <ExternalLink size={12} style={{opacity: 0.65}} />
           </button>
         </div>

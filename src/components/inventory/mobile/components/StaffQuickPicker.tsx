@@ -106,7 +106,7 @@ export function StaffQuickPicker({
             onClick={onOpenDirectory}
           >
             <Users size={13} />
-            จัดการรายชื่อ (DB)
+            จัดการรายชื่อ
           </button>
         )}
       </div>
@@ -187,7 +187,7 @@ export function StaffQuickPicker({
           onClick={() => setAdding(true)}
         >
           <UserPlus size={14} />
-          + เพิ่มชื่อเจ้าหน้าที่ใหม่ลงฐานข้อมูล
+          เพิ่มรายชื่อ
         </button>
       ) : (
         <div
@@ -243,7 +243,7 @@ export function StaffQuickPicker({
               disabled={busy || saving}
               onClick={() => void handleAddInline()}
             >
-              {saving ? 'กำลังบันทึก…' : 'บันทึกและเลือกชื่อนี้'}
+              {saving ? 'บันทึก…' : 'บันทึก'}
             </button>
             <button
               type="button"

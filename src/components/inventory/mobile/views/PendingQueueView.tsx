@@ -102,7 +102,7 @@ export function PendingQueueView({
                 onClick={() => onPrintRequisition(req)}
               >
                 <Printer size={15} />
-                พิมพ์ใบเบิก (INV-01)
+                พิมพ์ใบเบิก
               </button>
 
               <button
@@ -148,11 +148,12 @@ export function PendingQueueView({
               <button
                 type="button"
                 className="mi-btn mi-btn-success"
+                aria-label="ยืนยันเซ็นรับแล้ว (ตัดสต๊อก)"
                 disabled={busy}
                 onClick={() => void onCommit(req.id, photoUrl)}
               >
-                <CheckCircle2 size={17} />
-                ยืนยันเซ็นรับแล้ว (ตัดสต๊อก)
+                <CheckCircle2 size={16} />
+                ตัดสต๊อกแล้ว
               </button>
               <button
                 type="button"

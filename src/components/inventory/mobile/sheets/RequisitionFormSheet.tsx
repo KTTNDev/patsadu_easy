@@ -307,13 +307,13 @@ export function RequisitionFormSheet({
             busy={busy}
           />
 
-          <label style={{display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', fontWeight: 600}}>
+          <label style={{display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', fontWeight: 600, color: '#334155'}}>
             <input
               type="checkbox"
               checked={sameReceiver}
               onChange={e => setSameReceiver(e.target.checked)}
             />
-            ผู้รับของเป็นคนเดียวกับผู้เบิก
+            ผู้เบิกรับเอง
           </label>
 
           {!sameReceiver && (
@@ -445,11 +445,11 @@ export function RequisitionFormSheet({
               <button
                 type="button"
                 className="mi-btn"
-                style={{borderStyle: 'dashed', borderColor: '#2563eb', color: '#1d4ed8'}}
+                style={{borderStyle: 'dashed', borderColor: '#05386B', color: '#05386B', minHeight: 38, fontSize: '0.8rem'}}
                 onClick={() => setAddingItem(true)}
               >
-                <PlusCircle size={16} />
-                + เพิ่มรายการพัสดุเข้าฟอร์มนี้
+                <PlusCircle size={15} />
+                เพิ่มพัสดุ
               </button>
             ) : (
               <div
@@ -508,49 +508,66 @@ export function RequisitionFormSheet({
 
         <div className="mi-sheet-foot">
           {mode === 'create' ? (
-            <>
+            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%'}}>
               <button
                 type="button"
-                className="mi-btn mi-btn-primary"
+                className="mi-btn"
+                aria-label="จองยอดรอเซ็น"
                 disabled={busy || hasError}
                 onClick={() => void handleCreate('RESERVE')}
+                style={{
+                  background: '#FFFBEB',
+                  borderColor: '#F59E0B',
+                  color: '#B45309',
+                  fontWeight: 700,
+                }}
               >
-                <Clock size={17} />
-                {busy ? 'กำลังบันทึก…' : 'จองยอด & รอกลับไปพิมพ์ใบเบิกที่ PC'}
+                <Clock size={16} />
+                {busy ? 'บันทึก…' : 'จองรอเซ็น'}
               </button>
               <button
                 type="button"
                 className="mi-btn mi-btn-success"
+                aria-label="ยืนยันตัดสต๊อกทันที"
                 disabled={busy || hasError}
                 onClick={() => void handleCreate('COMMIT_NOW')}
+                style={{
+                  background: '#0F766E',
+                  borderColor: '#0F766E',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                }}
               >
-                <CheckCircle2 size={17} />
-                ยืนยันตัดสต๊อกทันที (เซ็นใบเบิกแล้ว)
+                <CheckCircle2 size={16} />
+                ตัดสต๊อกเลย
               </button>
-            </>
+            </div>
           ) : (
-            <>
+            <div style={{display: 'grid', gridTemplateColumns: editingRequisition && onDeleteRequisition ? '1fr auto' : '1fr', gap: 8, width: '100%'}}>
               <button
                 type="button"
                 className="mi-btn mi-btn-primary"
+                aria-label="บันทึกการแก้ไขใบเบิก"
                 disabled={busy || hasError}
                 onClick={() => void handleSaveEdit()}
               >
-                <CheckCircle2 size={17} />
-                {busy ? 'กำลังบันทึก…' : 'บันทึกการแก้ไขใบเบิก'}
+                <CheckCircle2 size={16} />
+                {busy ? 'บันทึก…' : 'บันทึก'}
               </button>
               {editingRequisition && onDeleteRequisition && (
                 <button
                   type="button"
                   className="mi-btn mi-btn-danger"
+                  aria-label="ยกเลิกใบเบิกนี้ (คืนสต๊อก)"
+                  style={{width: 'auto', padding: '0 14px'}}
                   disabled={busy}
                   onClick={() => void onDeleteRequisition(editingRequisition.id)}
                 >
-                  <Trash2 size={16} />
-                  ยกเลิกใบเบิกนี้ (คืนสต๊อก)
+                  <Trash2 size={15} />
+                  ยกเลิก
                 </button>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>
