@@ -36,6 +36,8 @@ interface Props {
   onUploadSignedPhoto: (file: File) => Promise<{fileId: string; previewUrl: string}>;
   onEditRequisition: (req: Requisition) => void;
   onPrintRequisition: (req: Requisition) => void;
+  onPrintFiscalYearBinder?: (fiscalYearBE: number, includePending: boolean) => void;
+  onDownloadFiscalYearBinderDocx?: (fiscalYearBE: number, includePending: boolean) => Promise<void>;
   onCommitRequisition: (reqId: string, signedPhotoUrl?: string) => Promise<void>;
   onCancelRequisition: (reqId: string) => Promise<void>;
   onSubmitCycleCount: (
@@ -66,6 +68,8 @@ export function StockInspectAndManageView({
   onUploadSignedPhoto,
   onEditRequisition,
   onPrintRequisition,
+  onPrintFiscalYearBinder,
+  onDownloadFiscalYearBinderDocx,
   onCommitRequisition,
   onCancelRequisition,
   onSubmitCycleCount,
@@ -369,6 +373,8 @@ export function StockInspectAndManageView({
           onUploadSignedPhoto={onUploadSignedPhoto}
           onEdit={onEditRequisition}
           onPrintRequisition={onPrintRequisition}
+          onPrintFiscalYearBinder={onPrintFiscalYearBinder}
+          onDownloadFiscalYearBinderDocx={onDownloadFiscalYearBinderDocx}
           onCommit={onCommitRequisition}
           onCancel={onCancelRequisition}
         />

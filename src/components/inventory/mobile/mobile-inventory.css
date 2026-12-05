@@ -1106,3 +1106,26 @@
   border-radius: 9px !important;
   flex-shrink: 0;
 }
+
+@media print {
+  .mi-header,
+  .mi-main,
+  .mi-nav,
+  .mi-cart-bar,
+  .mi-sheet-head,
+  .mi-sheet-foot,
+  .mi-sheet-handle {
+    display: none !important;
+  }
+  .mi-sheet-backdrop,
+  .mi-sheet {
+    position: static !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

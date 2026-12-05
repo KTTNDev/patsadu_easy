@@ -1,6 +1,6 @@
 'use client';
 import {useMemo, useState} from 'react';
-import {Camera, CheckCircle2, ClipboardCheck, Edit3, History, Printer, Search, XCircle} from 'lucide-react';
+import {Camera, CheckCircle2, ClipboardCheck, Edit3, FileDown, History, Printer, XCircle} from 'lucide-react';
 import type {MobileMaterialSummary} from '@/lib/inventory/mobile-service';
 import type {Requisition} from '@/lib/inventory/types';
 import {ItemPhotoThumb} from '../components/ItemPhotoThumb';
@@ -13,6 +13,8 @@ interface Props {
   onUploadSignedPhoto: (file: File) => Promise<{fileId: string; previewUrl: string}>;
   onEdit: (req: Requisition) => void;
   onPrintRequisition: (req: Requisition) => void;
+  onPrintFiscalYearBinder?: (fiscalYearBE: number, includePending: boolean) => void;
+  onDownloadFiscalYearBinderDocx?: (fiscalYearBE: number, includePending: boolean) => Promise<void>;
   onCommit: (requisitionId: string, signedPhotoUrl?: string) => Promise<void>;
   onCancel: (requisitionId: string) => Promise<void>;
 }
@@ -25,31 +27,42 @@ export function PendingQueueView({
   onUploadSignedPhoto,
   onEdit,
   onPrintRequisition,
+  onPrintFiscalYearBinder,
+  onDownloadFiscalYearBinderDocx,
   onCommit,
   onCancel,
 }: Props) {
   const [viewMode, setViewMode] = useState<'pending' | 'history'>('pending');
-  const [historyQuery, setHistoryQuery] = useState('');
+  const [includePendingInBinder, setIncludePendingInBinder] = useState(true);
   const [photosByReq, setPhotosByReq] = useState<Record<string, string>>({});
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const byId = useMemo(() => new Map(materials.map(m => [m.id, m])), [materials]);
 
-  const committedRequisitions = useMemo(() => {
-    const q = historyQuery.trim().toLowerCase();
-    return allRequisitions
-      .filter(r => r.status === 'COMMITTED')
-      .sort((a, b) =>
-        (b.committedDate || b.requestDate).localeCompare(a.committedDate || a.requestDate) ||
-        b.requisitionRunningNo.localeCompare(a.requisitionRunningNo),
-      )
-      .filter(r => {
-        if (!q) return true;
-        const matNames = r.lines.map(l => byId.get(l.materialId)?.name ?? '').join(' ');
-        return `${r.requisitionRunningNo}/${r.fiscalYearBE} ${r.requesterName} ${r.receiverName ?? ''} ${matNames}`
-          .toLowerCase()
-          .includes(q);
+  const fiscalYearGroups = useMemo(() => {
+    const map = new Map<number, Requisition[]>();
+    for (const r of allRequisitions) {
+      if (r.status === 'CANCELLED') continue;
+      if (!includePendingInBinder && r.status !== 'COMMITTED') continue;
+      const arr = map.get(r.fiscalYearBE) ?? [];
+      arr.push(r);
+      map.set(r.fiscalYearBE, arr);
+    }
+    return [...map.entries()]
+      .sort((a, b) => b[0] - a[0])
+      .map(([fy, items]) => {
+        const sorted = [...items].sort((a, b) =>
+          a.requisitionRunningNo.localeCompare(b.requisitionRunningNo, 'en', {numeric: true}),
+        );
+        return {
+          fiscalYearBE: fy,
+          count: sorted.length,
+          firstNo: sorted[0]?.requisitionRunningNo ?? '',
+          lastNo: sorted.at(-1)?.requisitionRunningNo ?? '',
+        };
       });
-  }, [allRequisitions, historyQuery, byId]);
+  }, [allRequisitions, includePendingInBinder]);
+
+  const totalPastCount = allRequisitions.filter(r => r.status !== 'CANCELLED').length;
 
   const modeSwitcher = (
     <div style={{display: 'flex', gap: 6}}>
@@ -69,92 +82,81 @@ export function PendingQueueView({
         onClick={() => setViewMode('history')}
       >
         <History size={14} />
-        พิมพ์ย้อนหลัง ({allRequisitions.filter(r => r.status === 'COMMITTED').length})
+        พิมพ์รวมรายปี ({totalPastCount})
       </button>
     </div>
   );
 
   if (viewMode === 'history') {
     return (
-      <div style={{display: 'flex', flexDirection: 'column', gap: 10}} aria-label="ประวัติใบเบิกสำหรับพิมพ์ย้อนหลัง">
+      <div style={{display: 'flex', flexDirection: 'column', gap: 10}} aria-label="รวมใบเบิกย้อนหลังตามปีงบประมาณ">
         {modeSwitcher}
-        <div className="mi-search-row">
-          <Search size={15} className="mi-search-icon" />
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: '0.76rem',
+            fontWeight: 600,
+            color: '#475569',
+            padding: '0 2px',
+          }}
+        >
           <input
-            type="search"
-            className="mi-search-input"
-            aria-label="ค้นหาใบเบิกย้อนหลัง"
-            placeholder="ค้นหาเลขที่ใบเบิก ชื่อผู้เบิก หรือพัสดุ..."
-            value={historyQuery}
-            onChange={e => setHistoryQuery(e.target.value)}
+            type="checkbox"
+            checked={includePendingInBinder}
+            onChange={e => setIncludePendingInBinder(e.target.checked)}
           />
-        </div>
-        {committedRequisitions.length === 0 ? (
+          รวมใบเบิกที่ยังรอเซ็นด้วย
+        </label>
+
+        {fiscalYearGroups.length === 0 ? (
           <div className="mi-empty">
             <History size={24} strokeWidth={1.75} />
-            <div>ไม่พบประวัติใบเบิก</div>
+            <div>ยังไม่มีใบเบิกในปีงบประมาณ</div>
           </div>
         ) : (
-          committedRequisitions.map(req => (
-            <article key={req.id} className="mi-list-card" data-history-req-id={req.id}>
+          fiscalYearGroups.map(group => (
+            <article key={group.fiscalYearBE} className="mi-list-card" data-binder-fy={group.fiscalYearBE}>
               <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8}}>
                 <div>
-                  <div className="mi-num" style={{fontWeight: 800, fontSize: '0.92rem'}}>
-                    ใบเบิกที่ {req.requisitionRunningNo}/{req.fiscalYearBE}
+                  <div className="mi-num" style={{fontWeight: 800, fontSize: '0.94rem', color: '#05386B'}}>
+                    รวมใบเบิก ปีงบ {group.fiscalYearBE}
                   </div>
-                  <div style={{fontSize: '0.78rem', color: '#475569'}}>
-                    {req.requesterName} · {req.committedDate || req.requestDate}
+                  <div className="mi-num" style={{fontSize: '0.74rem', color: '#64748b', marginTop: 2}}>
+                    {group.count} ใบ (เลขที่ {group.firstNo} – {group.lastNo}) · เลือกพิมพ์เฉพาะหน้าได้
                   </div>
                 </div>
-                <span className="mi-stock-pill mi-stock-ok">ตัดสต๊อกแล้ว</span>
+                <span className="mi-stock-pill mi-stock-ok mi-num">{group.count} หน้า</span>
               </div>
 
-              <div
-                style={{
-                  background: '#f8fafc',
-                  borderRadius: 10,
-                  padding: '7px 10px',
-                  fontSize: '0.8rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 5,
-                }}
-              >
-                {req.lines.map(line => {
-                  const mat = byId.get(line.materialId);
-                  return (
-                    <div
-                      key={line.id}
-                      style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}
-                    >
-                      <div style={{display: 'flex', alignItems: 'center', gap: 8, minWidth: 0}}>
-                        <ItemPhotoThumb
-                          src={mat?.photoUrl}
-                          alt={mat?.name || line.materialId}
-                          size={32}
-                        />
-                        <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
-                          {mat?.name || line.materialId}
-                        </span>
-                      </div>
-                      <strong className="mi-num" style={{flexShrink: 0}}>
-                        {line.requestedQty} {mat?.unit || 'ชิ้น'}
-                      </strong>
-                    </div>
-                  );
-                })}
+              <div style={{display: 'grid', gridTemplateColumns: '1fr auto', gap: 8}}>
+                <button
+                  type="button"
+                  className="mi-btn mi-btn-primary"
+                  style={{minHeight: 38, fontSize: '0.8rem'}}
+                  disabled={busy}
+                  onClick={() => onPrintFiscalYearBinder?.(group.fiscalYearBE, includePendingInBinder)}
+                >
+                  <Printer size={15} />
+                  ดู / พิมพ์ A4
+                </button>
+                {onDownloadFiscalYearBinderDocx && (
+                  <button
+                    type="button"
+                    className="mi-btn"
+                    style={{width: 'auto', minHeight: 38, padding: '0 12px', fontSize: '0.78rem'}}
+                    aria-label={`โหลด Word รวมใบเบิก ปีงบ ${group.fiscalYearBE}`}
+                    disabled={busy}
+                    onClick={() =>
+                      void onDownloadFiscalYearBinderDocx(group.fiscalYearBE, includePendingInBinder)
+                    }
+                  >
+                    <FileDown size={15} />
+                    Word
+                  </button>
+                )}
               </div>
-
-              <button
-                type="button"
-                className="mi-btn mi-btn-primary"
-                style={{minHeight: 38, fontSize: '0.8rem'}}
-                disabled={busy}
-                onClick={() => onPrintRequisition(req)}
-              >
-                <Printer size={15} />
-                พิมพ์ใบเบิกย้อนหลัง
-              </button>
             </article>
           ))
         )}

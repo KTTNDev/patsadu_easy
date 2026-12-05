@@ -28,6 +28,11 @@ export const runtime = 'nodejs';
 const HtmlExportSchema = z.discriminatedUnion('kind', [
   z.object({kind: z.literal('INV-01'), requisitionId: z.string().min(1)}),
   z.object({
+    kind: z.literal('INV-01_BINDER'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    includePending: z.boolean().optional(),
+  }),
+  z.object({
     kind: z.literal('INV-02'),
     fiscalYearBE: z.number().int().min(2400).max(2742),
     materialId: z.string().optional(),
@@ -81,6 +86,45 @@ export async function POST(request: Request) {
     let filename = 'inventory-form.docx';
 
     switch (req.kind) {
+      case 'INV-01_BINDER': {
+        const list = state.requisitions
+          .filter(
+            r =>
+              r.fiscalYearBE === req.fiscalYearBE &&
+              r.status !== 'CANCELLED' &&
+              (req.includePending ? true : r.status === 'COMMITTED'),
+          )
+          .sort(
+            (a, b) =>
+              a.requisitionRunningNo.localeCompare(b.requisitionRunningNo, 'en', {numeric: true}) ||
+              a.requestDate.localeCompare(b.requestDate),
+          );
+        if (list.length === 0) {
+          throw new Error(`ยังไม่มีใบเบิกวัสดุในปีงบประมาณ ${req.fiscalYearBE}`);
+        }
+        const docs = list.map(item => renderInventoryHtml(buildInv01RequisitionForm(state, item, ctx)));
+        const firstDoc = docs[0]!;
+        const headMatch = firstDoc.match(/<head[\s\S]*?<\/head>/i);
+        const headHtml = headMatch ? headMatch[0] : '<head><meta charset="utf-8"></head>';
+        const bodies = docs.map((d, idx) => {
+          const m = d.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+          const inner = m ? m[1] : d;
+          return idx === 0
+            ? `<div class="inv-binder-page">${inner}</div>`
+            : `<div class="inv-binder-page" style="page-break-before: always; break-before: page;">${inner}</div>`;
+        });
+        const combinedHtml = `<!DOCTYPE html><html lang="th">${headHtml}<body>${bodies.join('\n')}</body></html>`;
+        return Response.json(
+          {
+            html: combinedHtml,
+            title: `รวมใบเบิกวัสดุ ปีงบ ${req.fiscalYearBE} (${list.length} ใบ)`,
+            formCode: 'INV-01',
+            pageOrientation: 'portrait',
+            filename: `รวมใบเบิกวัสดุ-${req.fiscalYearBE}.docx`,
+          },
+          {headers: PRIVATE_HEADERS},
+        );
+      }
       case 'INV-01': {
         const item = state.requisitions.find(r => r.id === req.requisitionId);
         if (!item) throw new Error('ไม่พบใบเบิกวัสดุที่เลือก');

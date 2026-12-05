@@ -738,6 +738,55 @@ export async function renderInventoryDocx(form: InventoryFormIR): Promise<Buffer
   return Buffer.from(await Packer.toBuffer(doc));
 }
 
+export async function renderInventoryDocxBinder(
+  forms: ReadonlyArray<Inv01RequisitionForm>,
+): Promise<Buffer> {
+  if (forms.length === 0) {
+    throw new Error('ยังไม่มีใบเบิกวัสดุในปีงบประมาณที่เลือก');
+  }
+  const marginTop = cmToTwip(1.8);
+  const marginBottom = cmToTwip(1.8);
+  const marginLeft = cmToTwip(1.8);
+  const marginRight = cmToTwip(1.6);
+  const pageWidth = A4_TWIPS.width;
+  const pageHeight = A4_TWIPS.height;
+  const contentWidth = pageWidth - marginLeft - marginRight;
+
+  const allChildren: FileChild[] = [];
+  forms.forEach((form, idx) => {
+    if (idx > 0) {
+      allChildren.push(new Paragraph({children: [new PageBreak()]}));
+    }
+    allChildren.push(...buildInv01Children(form, contentWidth));
+  });
+
+  const doc = new Document({
+    styles: sarabunWordStyles(FONT_NAME, 'normal'),
+    sections: [
+      {
+        properties: {
+          page: {
+            size: {
+              width: pageWidth,
+              height: pageHeight,
+              orientation: PageOrientation.PORTRAIT,
+            },
+            margin: {
+              top: marginTop,
+              bottom: marginBottom,
+              left: marginLeft,
+              right: marginRight,
+            },
+          },
+        },
+        children: allChildren,
+      },
+    ],
+  });
+
+  return Buffer.from(await Packer.toBuffer(doc));
+}
+
 export async function packageInventoryDocxZip(
   entries: ReadonlyArray<{filename: string; form: InventoryFormIR}>,
 ): Promise<Buffer> {

@@ -1135,6 +1135,19 @@ export function MobileInventoryShell() {
                 fiscalYearBE: req.fiscalYearBE,
               })
             }
+            onPrintFiscalYearBinder={(fy, includePending) =>
+              setPrintTarget({
+                title: `รวมใบเบิกวัสดุ ปีงบ ${fy}`,
+                payload: {kind: 'INV-01_BINDER', fiscalYearBE: fy, includePending},
+                docxFilename: `รวมใบเบิกวัสดุ-${fy}.docx`,
+              })
+            }
+            onDownloadFiscalYearBinderDocx={(fy, includePending) =>
+              handleDownloadDocx(
+                {kind: 'INV-01_BINDER', fiscalYearBE: fy, includePending},
+                `รวมใบเบิกวัสดุ-${fy}.docx`,
+              )
+            }
             onCommitRequisition={handleCommitReq}
             onCancelRequisition={handleDeleteReq}
             onSubmitCycleCount={handleSubmitCycleCount}

@@ -15,7 +15,11 @@ import {
   buildMaterialStockCardForm,
   buildOptWsRemainingForm,
 } from '@/lib/inventory/templates/build-forms';
-import {packageInventoryDocxZip, renderInventoryDocx} from '@/lib/inventory/templates/docx/render-inv-docx';
+import {
+  packageInventoryDocxZip,
+  renderInventoryDocx,
+  renderInventoryDocxBinder,
+} from '@/lib/inventory/templates/docx/render-inv-docx';
 
 export const runtime = 'nodejs';
 
@@ -26,6 +30,11 @@ const safeFilePart = (value: string) =>
 
 const DocxExportSchema = z.discriminatedUnion('kind', [
   z.object({kind: z.literal('INV-01'), requisitionId: z.string().min(1)}),
+  z.object({
+    kind: z.literal('INV-01_BINDER'),
+    fiscalYearBE: z.number().int().min(2400).max(2742),
+    includePending: z.boolean().optional(),
+  }),
   z.object({
     kind: z.literal('INV-02'),
     fiscalYearBE: z.number().int().min(2400).max(2742),
@@ -93,6 +102,28 @@ export async function POST(request: Request) {
     let filename = 'inventory-form.docx';
 
     switch (req.kind) {
+      case 'INV-01_BINDER': {
+        const list = state.requisitions
+          .filter(
+            r =>
+              r.fiscalYearBE === req.fiscalYearBE &&
+              r.status !== 'CANCELLED' &&
+              (req.includePending ? true : r.status === 'COMMITTED'),
+          )
+          .sort(
+            (a, b) =>
+              a.requisitionRunningNo.localeCompare(b.requisitionRunningNo, 'en', {numeric: true}) ||
+              a.requestDate.localeCompare(b.requestDate),
+          );
+        if (list.length === 0) {
+          throw new Error(`ยังไม่มีใบเบิกวัสดุในปีงบประมาณ ${req.fiscalYearBE}`);
+        }
+        bytes = await renderInventoryDocxBinder(
+          list.map(item => buildInv01RequisitionForm(state, item, ctx)),
+        );
+        filename = `รวมใบเบิกวัสดุ-${req.fiscalYearBE}.docx`;
+        break;
+      }
       case 'INV-01': {
         const item = state.requisitions.find(r => r.id === req.requisitionId);
         if (!item) throw new Error('ไม่พบใบเบิกวัสดุที่เลือก');

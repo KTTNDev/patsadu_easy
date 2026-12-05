@@ -180,6 +180,29 @@ export function MobileA4PrintSheet({
 
   function handlePrintA4() {
     if (!html) return;
+    // Open a clean standalone A4 document window so mobile & desktop browsers print ONLY the A4 pages (never app chrome)
+    const printWin = window.open('', '_blank');
+    if (printWin) {
+      printWin.document.open();
+      printWin.document.write(html);
+      printWin.document.close();
+      const triggerWinPrint = () => {
+        try {
+          printWin.focus();
+          printWin.print();
+        } catch {
+          // ignore
+        }
+      };
+      const fontsReady = printWin.document.fonts?.ready;
+      if (fontsReady) {
+        void fontsReady.then(() => setTimeout(triggerWinPrint, 200));
+      } else {
+        setTimeout(triggerWinPrint, 350);
+      }
+      return;
+    }
+    // Fallback if popup is blocked: print via hidden iframe
     const iframe = printFrameRef.current;
     if (!iframe) return;
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
