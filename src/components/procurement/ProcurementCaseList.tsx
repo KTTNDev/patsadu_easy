@@ -1,27 +1,24 @@
 'use client';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {X} from 'lucide-react';
-import type {CaseWorkStatus,StoredCase} from '@/lib/procurement/workspace/model';
+import {CalendarClock,ChevronDown,ChevronUp,PencilLine,X} from 'lucide-react';
+import {defaultCaseTracker,type CaseWorkStatus,type StoredCase} from '@/lib/procurement/workspace/model';
 import {
+  CASE_SORT_OPTIONS,
   deriveCaseFiscalYear,
   deriveCaseMonthKey,
   FISCAL_MONTH_ORDER,
   formatThaiMonthYear,
+  formatThaiShortDate,
+  getExportDateState,
   groupCasesByFiscalMonth,
   NOTE_QUICK_CHIPS,
   summarizeCaseNumbers,
   WORK_STATUS_LIST,
   WORK_STATUS_MAP,
+  type CaseSortMode,
 } from '@/lib/procurement/workspace/tracker';
 import {formAmounts,money} from './fields';
-
-const NoteIcon=()=>(
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 20h9"/>
-    <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>
-  </svg>
-);
 
 export function ProcurementCaseList({
   cases,
@@ -50,12 +47,16 @@ export function ProcurementCaseList({
   const [yearFilter,setYearFilter]=useState<string>('ALL');
   const [monthFilter,setMonthFilter]=useState<string>('ALL');
   const [statusFilter,setStatusFilter]=useState<'ALL'|CaseWorkStatus>('ALL');
+  const [sortMode,setSortMode]=useState<CaseSortMode>('ORDER');
   const [search,setSearch]=useState('');
   const [editingId,setEditingId]=useState<string|null>(null);
-  const [draftStatus,setDraftStatus]=useState<CaseWorkStatus>('RESERVING_NUMBERS');
+  const [draftStatus,setDraftStatus]=useState<CaseWorkStatus>('PREPARING_APPROVAL');
   const [draftMonth,setDraftMonth]=useState('');
+  const [draftExportDate,setDraftExportDate]=useState('');
+  const [draftSortOrder,setDraftSortOrder]=useState('');
   const [draftNote,setDraftNote]=useState('');
   const [savingNote,setSavingNote]=useState(false);
+  const [updatingId,setUpdatingId]=useState<string|null>(null);
   const [noteMessage,setNoteMessage]=useState('');
 
   const caseAmount=(r:StoredCase)=>formAmounts(r.caseInput.items,r.caseInput.vendor.isVatRegistered).grandTotal||0;
@@ -92,7 +93,7 @@ export function ProcurementCaseList({
     const q=search.trim().toLowerCase();
     return yearScoped.filter(r=>{
       if(monthFilter!=='ALL'&&deriveCaseMonthKey(r)!==monthFilter)return false;
-      if(statusFilter!=='ALL'&&(r.tracker?.status??'RESERVING_NUMBERS')!==statusFilter)return false;
+      if(statusFilter!=='ALL'&&(r.tracker?.status??'PREPARING_APPROVAL')!==statusFilter)return false;
       if(q){
         const hay=[
           r.caseInput.projectTitleShort,
@@ -111,16 +112,19 @@ export function ProcurementCaseList({
   const buyCases=periodScoped.filter(r=>r.caseInput.procurementType==='BUY');
   const hireCases=periodScoped.filter(r=>r.caseInput.procurementType==='HIRE');
   const shown=typeFilter==='ALL'?periodScoped:typeFilter==='BUY'?buyCases:hireCases;
-  const groups=useMemo(()=>groupCasesByFiscalMonth(shown),[shown]);
+  const groups=useMemo(()=>groupCasesByFiscalMonth(shown,sortMode,caseAmount),[shown,sortMode]);
 
   const hasActiveFilter=yearFilter!=='ALL'||monthFilter!=='ALL'||statusFilter!=='ALL'||typeFilter!=='ALL'||!!search.trim();
 
   function openNoteEditor(r:StoredCase){
     if(editingId===r.caseInput.id){setEditingId(null);return;}
+    const tr=r.tracker??defaultCaseTracker();
     setEditingId(r.caseInput.id);
-    setDraftStatus(r.tracker?.status??'RESERVING_NUMBERS');
-    setDraftMonth(r.tracker?.workMonth??'');
-    setDraftNote(r.tracker?.note??'');
+    setDraftStatus(tr.status);
+    setDraftMonth(tr.workMonth??'');
+    setDraftExportDate(tr.exportSignDate??'');
+    setDraftSortOrder(tr.sortOrder!=null?String(tr.sortOrder):'');
+    setDraftNote(tr.note??'');
     setNoteMessage('');
   }
 
@@ -137,15 +141,73 @@ export function ProcurementCaseList({
     setSavingNote(true);
     setNoteMessage('');
     try{
+      const parsedOrder=draftSortOrder.trim()?Math.max(1,Math.min(99999,Math.floor(Number(draftSortOrder)))):null;
       const updated:StoredCase={
         ...structuredClone(r),
-        tracker:{status:draftStatus,workMonth:draftMonth.trim(),note:draftNote.trim()},
+        tracker:{
+          status:draftStatus,
+          workMonth:draftMonth.trim(),
+          exportSignDate:draftExportDate.trim(),
+          sortOrder:Number.isFinite(parsedOrder)?parsedOrder:null,
+          note:draftNote.trim(),
+        },
       };
       await onQuickSave(updated);
       setEditingId(null);
-      setNoteMessage('บันทึกสถานะและโน้ตเรียบร้อยแล้ว');
+      setNoteMessage('บันทึกขั้นตอน กำหนด Export และโน้ตเรียบร้อยแล้ว');
     }finally{
       setSavingNote(false);
+    }
+  }
+
+  async function handleInlineStatusChange(r:StoredCase,nextStatus:CaseWorkStatus){
+    if(updatingId||busy)return;
+    setUpdatingId(r.caseInput.id);
+    setNoteMessage('');
+    try{
+      const cur=r.tracker??defaultCaseTracker();
+      const updated:StoredCase={
+        ...structuredClone(r),
+        tracker:{...cur,status:nextStatus},
+      };
+      await onQuickSave(updated);
+      setNoteMessage(`อัปเดตขั้นตอนงานเป็น “${WORK_STATUS_MAP[nextStatus].label}” แล้ว`);
+    }finally{
+      setUpdatingId(null);
+    }
+  }
+
+  async function handleMoveOrder(groupCases:StoredCase[],index:number,direction:-1|1){
+    const swapIdx=index+direction;
+    if(swapIdx<0||swapIdx>=groupCases.length||updatingId||busy)return;
+    const target=groupCases[index];
+    const neighbor=groupCases[swapIdx];
+    setUpdatingId(target.caseInput.id);
+    setNoteMessage('');
+    try{
+      // Normalize sequential order numbers across the group so swapping is always deterministic
+      const orderMap=new Map<string,number>();
+      groupCases.forEach((item,i)=>{
+        orderMap.set(item.caseInput.id,i+1);
+      });
+      const targetOrder=orderMap.get(target.caseInput.id)!;
+      const neighborOrder=orderMap.get(neighbor.caseInput.id)!;
+      orderMap.set(target.caseInput.id,neighborOrder);
+      orderMap.set(neighbor.caseInput.id,targetOrder);
+
+      for(const item of groupCases){
+        const desired=orderMap.get(item.caseInput.id)!;
+        if((item.tracker?.sortOrder??null)!==desired){
+          const updated:StoredCase={
+            ...structuredClone(item),
+            tracker:{...(item.tracker??defaultCaseTracker()),sortOrder:desired},
+          };
+          await onQuickSave(updated);
+        }
+      }
+      setNoteMessage('บันทึกลำดับงานเรียบร้อยแล้ว');
+    }finally{
+      setUpdatingId(null);
     }
   }
 
@@ -221,11 +283,20 @@ export function ProcurementCaseList({
             </label>
 
             <label className="pw-filter-select">
-              <span>สถานะ</span>
-              <select aria-label="กรองตามสถานะงาน" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'ALL'|CaseWorkStatus)}>
-                <option value="ALL">ทุกสถานะ</option>
+              <span>ขั้นตอน</span>
+              <select aria-label="กรองตามขั้นตอนงาน" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'ALL'|CaseWorkStatus)}>
+                <option value="ALL">ทุกขั้นตอน</option>
                 {WORK_STATUS_LIST.map(s=>(
                   <option key={s.value} value={s.value}>{s.shortLabel}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="pw-filter-select">
+              <span>เรียงลำดับ</span>
+              <select aria-label="เรียงลำดับงาน" value={sortMode} onChange={e=>setSortMode(e.target.value as CaseSortMode)}>
+                {CASE_SORT_OPTIONS.map(opt=>(
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
             </label>
@@ -290,27 +361,64 @@ export function ProcurementCaseList({
                   <table className="pw-register-table">
                     <thead>
                       <tr>
+                        <th className="pw-col-order">ลำดับ</th>
                         <th>รายการงาน / คู่ค้า</th>
                         <th className="pw-col-money">วงเงิน (บาท)</th>
+                        <th className="pw-col-export-date">กำหนด Export เสนอเซ็น</th>
+                        <th className="pw-col-status">ขั้นตอนงาน</th>
                         <th className="pw-col-nums">เลขสมุดคุม</th>
-                        <th className="pw-col-status">สถานะงาน</th>
                         <th className="pw-col-note">บันทึกช่วยจำ (Note)</th>
                         <th className="pw-col-actions">จัดการ</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {group.cases.map(r=>{
+                      {group.cases.map((r,idx)=>{
                         const hire=r.caseInput.procurementType==='HIRE';
                         const title=r.caseInput.projectTitleShort||r.caseInput.budgetLine.categoryType||(hire?'งานจัดจ้างใหม่ (ยังกรอกไม่ครบ)':'งานจัดซื้อใหม่ (ยังกรอกไม่ครบ)');
                         const budgetTag=[r.caseInput.budgetLine.categoryGroup,r.caseInput.budgetLine.categoryType].filter(Boolean).join(' · ');
                         const progress=summarizeCaseNumbers(r);
-                        const statusKey=r.tracker?.status??'RESERVING_NUMBERS';
-                        const statusMeta=WORK_STATUS_MAP[statusKey];
+                        const statusKey=r.tracker?.status??'PREPARING_APPROVAL';
+                        const exportDate=r.tracker?.exportSignDate?.trim()??'';
+                        const exportDateLabel=formatThaiShortDate(exportDate);
+                        const exportDateState=getExportDateState(exportDate,statusKey);
                         const noteText=r.tracker?.note?.trim()??'';
                         const isEditing=editingId===r.caseInput.id;
+                        const isUpdating=updatingId===r.caseInput.id;
+                        const canReorder=sortMode==='ORDER'&&group.cases.length>1;
 
                         return (
                           <tr key={r.caseInput.id} className={isEditing?'is-editing':undefined}>
+                              <td className="pw-col-order">
+                                <div className="pw-order-cell">
+                                  <span className="pw-order-num" title={r.tracker?.sortOrder!=null?`ลำดับกำหนดเอง: ${r.tracker.sortOrder}`:`ลำดับที่ ${idx+1}`}>
+                                    {idx+1}
+                                  </span>
+                                  {canReorder&&(
+                                    <div className="pw-order-arrows">
+                                      <button
+                                        type="button"
+                                        className="pw-order-btn"
+                                        disabled={idx===0||!!updatingId||busy}
+                                        aria-label={`เลื่อนขึ้น ${title}`}
+                                        title="เลื่อนขึ้น"
+                                        onClick={()=>void handleMoveOrder(group.cases,idx,-1)}
+                                      >
+                                        <ChevronUp size={12} strokeWidth={2}/>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="pw-order-btn"
+                                        disabled={idx===group.cases.length-1||!!updatingId||busy}
+                                        aria-label={`เลื่อนลง ${title}`}
+                                        title="เลื่อนลง"
+                                        onClick={()=>void handleMoveOrder(group.cases,idx,1)}
+                                      >
+                                        <ChevronDown size={12} strokeWidth={2}/>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
                               <td>
                                 <button type="button" className="pw-case-title-btn" onClick={()=>onOpen(r)}>
                                   <span className={`pw-type-badge ${hire?'pw-type-hire':'pw-type-buy'}`}>{hire?'จัดจ้าง':'จัดซื้อ'}</span>
@@ -324,6 +432,32 @@ export function ProcurementCaseList({
                               <td className="pw-col-money">
                                 <strong>{money(caseAmount(r))}</strong>
                               </td>
+                              <td className="pw-col-export-date">
+                                <button
+                                  type="button"
+                                  className={`pw-export-date-btn is-${exportDateState.toLowerCase()}`}
+                                  title={exportDateLabel?`กำหนด Export เสนอเซ็น: ${exportDateLabel} (คลิกเพื่อแก้ไข)`:'คลิกเพื่อกำหนดวัน Export เอกสารเสนอเซ็น'}
+                                  onClick={()=>openNoteEditor(r)}
+                                >
+                                  <CalendarClock size={12} strokeWidth={1.75}/>
+                                  <span>{exportDateLabel||'ยังไม่กำหนด'}</span>
+                                </button>
+                                {exportDateState==='OVERDUE'&&<small className="pw-date-hint is-overdue">เลยกำหนด</small>}
+                                {exportDateState==='DUE_SOON'&&<small className="pw-date-hint is-soon">ใกล้ถึงกำหนด</small>}
+                              </td>
+                              <td className="pw-col-status">
+                                <select
+                                  aria-label={`ขั้นตอนงาน ${title}`}
+                                  className={`pw-status-select pw-status-${statusKey.toLowerCase()}`}
+                                  value={statusKey}
+                                  disabled={isUpdating||busy}
+                                  onChange={e=>void handleInlineStatusChange(r,e.target.value as CaseWorkStatus)}
+                                >
+                                  {WORK_STATUS_LIST.map(s=>(
+                                    <option key={s.value} value={s.value}>{s.shortLabel}</option>
+                                  ))}
+                                </select>
+                              </td>
                               <td className="pw-col-nums">
                                 <span className={`pw-pill ${progress.complete?'pw-num-ok':'pw-num-wait'}`}>
                                   {progress.complete?`ครบ ${progress.filled}/${progress.total}`:`${progress.filled}/${progress.total}`}
@@ -333,9 +467,6 @@ export function ProcurementCaseList({
                                     ขาด {progress.missingDocIds.slice(0,3).join(', ')}{progress.missingDocIds.length>3?` +${progress.missingDocIds.length-3}`:''}
                                   </small>
                                 )}
-                              </td>
-                              <td className="pw-col-status">
-                                <span className={`pw-status-badge pw-status-${statusKey.toLowerCase()}`}>{statusMeta.shortLabel}</span>
                               </td>
                               <td className="pw-col-note">
                                 <button
@@ -353,11 +484,11 @@ export function ProcurementCaseList({
                                     type="button"
                                     className={`pw-table-btn${isEditing?' is-active':''}`}
                                     aria-expanded={isEditing}
-                                    aria-label={`จดโน้ต ${title}`}
+                                    aria-label={`แก้ไขติดตามงานและโน้ต ${title}`}
                                     onClick={()=>openNoteEditor(r)}
                                   >
-                                    <NoteIcon/>
-                                    <span>จดโน้ต</span>
+                                    <PencilLine size={13} strokeWidth={1.75}/>
+                                    <span>ติดตาม/โน้ต</span>
                                   </button>
                                   <button type="button" className="pw-table-btn pw-table-open" onClick={()=>onOpen(r)}>
                                     เปิดงาน
@@ -444,21 +575,51 @@ export function ProcurementCaseList({
               </div>
 
               <div className="pw-note-drawer" style={{padding: 16, background: 'transparent', border: 0}}>
-                <div className="pw-note-drawer-top">
-                  <div className="pw-note-status-group" role="group" aria-label="เลือกสถานะงาน">
-                    <span className="pw-filter-label">สถานะงาน</span>
-                    {WORK_STATUS_LIST.map(item => (
-                      <button
-                        key={item.value}
-                        type="button"
-                        className={`pw-status-pick pw-status-${item.value.toLowerCase()}${draftStatus === item.value ? ' is-selected' : ''}`}
-                        aria-pressed={draftStatus === item.value}
-                        onClick={() => setDraftStatus(item.value)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="pw-note-status-group" role="group" aria-label="เลือกขั้นตอนงาน">
+                  <span className="pw-filter-label">ขั้นตอนงาน</span>
+                  {WORK_STATUS_LIST.map(item => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      className={`pw-status-pick pw-status-${item.value.toLowerCase()}${draftStatus === item.value ? ' is-selected' : ''}`}
+                      aria-pressed={draftStatus === item.value}
+                      onClick={() => setDraftStatus(item.value)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="pw-note-meta-grid">
+                  <label className="pw-note-month">
+                    <span>วันกำหนด Export เสนอเซ็น</span>
+                    <input
+                      type="date"
+                      aria-label="วันกำหนด Export เอกสารเพื่อเสนอเซ็น"
+                      value={draftExportDate}
+                      onChange={e => setDraftExportDate(e.target.value)}
+                    />
+                    <small className="pw-muted">
+                      {draftExportDate
+                        ? `กำหนดส่ง: ${formatThaiShortDate(draftExportDate)}`
+                        : 'เว้นว่างได้หากยังไม่กำหนดวัน'}
+                    </small>
+                  </label>
+
+                  <label className="pw-note-month">
+                    <span>ลำดับงาน</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99999}
+                      placeholder="อัตโนมัติ"
+                      aria-label="ลำดับงานในทะเบียนคุม"
+                      value={draftSortOrder}
+                      onChange={e => setDraftSortOrder(e.target.value)}
+                    />
+                    <small className="pw-muted">ใช้เรียงลำดับในเดือน (1, 2, 3…)</small>
+                  </label>
+
                   <label className="pw-note-month">
                     <span>เดือนดำเนินงาน</span>
                     <input
@@ -474,11 +635,7 @@ export function ProcurementCaseList({
                             deriveCaseMonthKey({
                               ...editingCase,
                               tracker: {
-                                ...(editingCase.tracker ?? {
-                                  status: 'RESERVING_NUMBERS',
-                                  workMonth: '',
-                                  note: '',
-                                }),
+                                ...(editingCase.tracker ?? defaultCaseTracker()),
                                 workMonth: '',
                               },
                             }),

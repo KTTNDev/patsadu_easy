@@ -39,7 +39,7 @@ test('full Hybrid FIFO workflow: procurement intake -> 2-lot requisition w/ prox
     updatedAt: '2026-10-16T09:00:00.000Z',
     dueAcknowledged: false,
     pdfDefaults,
-    tracker: {status: 'COMPLETED', workMonth: '2026-10', note: 'E2E FIFO intake fixture'},
+    tracker: {status: 'COMPLETED', workMonth: '2026-10', exportSignDate: '2026-10-15', sortOrder: 1, note: 'E2E FIFO intake fixture'},
     externalFiles: [],
   };
 

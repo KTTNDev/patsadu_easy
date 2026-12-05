@@ -50,16 +50,27 @@ export const ExternalFileSchema = z.object({
   includeInExport: z.boolean().default(true),
 });
 export type ExternalFile = z.infer<typeof ExternalFileSchema>;
-export const CaseWorkStatusSchema = z.enum(['RESERVING_NUMBERS','READY_TO_GENERATE','DRAFTED','COMPLETED']);
+const LEGACY_STATUS_MAP:Record<string,string>={
+  RESERVING_NUMBERS:'PREPARING_APPROVAL',
+  READY_TO_GENERATE:'PREPARING_APPROVAL',
+  DRAFTED:'ROUTING_SIGNATURES',
+  COMPLETED:'COMPLETED',
+};
+export const CaseWorkStatusSchema = z.preprocess(
+  v => (typeof v === 'string' && v in LEGACY_STATUS_MAP ? LEGACY_STATUS_MAP[v] : v),
+  z.enum(['PREPARING_APPROVAL','ROUTING_SIGNATURES','ACCRUAL_DEBT','PAYMENT_VOUCHER','COMPLETED']),
+);
 export type CaseWorkStatus = z.infer<typeof CaseWorkStatusSchema>;
 export const CaseTrackerSchema = z.object({
-  status:CaseWorkStatusSchema.default('RESERVING_NUMBERS'),
+  status:CaseWorkStatusSchema.default('PREPARING_APPROVAL'),
   workMonth:z.string().regex(/^(\d{4}-\d{2})?$/).default(''),
+  exportSignDate:z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
+  sortOrder:z.number().int().positive().max(99999).nullable().default(null),
   note:z.string().max(1000).default(''),
 });
 export type CaseTracker = z.infer<typeof CaseTrackerSchema>;
-export const defaultCaseTracker = ():CaseTracker => ({status:'RESERVING_NUMBERS',workMonth:'',note:''});
-export const StoredCaseSchema = z.object({caseInput:DraftCaseSchema,agency:AgencyConfigSchema,version:z.number().int().nonnegative(),updatedAt:z.string(),dueAcknowledged:z.boolean().default(false),pdfDefaults:PdfDefaultsSchema.default(pdfDefaults),tracker:CaseTrackerSchema.default({status:'RESERVING_NUMBERS',workMonth:'',note:''}),externalFiles:z.array(ExternalFileSchema).max(100).default([])});
+export const defaultCaseTracker = ():CaseTracker => ({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:''});
+export const StoredCaseSchema = z.object({caseInput:DraftCaseSchema,agency:AgencyConfigSchema,version:z.number().int().nonnegative(),updatedAt:z.string(),dueAcknowledged:z.boolean().default(false),pdfDefaults:PdfDefaultsSchema.default(pdfDefaults),tracker:CaseTrackerSchema.default({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:''}),externalFiles:z.array(ExternalFileSchema).max(100).default([])});
 export type StoredCase = z.infer<typeof StoredCaseSchema>;
 export interface RegistryEntry {track:NumberTrack;yearBE:number;runningNo:string}
 export const RegistrySchema = z.array(z.object({track:z.enum(['INTERNAL_MEMO','MUNICIPAL_ORDER','ANNOUNCEMENT','EXTERNAL_LETTER','PURCHASE_ORDER']),yearBE:z.number().int(),runningNo:z.string().regex(/^\d+$/)}));

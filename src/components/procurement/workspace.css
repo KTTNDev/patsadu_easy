@@ -239,3 +239,38 @@
 .pw-note-popup-dialog .pw-note-drawer-foot button:hover:not(:disabled){background:#0D1014;border-color:#00E664;color:#00E664}
 .pw-note-popup-dialog .pw-note-drawer-foot .pw-primary{background:#0D1014;border-color:#262E39;color:#F8FAFC;font-weight:600}
 .pw-note-popup-dialog .pw-note-drawer-foot .pw-primary:hover:not(:disabled){background:#00E664;border-color:#00E664;color:#090B0D}
+
+/* 5-Step Workflow Statuses, Order Column & Export-for-Signature Date */
+.pw-register-table{min-width:980px}
+.pw-col-order{width:64px;text-align:center!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pw-order-cell{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.pw-order-num{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 5px;border-radius:6px;background:#E2E8F0;color:#0F172A;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.pw-order-arrows{display:inline-flex;flex-direction:column;gap:1px}
+.pw-order-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:18px!important;height:14px!important;min-height:14px!important;padding:0!important;border-radius:4px!important;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#475569!important}
+.pw-order-btn:hover:not(:disabled){background:#0D1014!important;border-color:#00E664!important;color:#00E664!important}
+.pw-order-btn:disabled{opacity:.3!important}
+.pw-col-export-date{width:136px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pw-export-date-btn{display:inline-flex!important;align-items:center!important;gap:5px!important;min-height:28px!important;padding:3px 8px!important;border-radius:7px!important;font-size:11.5px!important;font-weight:600;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#334155!important;font-variant-numeric:tabular-nums}
+.pw-export-date-btn:hover{background:#FFFFFF!important;border-color:#00B850!important;color:#0F172A!important}
+.pw-export-date-btn.is-none{border-style:dashed!important;background:#E9EEF4!important;color:#64748B!important;font-weight:500}
+.pw-export-date-btn.is-due_soon{background:#FEF3C7!important;border-color:#F59E0B!important;color:#92400E!important}
+.pw-export-date-btn.is-overdue{background:#FEE2E2!important;border-color:#EF4444!important;color:#991B1B!important}
+.pw-export-date-btn.is-done{background:#E8F5EE!important;border-color:#A7DFC0!important;color:#166534!important}
+.pw-date-hint{display:block;margin-top:2px;font-size:10px!important;font-weight:600;line-height:1.2}
+.pw-date-hint.is-overdue{color:#B91C1C}
+.pw-date-hint.is-soon{color:#B45309}
+.pw-col-status{width:176px}
+.pw-status-select{width:100%;min-height:28px;padding:3px 7px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;cursor:pointer;font-variant-numeric:tabular-nums}
+.pw-status-select:focus{outline:2px solid #00B850;outline-offset:1px}
+.pw-status-preparing_approval{background:#FEF3C7!important;color:#92400E!important;border-color:#FCD34D!important}
+.pw-status-routing_signatures{background:#E0F2FE!important;color:#075985!important;border-color:#7DD3FC!important}
+.pw-status-accrual_debt{background:#EDE9FE!important;color:#5B21B6!important;border-color:#C4B5FD!important}
+.pw-status-payment_voucher{background:#CCFBF1!important;color:#115E59!important;border-color:#5EEAD4!important}
+.pw-status-completed{background:#DCFCE7!important;color:#166534!important;border-color:#86EFAC!important}
+.pw-status-pick.is-selected.pw-status-preparing_approval{background:#FEF3C7!important;color:#92400E!important;border-color:#D97706!important;box-shadow:0 0 0 1px #D97706}
+.pw-status-pick.is-selected.pw-status-routing_signatures{background:#E0F2FE!important;color:#075985!important;border-color:#0284C7!important;box-shadow:0 0 0 1px #0284C7}
+.pw-status-pick.is-selected.pw-status-accrual_debt{background:#EDE9FE!important;color:#5B21B6!important;border-color:#7C3AED!important;box-shadow:0 0 0 1px #7C3AED}
+.pw-status-pick.is-selected.pw-status-payment_voucher{background:#CCFBF1!important;color:#115E59!important;border-color:#0D9488!important;box-shadow:0 0 0 1px #0D9488}
+.pw-status-pick.is-selected.pw-status-completed{background:#DCFCE7!important;color:#166534!important;border-color:#16A34A!important;box-shadow:0 0 0 1px #16A34A}
+.pw-note-meta-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:640px){.pw-note-meta-grid{grid-template-columns:1fr}}

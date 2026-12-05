@@ -6,7 +6,10 @@ import {
   deriveCaseMonthKey,
   fiscalYearFromMonthKey,
   formatThaiMonthYear,
+  formatThaiShortDate,
+  getExportDateState,
   groupCasesByFiscalMonth,
+  sortCases,
   summarizeCaseNumbers,
 } from '../workspace/tracker';
 
@@ -15,14 +18,54 @@ describe('procurement case tracker, fiscal year & month grouping',()=>{
     const legacy=sampleCase(1520) as unknown as Record<string,unknown>;
     delete legacy.tracker;
     const parsed=StoredCaseSchema.parse(legacy);
-    expect(parsed.tracker).toEqual({status:'RESERVING_NUMBERS',workMonth:'',note:''});
+    expect(parsed.tracker).toEqual({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:''});
   });
 
-  it('clears tracker status, workMonth and note when cloning safely',()=>{
+  it('migrates legacy CaseWorkStatus values transparently into the 5-step workflow',()=>{
+    const makeWithLegacy=(legacyStatus:string)=>{
+      const raw=structuredClone(sampleCase(1520)) as unknown as Record<string,unknown>;
+      raw.tracker={status:legacyStatus,workMonth:'2026-11',note:'legacy'};
+      return StoredCaseSchema.parse(raw).tracker.status;
+    };
+    expect(makeWithLegacy('RESERVING_NUMBERS')).toBe('PREPARING_APPROVAL');
+    expect(makeWithLegacy('READY_TO_GENERATE')).toBe('PREPARING_APPROVAL');
+    expect(makeWithLegacy('DRAFTED')).toBe('ROUTING_SIGNATURES');
+    expect(makeWithLegacy('COMPLETED')).toBe('COMPLETED');
+  });
+
+  it('clears tracker status, exportSignDate, sortOrder, workMonth and note when cloning safely',()=>{
     const src=sampleCase(1520);
-    src.tracker={status:'COMPLETED',workMonth:'2026-11',note:'เบิกจ่ายเรียบร้อยแล้ว'};
+    src.tracker={status:'COMPLETED',workMonth:'2026-11',exportSignDate:'2026-11-18',sortOrder:3,note:'เบิกจ่ายเรียบร้อยแล้ว'};
     const cloned=cloneCaseSafely(src);
-    expect(cloned.tracker).toEqual({status:'RESERVING_NUMBERS',workMonth:'',note:''});
+    expect(cloned.tracker).toEqual({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:''});
+  });
+
+  it('formats Thai short date and computes export deadline states accurately',()=>{
+    expect(formatThaiShortDate('2026-12-05')).toBe('5 ธ.ค. 69');
+    expect(formatThaiShortDate('')).toBe('');
+    expect(getExportDateState('', 'PREPARING_APPROVAL', '2026-12-05')).toBe('NONE');
+    expect(getExportDateState('2026-12-04', 'PREPARING_APPROVAL', '2026-12-05')).toBe('OVERDUE');
+    expect(getExportDateState('2026-12-06', 'ROUTING_SIGNATURES', '2026-12-05')).toBe('DUE_SOON');
+    expect(getExportDateState('2026-12-20', 'PREPARING_APPROVAL', '2026-12-05')).toBe('SCHEDULED');
+    expect(getExportDateState('2026-12-01', 'ACCRUAL_DEBT', '2026-12-05')).toBe('DONE');
+  });
+
+  it('sorts cases by explicit sortOrder, exportSignDate, and 5-step workflow stage',()=>{
+    const a=sampleCase(1520);
+    a.caseInput.id='case-a';
+    a.tracker={status:'PAYMENT_VOUCHER',workMonth:'2026-12',exportSignDate:'2026-12-20',sortOrder:2,note:''};
+
+    const b=sampleCase(22890);
+    b.caseInput.id='case-b';
+    b.tracker={status:'PREPARING_APPROVAL',workMonth:'2026-12',exportSignDate:'2026-12-08',sortOrder:1,note:''};
+
+    const c=sampleHireCase();
+    c.caseInput.id='case-c';
+    c.tracker={status:'ROUTING_SIGNATURES',workMonth:'2026-12',exportSignDate:'',sortOrder:null,note:''};
+
+    expect(sortCases([a,c,b],'ORDER').map(x=>x.caseInput.id)).toEqual(['case-b','case-a','case-c']);
+    expect(sortCases([c,a,b],'EXPORT_DATE_ASC').map(x=>x.caseInput.id)).toEqual(['case-b','case-a','case-c']);
+    expect(sortCases([a,c,b],'STAGE_ASC').map(x=>x.caseInput.id)).toEqual(['case-b','case-c','case-a']);
   });
 
   it('computes Thai fiscal years across October–September boundaries',()=>{
