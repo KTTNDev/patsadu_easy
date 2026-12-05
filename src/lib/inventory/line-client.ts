@@ -7,18 +7,52 @@ const LINE_NAVY = '#05386B';
 const LINE_INK = '#18181B';
 const LINE_MUTED = '#71717A';
 
+export interface LineQuickReplyItem {
+  type: 'action';
+  action:
+    | {type: 'message'; label: string; text: string}
+    | {type: 'postback'; label: string; data: string; displayText?: string}
+    | {type: 'uri'; label: string; uri: string};
+}
+
+export interface LineQuickReply {
+  items: LineQuickReplyItem[];
+}
+
 export interface LineFlexMessage {
   type: 'flex';
   altText: string;
   contents: Record<string, unknown>;
+  quickReply?: LineQuickReply;
 }
 
 export interface LineTextMessage {
   type: 'text';
   text: string;
+  quickReply?: LineQuickReply;
 }
 
 export type LineMessagePayload = LineFlexMessage | LineTextMessage;
+
+export function buildDefaultQuickReply(): LineQuickReply {
+  return {
+    items: [
+      {type: 'action', action: {type: 'message', label: 'ไทม์ไลน์ล่าสุด', text: 'ไทม์ไลน์ล่าสุด'}},
+      {type: 'action', action: {type: 'message', label: 'พัสดุใกล้หมด', text: 'พัสดุใกล้หมด'}},
+      {type: 'action', action: {type: 'message', label: 'สรุปยอดคลัง', text: 'สรุปยอด'}},
+      {type: 'action', action: {type: 'message', label: 'ใบเบิกค้างเซ็น', text: 'ค้างเซ็น'}},
+      {
+        type: 'action',
+        action: {
+          type: 'postback',
+          label: 'ร่างโพสต์ LINE VOOM',
+          data: 'action=VOOM_DRAFT',
+          displayText: 'สร้างข้อความโพสต์ LINE VOOM',
+        },
+      },
+    ],
+  };
+}
 
 export interface VerifiedLineProfile {
   lineUserId: string;
@@ -124,6 +158,7 @@ export function buildMaterialSearchCarouselFlex(
     name: string;
     unit: string;
     availableQty: number;
+    reservedQty?: number;
     storageLocation?: string;
     photoUrl?: string;
   }>,
@@ -140,6 +175,38 @@ export function buildMaterialSearchCarouselFlex(
             aspectMode: 'cover',
           }
         : undefined;
+    const bodyContents: Array<Record<string, unknown>> = [
+      {
+        type: 'text',
+        text: item.name,
+        weight: 'bold',
+        size: 'sm',
+        color: LINE_INK,
+        wrap: true,
+      },
+      {
+        type: 'text',
+        text: `พร้อมเบิก ${fmtNum(item.availableQty)} ${item.unit}`,
+        size: 'xs',
+        weight: 'bold',
+        color: item.availableQty > 0 ? LINE_NAVY : '#BE123C',
+      },
+    ];
+    if (item.reservedQty && item.reservedQty > 0) {
+      bodyContents.push({
+        type: 'text',
+        text: `จองรอเซ็น ${fmtNum(item.reservedQty)} ${item.unit}`,
+        size: 'xxs',
+        color: '#B45309',
+      });
+    }
+    bodyContents.push({
+      type: 'text',
+      text: `ที่เก็บ: ${item.storageLocation?.trim() || 'ไม่ได้ระบุ'}`,
+      size: 'xxs',
+      color: LINE_MUTED,
+      wrap: true,
+    });
     return {
       type: 'bubble',
       size: 'kilo',
@@ -148,30 +215,7 @@ export function buildMaterialSearchCarouselFlex(
         type: 'box',
         layout: 'vertical',
         spacing: 'xs',
-        contents: [
-          {
-            type: 'text',
-            text: item.name,
-            weight: 'bold',
-            size: 'sm',
-            color: LINE_INK,
-            wrap: true,
-          },
-          {
-            type: 'text',
-            text: `พร้อมเบิก ${fmtNum(item.availableQty)} ${item.unit}`,
-            size: 'xs',
-            weight: 'bold',
-            color: item.availableQty > 0 ? LINE_NAVY : '#BE123C',
-          },
-          {
-            type: 'text',
-            text: `ที่เก็บ: ${item.storageLocation?.trim() || 'ไม่ได้ระบุ'}`,
-            size: 'xxs',
-            color: LINE_MUTED,
-            wrap: true,
-          },
-        ],
+        contents: bodyContents,
       },
       footer: {
         type: 'box',
@@ -521,6 +565,472 @@ export function buildDocumentShareFlex(input: {
       },
     },
   };
+}
+
+export interface TimelineEventItem {
+  date: string;
+  kind: 'INTAKE' | 'REQUISITION_COMMITTED' | 'REQUISITION_PENDING' | 'ASSET_MOVE';
+  title: string;
+  detail: string;
+}
+
+const TIMELINE_DOT_COLORS: Record<TimelineEventItem['kind'], string> = {
+  INTAKE: '#0F766E',
+  REQUISITION_COMMITTED: LINE_NAVY,
+  REQUISITION_PENDING: '#D97706',
+  ASSET_MOVE: '#4F46E5',
+};
+
+export function buildActivityTimelineFlex(events: TimelineEventItem[]): LineFlexMessage {
+  const visible = events.slice(0, 8);
+  const rows: Array<Record<string, unknown>> =
+    visible.length === 0
+      ? [
+          {
+            type: 'text',
+            text: 'ยังไม่มีความเคลื่อนไหวในระบบคลังพัสดุ',
+            size: 'xs',
+            color: LINE_MUTED,
+            wrap: true,
+          },
+        ]
+      : visible.map((ev, idx) => {
+          const isLast = idx === visible.length - 1;
+          const dotColor = TIMELINE_DOT_COLORS[ev.kind];
+          return {
+            type: 'box',
+            layout: 'horizontal',
+            spacing: 'md',
+            contents: [
+              {
+                type: 'box',
+                layout: 'vertical',
+                width: '14px',
+                alignItems: 'center',
+                contents: [
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    width: '10px',
+                    height: '10px',
+                    cornerRadius: '5px',
+                    backgroundColor: dotColor,
+                    margin: 'xs',
+                    contents: [],
+                  },
+                  ...(isLast
+                    ? []
+                    : [
+                        {
+                          type: 'box',
+                          layout: 'vertical',
+                          width: '2px',
+                          flex: 1,
+                          backgroundColor: '#CBD5E1',
+                          margin: 'xs',
+                          contents: [],
+                        },
+                      ]),
+                ],
+              },
+              {
+                type: 'box',
+                layout: 'vertical',
+                flex: 1,
+                paddingBottom: isLast ? 'none' : 'md',
+                contents: [
+                  {
+                    type: 'text',
+                    text: toArabicDigits(ev.date),
+                    size: 'xxs',
+                    color: LINE_MUTED,
+                  },
+                  {
+                    type: 'text',
+                    text: ev.title,
+                    size: 'xs',
+                    weight: 'bold',
+                    color: LINE_INK,
+                    wrap: true,
+                  },
+                  {
+                    type: 'text',
+                    text: ev.detail,
+                    size: 'xxs',
+                    color: LINE_MUTED,
+                    wrap: true,
+                  },
+                ],
+              },
+            ],
+          };
+        });
+
+  return {
+    type: 'flex',
+    altText: `ไทม์ไลน์ความเคลื่อนไหวคลังพัสดุ (${fmtNum(visible.length)} รายการล่าสุด)`,
+    quickReply: buildDefaultQuickReply(),
+    contents: {
+      type: 'bubble',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: LINE_NAVY,
+        contents: [
+          {
+            type: 'text',
+            text: 'ไทม์ไลน์คลังพัสดุล่าสุด',
+            color: '#FFFFFF',
+            weight: 'bold',
+            size: 'sm',
+          },
+          {
+            type: 'text',
+            text: 'รับเข้า · เบิกจ่าย · ย้ายครุภัณฑ์แบบเรียลไทม์',
+            color: '#CBD5E1',
+            size: 'xxs',
+          },
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        contents: rows,
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: LINE_NAVY,
+            height: 'sm',
+            action: {
+              type: 'postback',
+              label: 'สร้างข้อความโพสต์ LINE VOOM',
+              data: 'action=VOOM_DRAFT',
+              displayText: 'สร้างข้อความโพสต์ LINE VOOM',
+            },
+          },
+          {
+            type: 'button',
+            style: 'secondary',
+            height: 'sm',
+            action: {
+              type: 'uri',
+              label: 'เปิดดูในแอปคลังพัสดุ',
+              uri: buildLiffDeepLink({tab: 'inspect'}),
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
+export function buildLowStockListFlex(
+  items: Array<{
+    id: string;
+    name: string;
+    unit: string;
+    availableQty: number;
+    minStockQty: number;
+    storageLocation?: string;
+  }>,
+): LineFlexMessage {
+  const rows: Array<Record<string, unknown>> =
+    items.length === 0
+      ? [
+          {
+            type: 'text',
+            text: 'พัสดุทุกรายการยังมีคงเหลือสูงกว่าเกณฑ์ขั้นต่ำ',
+            size: 'xs',
+            color: '#0F766E',
+            wrap: true,
+          },
+        ]
+      : items.slice(0, 10).map(item => ({
+          type: 'box',
+          layout: 'horizontal',
+          spacing: 'sm',
+          contents: [
+            {
+              type: 'text',
+              text: item.name,
+              size: 'xs',
+              color: LINE_INK,
+              flex: 3,
+              wrap: true,
+            },
+            {
+              type: 'text',
+              text: `${fmtNum(item.availableQty)}/${fmtNum(item.minStockQty)} ${item.unit}`,
+              size: 'xs',
+              weight: 'bold',
+              color: '#BE123C',
+              align: 'end',
+              flex: 2,
+            },
+          ],
+        }));
+
+  return {
+    type: 'flex',
+    altText: `พัสดุใกล้หมด (${fmtNum(items.length)} รายการ)`,
+    quickReply: buildDefaultQuickReply(),
+    contents: {
+      type: 'bubble',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: items.length > 0 ? '#9F1239' : '#0F766E',
+        contents: [
+          {
+            type: 'text',
+            text: items.length > 0 ? `พัสดุใกล้หมด (${fmtNum(items.length)} รายการ)` : 'สถานะสต็อกปกติ',
+            color: '#FFFFFF',
+            weight: 'bold',
+            size: 'sm',
+          },
+          {
+            type: 'text',
+            text: 'คงเหลือพร้อมเบิก / เกณฑ์ขั้นต่ำ',
+            color: '#F1F5F9',
+            size: 'xxs',
+          },
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        contents: rows,
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: LINE_NAVY,
+            height: 'sm',
+            action: {
+              type: 'uri',
+              label: 'เปิดหน้าตรวจพัสดุ / รับเข้า',
+              uri: buildLiffDeepLink({tab: 'inspect'}),
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
+const ASSET_CONDITION_LABELS: Record<string, string> = {
+  GOOD: 'ปกติ ใช้งานได้',
+  DAMAGED_REPAIRABLE: 'ชำรุด (ซ่อมได้)',
+  UNSERVICEABLE_DISPOSE: 'เสื่อมสภาพ / จำหน่าย',
+  MISSING: 'สูญหาย',
+};
+
+export function buildAssetSearchCarouselFlex(
+  assets: Array<{
+    id: string;
+    assetCode: string;
+    name: string;
+    storageLocation: string;
+    custodianName: string;
+    condition: string;
+    photoUrl?: string;
+    latestMove?: {fromLocation: string; toLocation: string; movedAt: string};
+  }>,
+  query: string,
+): LineFlexMessage {
+  const bubbles = assets.slice(0, 10).map(asset => {
+    const hero =
+      asset.photoUrl && /^https:\/\//i.test(asset.photoUrl)
+        ? {
+            type: 'image',
+            url: asset.photoUrl,
+            size: 'full',
+            aspectRatio: '16:10',
+            aspectMode: 'cover',
+          }
+        : undefined;
+    const bodyContents: Array<Record<string, unknown>> = [
+      {
+        type: 'text',
+        text: asset.name,
+        weight: 'bold',
+        size: 'sm',
+        color: LINE_INK,
+        wrap: true,
+      },
+      {
+        type: 'text',
+        text: `รหัส: ${toArabicDigits(asset.assetCode)}`,
+        size: 'xxs',
+        color: LINE_NAVY,
+        weight: 'bold',
+      },
+      {
+        type: 'text',
+        text: `ที่เก็บ: ${asset.storageLocation || 'ไม่ได้ระบุ'}`,
+        size: 'xs',
+        color: LINE_INK,
+        wrap: true,
+      },
+      {
+        type: 'text',
+        text: `สภาพ: ${ASSET_CONDITION_LABELS[asset.condition] ?? asset.condition}`,
+        size: 'xxs',
+        color: LINE_MUTED,
+      },
+    ];
+    if (asset.latestMove) {
+      bodyContents.push({
+        type: 'text',
+        text: `ย้ายล่าสุด: ${asset.latestMove.fromLocation || '-'} -> ${asset.latestMove.toLocation} (${toArabicDigits(asset.latestMove.movedAt.slice(0, 10))})`,
+        size: 'xxs',
+        color: '#4F46E5',
+        wrap: true,
+      });
+    }
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      ...(hero ? {hero} : {}),
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        contents: bodyContents,
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: LINE_NAVY,
+            height: 'sm',
+            action: {
+              type: 'uri',
+              label: 'ดูข้อมูลครุภัณฑ์',
+              uri: buildLiffDeepLink({tab: 'assets'}),
+            },
+          },
+        ],
+      },
+    };
+  });
+
+  return {
+    type: 'flex',
+    altText: `ผลการค้นหาครุภัณฑ์ "${query}" (${fmtNum(assets.length)} รายการ)`,
+    quickReply: buildDefaultQuickReply(),
+    contents: {
+      type: 'carousel',
+      contents: bubbles,
+    },
+  };
+}
+
+export function buildBotHelpFlex(): LineFlexMessage {
+  const item = (cmd: string, desc: string) => ({
+    type: 'box',
+    layout: 'vertical',
+    spacing: 'none',
+    contents: [
+      {type: 'text', text: cmd, size: 'xs', weight: 'bold', color: LINE_NAVY, wrap: true},
+      {type: 'text', text: desc, size: 'xxs', color: LINE_MUTED, wrap: true},
+    ],
+  });
+
+  return {
+    type: 'flex',
+    altText: 'คู่มือถามบอทคลังพัสดุฉลอง',
+    quickReply: buildDefaultQuickReply(),
+    contents: {
+      type: 'bubble',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: LINE_NAVY,
+        contents: [
+          {type: 'text', text: 'ผู้ช่วยคลังพัสดุฉลอง', color: '#FFFFFF', weight: 'bold', size: 'sm'},
+          {type: 'text', text: 'พิมพ์ถามภาษาไทยได้ทันที', color: '#CBD5E1', size: 'xxs'},
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        contents: [
+          item('"กระดาษเหลือเท่าไหร่" / "ปากกามีไหม"', 'ถามยอดคงเหลือและที่เก็บพัสดุได้ทันที'),
+          item('"ไทม์ไลน์ล่าสุด"', 'ดูความเคลื่อนไหว รับเข้า-เบิกจ่าย-ย้ายครุภัณฑ์'),
+          item('"พัสดุใกล้หมด"', 'เช็กรายการที่ต่ำกว่าเกณฑ์ขั้นต่ำ'),
+          item('"ครุภัณฑ์ คอมพิวเตอร์"', 'เช็กที่เก็บ สภาพ และประวัติย้ายครุภัณฑ์'),
+          item('"สรุปยอด" / "ค้างเซ็น"', 'ดูสรุปงบประมาณและใบเบิกรอเซ็น'),
+        ],
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: LINE_NAVY,
+            height: 'sm',
+            action: {
+              type: 'uri',
+              label: 'เปิดระบบคลังพัสดุ',
+              uri: buildLiffDeepLink({tab: 'withdraw'}),
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
+export function buildVoomAnnouncementDraftText(state: InventoryDomainState): string {
+  const matMap = new Map(state.materials.map(m => [m.id, m]));
+  const recentPurchases = [...state.lots]
+    .filter(l => l.sourceType !== 'OPENING_BALANCE')
+    .sort((a, b) => b.receivedDate.localeCompare(a.receivedDate))
+    .slice(0, 5);
+  const lowStockNames = findLowStockMaterialNames(state);
+  const liffUrl = buildLiffDeepLink({tab: 'withdraw'});
+
+  const lines: string[] = [
+    '[ประกาศอัปเดตคลังพัสดุฉลอง]',
+    '',
+  ];
+  if (recentPurchases.length > 0) {
+    lines.push('พัสดุรับเข้าล่าสุด:');
+    for (const lot of recentPurchases) {
+      const mat = matMap.get(lot.materialId);
+      const name = mat?.name ?? lot.materialId;
+      const unit = mat?.unit ?? 'หน่วย';
+      lines.push(`- ${name} จำนวน ${fmtNum(lot.initialQty)} ${unit} (${toArabicDigits(lot.receivedDate)})`);
+    }
+    lines.push('');
+  }
+  if (lowStockNames.length > 0) {
+    lines.push(`รายการใกล้หมด (${fmtNum(lowStockNames.length)} รายการ): ${lowStockNames.slice(0, 5).join(', ')}`);
+    lines.push('');
+  }
+  lines.push(`เจ้าหน้าที่สามารถตรวจสอบยอดและยื่นเบิกออนไลน์ได้ที่:`);
+  lines.push(liffUrl);
+  lines.push('#คลังพัสดุฉลอง #เทศบาลตำบลฉลอง');
+
+  return lines.join('\n');
 }
 
 export async function replyLineMessage(

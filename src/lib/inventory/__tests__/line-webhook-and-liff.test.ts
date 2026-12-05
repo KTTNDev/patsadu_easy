@@ -18,6 +18,8 @@ import {upsertAuthorizedUser} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
 import {createMobileRequisition, recordMobileStockIntake} from '@/lib/inventory/mobile-service';
 import {
+  extractThaiSearchKeyword,
+  parseThaiInventoryIntent,
   processLineAuthAction,
   processLineWebhookPayload,
 } from '@/lib/inventory/line-handlers';
@@ -84,7 +86,40 @@ describe('Phase 23: LINE LIFF Auth, LineBindings, Webhook & Fail-Open Notificati
         lines: [{materialId: intake.materialId, requestedQty: 3}],
       });
       seededReqId = req.requisition.id;
-      return req.state;
+      return {
+        ...req.state,
+        assets: [
+          {
+            id: 'asset-pc-1',
+            assetCode: '7440-001-0001/69',
+            name: 'เครื่องคอมพิวเตอร์ตั้งโต๊ะ Dell',
+            brandModel: 'OptiPlex 7010',
+            acquiredDate: '2026-01-15',
+            acquisitionCost: 24500,
+            assignedLocation: 'กองสวัสดิการสังคม',
+            storageLocation: 'ห้องทำงานชั้น 2 โต๊ะ 3',
+            custodianName: 'นายกิตตินันท์ พลรบ',
+            condition: 'GOOD',
+            note: '',
+            categoryCode: '7440',
+            acquisitionDate: '2026-01-15',
+            acquisitionPrice: 24500,
+            conditionStatus: 'AVAILABLE',
+            locationHistory: [
+              {
+                id: 'loc-1',
+                fromLocation: 'ห้องประชุมชั้น 1',
+                toLocation: 'ห้องทำงานชั้น 2 โต๊ะ 3',
+                movedBy: 'นายกิตตินันท์ พลรบ',
+                note: 'ย้ายใช้งานประจำโต๊ะ',
+                movedAt: '2026-12-01T09:30:00Z',
+              },
+            ],
+            isArchived: false,
+            updatedAt: '2026-12-01T09:30:00Z',
+          },
+        ],
+      };
     });
 
     await upsertAuthorizedUser(
@@ -301,6 +336,99 @@ describe('Phase 23: LINE LIFF Auth, LineBindings, Webhook & Fail-Open Notificati
     const committed = afterState.requisitions.find(r => r.id === seededReqId);
     expect(committed?.status).toBe('COMMITTED');
     expect(afterState.lots[0]?.remainingQty).toBe(17);
+  });
+
+  it('understands natural Thai stock questions, activity timeline, low-stock, asset history, follow & VOOM draft', async () => {
+    expect(extractThaiSearchKeyword('กระดาษเหลือเท่าไหร่')).toBe('กระดาษ');
+    expect(extractThaiSearchKeyword('กระดาษ A4 เหลือกี่รีมครับ')).toBe('กระดาษ A4');
+    expect(parseThaiInventoryIntent('ไทม์ไลน์ล่าสุด')).toEqual({type: 'TIMELINE'});
+    expect(parseThaiInventoryIntent('พัสดุใกล้หมด')).toEqual({type: 'LOW_STOCK'});
+
+    const req = new Request('http://127.0.0.1:3000/api/line/webhook', {method: 'POST'});
+
+    // 1. Natural Thai question: "กระดาษเหลือเท่าไหร่"
+    const naturalBody = JSON.stringify({
+      events: [
+        {
+          type: 'message',
+          replyToken: 'rt-nat-1',
+          source: {userId: 'U_TEST_ADMIN_001'},
+          message: {type: 'text', text: 'กระดาษเหลือเท่าไหร่'},
+        },
+        {
+          type: 'message',
+          replyToken: 'rt-nat-2',
+          source: {userId: 'U_TEST_ADMIN_001'},
+          message: {type: 'text', text: 'กระดาษ A4 เหลือกี่รีมครับ'},
+        },
+        {
+          type: 'message',
+          replyToken: 'rt-tl-1',
+          source: {userId: 'U_TEST_ADMIN_001'},
+          message: {type: 'text', text: 'ไทม์ไลน์ล่าสุด'},
+        },
+        {
+          type: 'message',
+          replyToken: 'rt-low-1',
+          source: {userId: 'U_TEST_ADMIN_001'},
+          message: {type: 'text', text: 'พัสดุใกล้หมด'},
+        },
+        {
+          type: 'message',
+          replyToken: 'rt-asset-1',
+          source: {userId: 'U_TEST_ADMIN_001'},
+          message: {type: 'text', text: 'คอมพิวเตอร์อยู่ห้องไหน'},
+        },
+        {
+          type: 'postback',
+          replyToken: 'rt-voom-1',
+          source: {userId: 'U_TEST_ADMIN_001'},
+          postback: {data: 'action=VOOM_DRAFT'},
+        },
+        {
+          type: 'follow',
+          replyToken: 'rt-follow-1',
+          source: {userId: 'U_NEW_FRIEND'},
+        },
+      ],
+    });
+
+    const res = await processLineWebhookPayload(
+      naturalBody,
+      signBody(naturalBody),
+      req,
+      {channelSecret: TEST_SECRET},
+    );
+    expect(res.status).toBe(200);
+    expect(res.replies).toHaveLength(7);
+
+    // Stock natural question 1 & 2
+    expect(JSON.stringify(res.replies[0]?.[0])).toContain('กระดาษถ่ายเอกสาร A4');
+    expect(JSON.stringify(res.replies[0]?.[0])).toContain('quickReply');
+    expect(JSON.stringify(res.replies[1]?.[0])).toContain('กระดาษถ่ายเอกสาร A4');
+
+    // Timeline flex contains intake, requisition, and asset move history
+    const timelineJson = JSON.stringify(res.replies[2]?.[0]);
+    expect(timelineJson).toContain('ไทม์ไลน์คลังพัสดุล่าสุด');
+    expect(timelineJson).toContain('ย้ายครุภัณฑ์: เครื่องคอมพิวเตอร์ตั้งโต๊ะ Dell');
+    expect(timelineJson).toContain('action=VOOM_DRAFT');
+
+    // Low stock flex
+    expect(JSON.stringify(res.replies[3]?.[0])).toContain('สถานะสต็อกปกติ');
+
+    // Asset search fallback + latest move
+    const assetJson = JSON.stringify(res.replies[4]?.[0]);
+    expect(assetJson).toContain('เครื่องคอมพิวเตอร์ตั้งโต๊ะ Dell');
+    expect(assetJson).toContain('ห้องทำงานชั้น 2 โต๊ะ 3');
+    expect(assetJson).toContain('ห้องประชุมชั้น 1 -> ห้องทำงานชั้น 2 โต๊ะ 3');
+
+    // LINE VOOM draft postback
+    const voomJson = JSON.stringify(res.replies[5]?.[0]);
+    expect(voomJson).toContain('LINE VOOM');
+    expect(voomJson).toContain('กระดาษถ่ายเอกสาร A4');
+
+    // Follow welcome guide
+    expect(JSON.stringify(res.replies[6]?.[0])).toContain('ผู้ช่วยคลังพัสดุฉลอง');
   });
 
   it('executes fail-open when LINE_CHANNEL_ACCESS_TOKEN is unset', () => {

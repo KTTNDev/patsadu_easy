@@ -12,20 +12,27 @@ import {isPinAuthEnabled, verifyPinConstantTime} from '@/lib/auth/pin-auth';
 import {transitionRequisitionStatus} from '@/lib/inventory/fifo-engine';
 import {resolveThaiFiscalPeriod} from '@/lib/inventory/fiscal-period';
 import {
+  buildActivityTimelineFlex,
+  buildAssetSearchCarouselFlex,
+  buildBotHelpFlex,
+  buildDefaultQuickReply,
+  buildLowStockListFlex,
   buildMaterialSearchCarouselFlex,
   buildPendingRequisitionsFlex,
   buildPeriodSummaryFlex,
+  buildVoomAnnouncementDraftText,
   replyLineMessage,
   verifyLineIdToken,
   verifyLineWebhookSignature,
   type LineMessagePayload,
+  type TimelineEventItem,
   type VerifiedLineProfile,
 } from '@/lib/inventory/line-client';
 import {todayBangkokIsoDate} from '@/lib/inventory/mobile-service';
 import {buildFiscalYearSummary} from '@/lib/inventory/reports';
 import {listAuthorizedUsers, recordInventoryAudit} from '@/lib/inventory/security-service';
 import {getActiveInventoryRepository} from '@/lib/inventory/server-context';
-import type {LineBinding} from '@/lib/inventory/types';
+import type {InventoryDomainState, LineBinding} from '@/lib/inventory/types';
 import {PRIVATE_HEADERS} from '@/lib/procurement/exporters/api';
 
 const ExchangeTokenSchema = z.object({
@@ -270,6 +277,206 @@ function getCurrentQuarter(): 'Q1' | 'Q2' | 'Q3' | 'Q4' {
   return 'Q4';
 }
 
+type BotIntent =
+  | {type: 'HELP'}
+  | {type: 'TIMELINE'}
+  | {type: 'VOOM_DRAFT'}
+  | {type: 'LOW_STOCK'}
+  | {type: 'SUMMARY'}
+  | {type: 'PENDING'}
+  | {type: 'ASSET_SEARCH'; query: string}
+  | {type: 'MATERIAL_SEARCH'; query: string; fallbackToAsset: boolean};
+
+const THAI_QUESTION_SUFFIX_RE =
+  /(?:เหลือเท่าไหร่|เหลือเท่าไร|เหลืออยู่เท่าไหร่|เหลืออยู่เท่าไร|เหลือกี่[^\s?]*|เหลือมั้ย|เหลือไหม|เหลือมั๊ย|มีกี่[^\s?]*|มีเหลือไหม|มีเหลือมั้ย|มีไหม|มีมั้ย|มีมั๊ย|คงเหลือเท่าไหร่|คงเหลือ|อยู่ที่ไหน|อยู่ตู้ไหน|อยู่ชั้นไหน|อยู่ห้องไหน|เก็บที่ไหน|เก็บไว้ที่ไหน|ในคลัง|ในสต็อก|ในสต๊อก|บ้าง|ป่าว|หรือเปล่า|รึเปล่า|ครับ|ค่ะ|คะ|นะ|หน่อย|จ้า|จ๊ะ|\?|？)+/gi;
+
+const THAI_QUESTION_PREFIX_RE =
+  /^(?:ขอถาม|ขอเช็ก|ขอเช็ค|ขอทราบ|อยากรู้ว่า|อยากรู้|ช่วยเช็ก|ช่วยเช็ค|ช่วยดู|เช็กยอด|เช็คยอด|เช็กสต็อก|เช็คสต็อก|เช็กสต๊อก|เช็คสต๊อก|เช็ก|เช็ค|ค้นหา|ดูสต็อก|ดูสต๊อก|ดูยอด|สต็อก|สต๊อก|ถามเรื่อง|ถามว่า|มี|ยอดคงเหลือ|คงเหลือ)\s*/i;
+
+export function extractThaiSearchKeyword(raw: string): string {
+  let s = raw.trim();
+  s = s.replace(THAI_QUESTION_PREFIX_RE, '').trim();
+  s = s.replace(THAI_QUESTION_SUFFIX_RE, ' ').trim();
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+export function parseThaiInventoryIntent(rawText: string): BotIntent {
+  const text = rawText.trim();
+  if (!text) return {type: 'HELP'};
+
+  if (/^(?:สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|ช่วยด้วย|ช่วย|วิธีใช้|คู่มือ|คำสั่ง|เมนู|ถามอะไรได้บ้าง|help|hi|hello)$/i.test(text)) {
+    return {type: 'HELP'};
+  }
+
+  if (/(?:ไทม์ไลน์|timeline|ความเคลื่อนไหว|ประวัติล่าสุด|กิจกรรมล่าสุด|อัปเดตล่าสุด|^ล่าสุด$)/i.test(text)) {
+    return {type: 'TIMELINE'};
+  }
+
+  if (/(?:voom|ร่างโพสต์|ข้อความประกาศ|โพสต์ประกาศ|สร้างโพสต์)/i.test(text)) {
+    return {type: 'VOOM_DRAFT'};
+  }
+
+  if (/(?:ใกล้หมด|ต่ำกว่าเกณฑ์|พัสดุหมด|ของหมด|ต้องสั่งซื้อ|สต็อกต่ำ|สต๊อกต่ำ)/i.test(text)) {
+    return {type: 'LOW_STOCK'};
+  }
+
+  if (/^(?:รายงาน|สรุปยอด|สรุปคลัง|สรุปพัสดุ|ยอดคลัง)$/i.test(text)) {
+    return {type: 'SUMMARY'};
+  }
+
+  if (/^(?:ค้างเซ็น|ใบเบิก|ใบเบิกค้างเซ็น|รอเซ็น|รออนุมัติ)$/i.test(text)) {
+    return {type: 'PENDING'};
+  }
+
+  const assetExplicit = text.match(/^(?:ครุภัณฑ์|ค้นหาครุภัณฑ์|เช็กครุภัณฑ์|เช็คครุภัณฑ์)\s+(.+)$/i);
+  if (assetExplicit) {
+    return {type: 'ASSET_SEARCH', query: extractThaiSearchKeyword(assetExplicit[1]) || assetExplicit[1].trim()};
+  }
+
+  const explicitSearch = text.match(/^(?:เช็ก|เช็ค|ค้นหา)\s+(.+)$/i);
+  if (explicitSearch) {
+    return {type: 'MATERIAL_SEARCH', query: explicitSearch[1].trim(), fallbackToAsset: true};
+  }
+
+  const keyword = extractThaiSearchKeyword(text);
+  if (keyword.length >= 2) {
+    return {type: 'MATERIAL_SEARCH', query: keyword, fallbackToAsset: true};
+  }
+
+  return {type: 'HELP'};
+}
+
+function matchesSearchTokens(haystack: string, query: string): boolean {
+  const lower = haystack.toLowerCase();
+  const tokens = query
+    .toLowerCase()
+    .split(/\s+/)
+    .map(t => t.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return false;
+  return tokens.every(t => lower.includes(t));
+}
+
+function collectInventoryTimelineEvents(state: InventoryDomainState): TimelineEventItem[] {
+  const matMap = new Map(state.materials.map(m => [m.id, m]));
+  const events: Array<TimelineEventItem & {sortKey: string}> = [];
+
+  for (const lot of state.lots) {
+    const mat = matMap.get(lot.materialId);
+    const matName = mat?.name ?? lot.materialId;
+    const unit = mat?.unit ?? 'หน่วย';
+    const isOpening = lot.sourceType === 'OPENING_BALANCE';
+    events.push({
+      date: lot.receivedDate,
+      sortKey: `${lot.receivedDate}T10:${String(lot.createdOrder ?? 0).padStart(4, '0')}`,
+      kind: 'INTAKE',
+      title: isOpening ? `ยอดยกมา: ${matName}` : `รับเข้าพัสดุ: ${matName}`,
+      detail: `+${lot.initialQty} ${unit} (${lot.referenceDocNo || 'ไม่ระบุเลขที่เอกสาร'})`,
+    });
+  }
+
+  for (const req of state.requisitions) {
+    if (req.status === 'CANCELLED') continue;
+    const date = req.committedDate || req.requestDate;
+    const isCommitted = req.status === 'COMMITTED';
+    const firstLine = req.lines[0];
+    const firstMatName = firstLine ? matMap.get(firstLine.materialId)?.name : '';
+    const extraCount = req.lines.length > 1 ? ` และอีก ${req.lines.length - 1} รายการ` : '';
+    events.push({
+      date,
+      sortKey: `${date}T20:${req.requisitionRunningNo.padStart(4, '0')}`,
+      kind: isCommitted ? 'REQUISITION_COMMITTED' : 'REQUISITION_PENDING',
+      title: isCommitted
+        ? `ตัดสต็อกใบเบิก ${req.requisitionRunningNo}/${req.fiscalYearBE}`
+        : `ใบเบิกรอเซ็น ${req.requisitionRunningNo}/${req.fiscalYearBE}`,
+      detail: `${req.requesterName} · ${firstMatName || `${req.lines.length} รายการ`}${extraCount}`,
+    });
+  }
+
+  for (const asset of state.assets) {
+    if (asset.isArchived) continue;
+    for (const log of asset.locationHistory ?? []) {
+      const dateStr = (log.movedAt || '').slice(0, 10) || asset.acquiredDate;
+      events.push({
+        date: dateStr,
+        sortKey: log.movedAt || `${dateStr}T15:00:00`,
+        kind: 'ASSET_MOVE',
+        title: `ย้ายครุภัณฑ์: ${asset.name}`,
+        detail: `${log.fromLocation || 'เดิม'} -> ${log.toLocation}${log.movedBy ? ` (โดย ${log.movedBy})` : ''}`,
+      });
+    }
+  }
+
+  return events
+    .sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+    .slice(0, 8)
+    .map(({sortKey: _sortKey, ...rest}) => rest);
+}
+
+function searchMaterials(state: InventoryDomainState, query: string) {
+  const availByMat = new Map<string, number>();
+  const reservedByMat = new Map<string, number>();
+  for (const lot of state.lots) {
+    availByMat.set(
+      lot.materialId,
+      (availByMat.get(lot.materialId) ?? 0) + Math.max(0, lot.remainingQty - lot.reservedQty),
+    );
+    reservedByMat.set(
+      lot.materialId,
+      (reservedByMat.get(lot.materialId) ?? 0) + Math.max(0, lot.reservedQty),
+    );
+  }
+  return state.materials
+    .filter(
+      m =>
+        !m.isArchived &&
+        matchesSearchTokens(`${m.name} ${m.code} ${m.specification} ${m.categoryType}`, query),
+    )
+    .map(m => ({
+      id: m.id,
+      name: m.name,
+      unit: m.unit,
+      availableQty: availByMat.get(m.id) ?? 0,
+      reservedQty: reservedByMat.get(m.id) ?? 0,
+      storageLocation: m.storageLocation,
+      photoUrl: m.photoUrl,
+    }));
+}
+
+function searchAssets(state: InventoryDomainState, query: string) {
+  return state.assets
+    .filter(
+      a =>
+        !a.isArchived &&
+        matchesSearchTokens(
+          `${a.name} ${a.assetCode} ${a.brandModel} ${a.storageLocation} ${a.assignedLocation} ${a.custodianName}`,
+          query,
+        ),
+    )
+    .map(a => {
+      const history = [...(a.locationHistory ?? [])].sort((x, y) =>
+        (y.movedAt || '').localeCompare(x.movedAt || ''),
+      );
+      return {
+        id: a.id,
+        assetCode: a.assetCode,
+        name: a.name,
+        storageLocation: a.storageLocation || a.assignedLocation,
+        custodianName: a.custodianName,
+        condition: a.condition,
+        photoUrl: a.photoUrl,
+        latestMove: history[0]
+          ? {
+              fromLocation: history[0].fromLocation,
+              toLocation: history[0].toLocation,
+              movedAt: history[0].movedAt,
+            }
+          : undefined,
+      };
+    });
+}
+
 export async function processLineWebhookPayload(
   rawBody: string,
   signature: string | null,
@@ -303,49 +510,78 @@ export async function processLineWebhookPayload(
     const replyToken = event.replyToken ?? '';
     const lineUserId = event.source?.userId ?? '';
 
+    if (event.type === 'follow') {
+      const welcome: LineMessagePayload[] = [buildBotHelpFlex()];
+      replies.push(welcome);
+      if (replyToken) await replyLineMessage(replyToken, welcome, options);
+      continue;
+    }
+
     if (event.type === 'message' && event.message?.type === 'text') {
       const text = (event.message.text ?? '').trim();
+      const intent = parseThaiInventoryIntent(text);
       const record = await repo.load();
       const state = record.data;
 
-      const searchMatch = text.match(/^(?:เช็ก|เช็ค|ค้นหา)\s+(.+)$/i);
-      if (searchMatch) {
-        const query = searchMatch[1].trim();
-        const q = query.toLowerCase();
-        const qtyByMat = new Map<string, number>();
-        for (const lot of state.lots) {
-          qtyByMat.set(
-            lot.materialId,
-            (qtyByMat.get(lot.materialId) ?? 0) + Math.max(0, lot.remainingQty - lot.reservedQty),
-          );
-        }
-        const matched = state.materials
-          .filter(
-            m =>
-              !m.isArchived &&
-              (m.name.toLowerCase().includes(q) ||
-                m.code.toLowerCase().includes(q) ||
-                m.specification.toLowerCase().includes(q)),
-          )
-          .map(m => ({
-            id: m.id,
-            name: m.name,
-            unit: m.unit,
-            availableQty: qtyByMat.get(m.id) ?? 0,
-            storageLocation: m.storageLocation,
-            photoUrl: m.photoUrl,
-          }));
-
-        const messages: LineMessagePayload[] =
-          matched.length > 0
-            ? [buildMaterialSearchCarouselFlex(matched, query)]
-            : [{type: 'text', text: `ไม่พบรายการพัสดุที่ตรงกับ "${query}"`}];
+      if (intent.type === 'HELP') {
+        const messages: LineMessagePayload[] = [buildBotHelpFlex()];
         replies.push(messages);
         if (replyToken) await replyLineMessage(replyToken, messages, options);
         continue;
       }
 
-      if (/^(?:รายงาน|สรุปยอด)$/i.test(text)) {
+      if (intent.type === 'TIMELINE') {
+        const timelineEvents = collectInventoryTimelineEvents(state);
+        const messages: LineMessagePayload[] = [buildActivityTimelineFlex(timelineEvents)];
+        replies.push(messages);
+        if (replyToken) await replyLineMessage(replyToken, messages, options);
+        continue;
+      }
+
+      if (intent.type === 'VOOM_DRAFT') {
+        const draftText = buildVoomAnnouncementDraftText(state);
+        const messages: LineMessagePayload[] = [
+          {
+            type: 'text',
+            text: `ข้อความสำหรับคัดลอกไปโพสต์บน LINE VOOM (Timeline):\n\n${draftText}`,
+            quickReply: buildDefaultQuickReply(),
+          },
+        ];
+        replies.push(messages);
+        if (replyToken) await replyLineMessage(replyToken, messages, options);
+        continue;
+      }
+
+      if (intent.type === 'LOW_STOCK') {
+        const availByMat = new Map<string, number>();
+        for (const lot of state.lots) {
+          availByMat.set(
+            lot.materialId,
+            (availByMat.get(lot.materialId) ?? 0) + Math.max(0, lot.remainingQty - lot.reservedQty),
+          );
+        }
+        const lowItems = state.materials
+          .filter(
+            m =>
+              !m.isArchived &&
+              m.minStockQty > 0 &&
+              (availByMat.get(m.id) ?? 0) <= m.minStockQty,
+          )
+          .map(m => ({
+            id: m.id,
+            name: m.name,
+            unit: m.unit,
+            availableQty: availByMat.get(m.id) ?? 0,
+            minStockQty: m.minStockQty,
+            storageLocation: m.storageLocation,
+          }));
+        const messages: LineMessagePayload[] = [buildLowStockListFlex(lowItems)];
+        replies.push(messages);
+        if (replyToken) await replyLineMessage(replyToken, messages, options);
+        continue;
+      }
+
+      if (intent.type === 'SUMMARY') {
         const fy = getCurrentFiscalYearBE();
         const quarter = getCurrentQuarter();
         const period = resolveThaiFiscalPeriod({
@@ -366,12 +602,13 @@ export async function processLineWebhookPayload(
           closingAmount: summary.totals.closingAmount,
           lowStockCount: summary.lowStockMaterialIds.length,
         });
+        flex.quickReply = buildDefaultQuickReply();
         replies.push([flex]);
         if (replyToken) await replyLineMessage(replyToken, [flex], options);
         continue;
       }
 
-      if (/^(?:ค้างเซ็น|ใบเบิก)$/i.test(text)) {
+      if (intent.type === 'PENDING') {
         const pending = state.requisitions
           .filter(r => r.status === 'PENDING_SIGNATURE')
           .map(r => ({
@@ -384,10 +621,63 @@ export async function processLineWebhookPayload(
           }));
         const messages: LineMessagePayload[] =
           pending.length > 0
-            ? [buildPendingRequisitionsFlex(pending)]
-            : [{type: 'text', text: 'ไม่มีใบเบิกวัสดุค้างเซ็นในขณะนี้'}];
+            ? [{...buildPendingRequisitionsFlex(pending), quickReply: buildDefaultQuickReply()}]
+            : [
+                {
+                  type: 'text',
+                  text: 'ไม่มีใบเบิกวัสดุค้างเซ็นในขณะนี้',
+                  quickReply: buildDefaultQuickReply(),
+                },
+              ];
         replies.push(messages);
         if (replyToken) await replyLineMessage(replyToken, messages, options);
+        continue;
+      }
+
+      if (intent.type === 'ASSET_SEARCH') {
+        const matchedAssets = searchAssets(state, intent.query);
+        const messages: LineMessagePayload[] =
+          matchedAssets.length > 0
+            ? [buildAssetSearchCarouselFlex(matchedAssets, intent.query)]
+            : [
+                {
+                  type: 'text',
+                  text: `ไม่พบรายการครุภัณฑ์ที่ตรงกับ "${intent.query}"`,
+                  quickReply: buildDefaultQuickReply(),
+                },
+              ];
+        replies.push(messages);
+        if (replyToken) await replyLineMessage(replyToken, messages, options);
+        continue;
+      }
+
+      if (intent.type === 'MATERIAL_SEARCH') {
+        const matchedMaterials = searchMaterials(state, intent.query);
+        if (matchedMaterials.length > 0) {
+          const flex = buildMaterialSearchCarouselFlex(matchedMaterials, intent.query);
+          flex.quickReply = buildDefaultQuickReply();
+          replies.push([flex]);
+          if (replyToken) await replyLineMessage(replyToken, [flex], options);
+          continue;
+        }
+        if (intent.fallbackToAsset) {
+          const matchedAssets = searchAssets(state, intent.query);
+          if (matchedAssets.length > 0) {
+            const flex = buildAssetSearchCarouselFlex(matchedAssets, intent.query);
+            replies.push([flex]);
+            if (replyToken) await replyLineMessage(replyToken, [flex], options);
+            continue;
+          }
+        }
+        const notFound: LineMessagePayload[] = [
+          {
+            type: 'text',
+            text: `ไม่พบพัสดุหรือครุภัณฑ์ที่ตรงกับ "${intent.query}" ลองพิมพ์ชื่อสั้นๆ เช่น "กระดาษเหลือเท่าไหร่" หรือแตะปุ่มด้านล่างครับ`,
+            quickReply: buildDefaultQuickReply(),
+          },
+        ];
+        replies.push(notFound);
+        if (replyToken) await replyLineMessage(replyToken, notFound, options);
         continue;
       }
     }
@@ -396,6 +686,21 @@ export async function processLineWebhookPayload(
       const params = new URLSearchParams(event.postback.data);
       const action = params.get('action');
       const reqId = params.get('id') ?? '';
+
+      if (action === 'VOOM_DRAFT') {
+        const record = await repo.load();
+        const draftText = buildVoomAnnouncementDraftText(record.data);
+        const messages: LineMessagePayload[] = [
+          {
+            type: 'text',
+            text: `ข้อความสำหรับคัดลอกไปโพสต์บน LINE VOOM (Timeline):\n\n${draftText}`,
+            quickReply: buildDefaultQuickReply(),
+          },
+        ];
+        replies.push(messages);
+        if (replyToken) await replyLineMessage(replyToken, messages, options);
+        continue;
+      }
 
       if (action === 'COMMIT_REQ' && reqId) {
         const [record, authorizedUsers] = await Promise.all([
