@@ -520,8 +520,13 @@ export function MobileInventoryShell() {
         body: JSON.stringify(exportPayload),
       });
       if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as {error?: string};
-        throw new Error(err.error || 'สร้างไฟล์ Word (.docx) ไม่สำเร็จ');
+        const err = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          issues?: Array<{messageTh?: string}>;
+        };
+        throw new Error(
+          err.error || err.issues?.[0]?.messageTh || 'สร้างไฟล์ Word (.docx) ไม่สำเร็จ',
+        );
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -830,6 +835,16 @@ export function MobileInventoryShell() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleNavTabPress(nextTab: MobileTab) {
+    if (tab === nextTab) {
+      window.scrollTo({top: 0, behavior: 'smooth'});
+      document.documentElement.scrollTo?.({top: 0, behavior: 'smooth'});
+      return;
+    }
+    setTab(nextTab);
+    window.scrollTo({top: 0, behavior: 'instant' as ScrollBehavior});
   }
 
   return (
@@ -1189,7 +1204,7 @@ export function MobileInventoryShell() {
           type="button"
           className={`mi-nav-btn ${tab === 'withdraw' ? 'is-active' : ''}`}
           aria-label="เบิกพัสดุ"
-          onClick={() => setTab('withdraw')}
+          onClick={() => handleNavTabPress('withdraw')}
         >
           <ShoppingBag size={20} />
           <span>เบิกพัสดุ</span>
@@ -1198,7 +1213,7 @@ export function MobileInventoryShell() {
           type="button"
           className={`mi-nav-btn ${tab === 'inspect' ? 'is-active' : ''}`}
           aria-label="ตรวจพัสดุ"
-          onClick={() => setTab('inspect')}
+          onClick={() => handleNavTabPress('inspect')}
         >
           <ClipboardCheck size={20} />
           <span>ตรวจพัสดุ</span>
@@ -1212,7 +1227,7 @@ export function MobileInventoryShell() {
           type="button"
           className={`mi-nav-btn ${tab === 'reports' ? 'is-active' : ''}`}
           aria-label="ดูรายงาน"
-          onClick={() => setTab('reports')}
+          onClick={() => handleNavTabPress('reports')}
         >
           <FileBarChart2 size={20} />
           <span>ดูรายงาน</span>
@@ -1221,7 +1236,7 @@ export function MobileInventoryShell() {
           type="button"
           className={`mi-nav-btn ${tab === 'assets' ? 'is-active' : ''}`}
           aria-label="ครุภัณฑ์"
-          onClick={() => setTab('assets')}
+          onClick={() => handleNavTabPress('assets')}
         >
           <Laptop size={20} />
           <span>ครุภัณฑ์</span>

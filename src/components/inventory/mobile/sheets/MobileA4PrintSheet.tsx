@@ -263,8 +263,13 @@ export function MobileA4PrintSheet({
         body: JSON.stringify(exportPayload),
       });
       if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as {error?: string};
-        throw new Error(errData.error || 'ดาวน์โหลดไฟล์ Word ไม่สำเร็จ');
+        const errData = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          issues?: Array<{messageTh?: string}>;
+        };
+        throw new Error(
+          errData.error || errData.issues?.[0]?.messageTh || 'ดาวน์โหลดไฟล์ Word ไม่สำเร็จ',
+        );
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

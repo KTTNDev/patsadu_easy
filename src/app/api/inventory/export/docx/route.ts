@@ -1,6 +1,5 @@
 import JSZip from 'jszip';
 import {z} from 'zod';
-import {archiveInventoryFile} from '@/lib/handover-archive/archive-service';
 import {safeArchivePart} from '@/lib/handover-archive/fs-utils';
 import {effectiveReceiverName} from '@/lib/inventory/fifo-engine';
 import {ReportPeriodModeSchema} from '@/lib/inventory/fiscal-period';
@@ -227,54 +226,57 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      if (req.kind === 'INV-01') {
-        const item = state.requisitions.find(r => r.id === req.requisitionId);
-        if (item) {
-          archiveInventoryFile(
-            item.fiscalYearBE,
-            '01_ใบเบิกวัสดุ_INV-01',
-            `ใบเบิกวัสดุ_${safeArchivePart(item.requisitionRunningNo, 12)}-${item.fiscalYearBE}_${safeArchivePart(effectiveReceiverName(item), 32)}.docx`,
-            bytes,
-          );
-        }
-      } else if (req.kind === 'INV-02') {
-        const mat = req.materialId ? state.materials.find(m => m.id === req.materialId) : undefined;
-        archiveInventoryFile(
-          req.fiscalYearBE,
-          '02_บัญชีวัสดุ_INV-02',
-          mat ? `${String(mat.ledgerSeqNo).padStart(3, '0')}_${safeArchivePart(mat.name, 55)}.docx` : `บัญชีวัสดุทั้งกอง_${req.fiscalYearBE}.docx`,
-          bytes,
-        );
-      } else if (req.kind === 'INV-03') {
-        const loan = state.assetLoans.find(l => l.id === req.loanId);
-        if (loan) {
-          archiveInventoryFile(
-            loan.fiscalYearBE,
-            '03_ทะเบียนครุภัณฑ์และใบยืม_INV-03',
-            `ใบยืมครุภัณฑ์_ยค${safeArchivePart(loan.loanRunningNo, 12)}-${loan.fiscalYearBE}_${safeArchivePart(loan.borrowerName, 32)}.docx`,
-            bytes,
-          );
-        }
-      } else if (req.kind === 'INV-04' || req.kind === 'INV-05') {
-        archiveInventoryFile(req.fiscalYearBE, '04_รายงานตัดพัสดุและตรวจนับประจำปี', filename.replace(/-/g, '_'), bytes);
-      } else if (req.kind === 'INV-02_ZIP' || req.kind === 'ANNUAL_AUDIT_ZIP') {
-        const unpacked = await JSZip.loadAsync(bytes);
-        for (const [entryName, entry] of Object.entries(unpacked.files)) {
-          if (entry.dir || !entryName.endsWith('.docx')) continue;
-          const fileBuf = await entry.async('nodebuffer');
-          const cleanName = entryName.split('/').pop() || entryName;
-          const isCard = req.kind === 'INV-02_ZIP' || entryName.startsWith('stock-cards/');
+    if (process.env.VERCEL !== '1' && process.env.NEXT_PUBLIC_APP_MODE !== 'INVENTORY_ONLY') {
+      try {
+        const {archiveInventoryFile} = await import('@/lib/handover-archive/archive-service');
+        if (req.kind === 'INV-01') {
+          const item = state.requisitions.find(r => r.id === req.requisitionId);
+          if (item) {
+            archiveInventoryFile(
+              item.fiscalYearBE,
+              '01_ใบเบิกวัสดุ_INV-01',
+              `ใบเบิกวัสดุ_${safeArchivePart(item.requisitionRunningNo, 12)}-${item.fiscalYearBE}_${safeArchivePart(effectiveReceiverName(item), 32)}.docx`,
+              bytes,
+            );
+          }
+        } else if (req.kind === 'INV-02') {
+          const mat = req.materialId ? state.materials.find(m => m.id === req.materialId) : undefined;
           archiveInventoryFile(
             req.fiscalYearBE,
-            isCard ? '02_บัญชีวัสดุ_INV-02' : '04_รายงานตัดพัสดุและตรวจนับประจำปี',
-            cleanName,
-            fileBuf,
+            '02_บัญชีวัสดุ_INV-02',
+            mat ? `${String(mat.ledgerSeqNo).padStart(3, '0')}_${safeArchivePart(mat.name, 55)}.docx` : `บัญชีวัสดุทั้งกอง_${req.fiscalYearBE}.docx`,
+            bytes,
           );
+        } else if (req.kind === 'INV-03') {
+          const loan = state.assetLoans.find(l => l.id === req.loanId);
+          if (loan) {
+            archiveInventoryFile(
+              loan.fiscalYearBE,
+              '03_ทะเบียนครุภัณฑ์และใบยืม_INV-03',
+              `ใบยืมครุภัณฑ์_ยค${safeArchivePart(loan.loanRunningNo, 12)}-${loan.fiscalYearBE}_${safeArchivePart(loan.borrowerName, 32)}.docx`,
+              bytes,
+            );
+          }
+        } else if (req.kind === 'INV-04' || req.kind === 'INV-05') {
+          archiveInventoryFile(req.fiscalYearBE, '04_รายงานตัดพัสดุและตรวจนับประจำปี', filename.replace(/-/g, '_'), bytes);
+        } else if (req.kind === 'INV-02_ZIP' || req.kind === 'ANNUAL_AUDIT_ZIP') {
+          const unpacked = await JSZip.loadAsync(bytes);
+          for (const [entryName, entry] of Object.entries(unpacked.files)) {
+            if (entry.dir || !entryName.endsWith('.docx')) continue;
+            const fileBuf = await entry.async('nodebuffer');
+            const cleanName = entryName.split('/').pop() || entryName;
+            const isCard = req.kind === 'INV-02_ZIP' || entryName.startsWith('stock-cards/');
+            archiveInventoryFile(
+              req.fiscalYearBE,
+              isCard ? '02_บัญชีวัสดุ_INV-02' : '04_รายงานตัดพัสดุและตรวจนับประจำปี',
+              cleanName,
+              fileBuf,
+            );
+          }
         }
+      } catch {
+        // Non-blocking handover mirror
       }
-    } catch {
-      // Non-blocking handover mirror
     }
 
     return new Response(new Uint8Array(bytes), {
