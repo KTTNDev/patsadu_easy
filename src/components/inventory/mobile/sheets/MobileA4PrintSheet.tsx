@@ -27,13 +27,99 @@ export function MobileA4PrintSheet({
   const [sendingLine, setSendingLine] = useState(false);
   const [lineNotice, setLineNotice] = useState('');
   const [error, setError] = useState('');
-  const [zoomed, setZoomed] = useState(false);
+  const [zoomFactor, setZoomFactor] = useState(1);
   const [containerWidth, setContainerWidth] = useState(360);
   const [docHeightPx, setDocHeightPx] = useState<number>(1123);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const previewFrameRef = useRef<HTMLIFrameElement | null>(null);
   const printFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const zoomFactorRef = useRef(1);
+  zoomFactorRef.current = zoomFactor;
+
+  useEffect(() => {
+    setZoomFactor(1);
+  }, [exportPayload]);
+
+  // Free 2-finger pinch-to-zoom, double-tap zoom & Ctrl+wheel zoom on A4 preview
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let pinchAnchorX = 0;
+    let pinchAnchorY = 0;
+    let lastTapTs = 0;
+
+    const clampZoom = (z: number) => Math.min(3.5, Math.max(1, Math.round(z * 100) / 100));
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const t1 = e.touches[0]!;
+        const t2 = e.touches[1]!;
+        pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        pinchStartZoom = zoomFactorRef.current;
+        const rect = el.getBoundingClientRect();
+        const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        pinchAnchorX = (el.scrollLeft + midX) / pinchStartZoom;
+        pinchAnchorY = (el.scrollTop + midY) / pinchStartZoom;
+      } else if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - lastTapTs < 280) {
+          e.preventDefault();
+          const next = zoomFactorRef.current > 1.15 ? 1 : 2;
+          setZoomFactor(next);
+          lastTapTs = 0;
+        } else {
+          lastTapTs = now;
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        e.preventDefault();
+        const t1 = e.touches[0]!;
+        const t2 = e.touches[1]!;
+        const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const nextZoom = clampZoom(pinchStartZoom * (dist / pinchStartDist));
+        const rect = el.getBoundingClientRect();
+        const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        setZoomFactor(nextZoom);
+        requestAnimationFrame(() => {
+          el.scrollLeft = Math.max(0, pinchAnchorX * nextZoom - midX);
+          el.scrollTop = Math.max(0, pinchAnchorY * nextZoom - midY);
+        });
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStartDist = 0;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setZoomFactor(prev => clampZoom(prev + delta));
+    };
+
+    el.addEventListener('touchstart', onTouchStart, {passive: false});
+    el.addEventListener('touchmove', onTouchMove, {passive: false});
+    el.addEventListener('touchend', onTouchEnd, {passive: true});
+    el.addEventListener('wheel', onWheel, {passive: false});
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('wheel', onWheel);
+    };
+  }, []);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -199,7 +285,8 @@ export function MobileA4PrintSheet({
   const baseWidthPx = orientation === 'landscape' ? 1123 : 794;
   const baseHeightPx = orientation === 'landscape' ? 794 : 1123;
   const fitScale = Math.min(1, Math.max(0.28, (containerWidth - 16) / baseWidthPx));
-  const scale = zoomed ? 1 : fitScale;
+  const scale = fitScale * zoomFactor;
+  const zoomed = zoomFactor > 1.05;
   const effectiveDocHeight = Math.max(baseHeightPx, docHeightPx);
 
   function measurePreviewHeight() {
@@ -253,11 +340,22 @@ export function MobileA4PrintSheet({
             </div>
           </div>
           <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
+            {zoomed && (
+              <button
+                type="button"
+                className="mi-chip"
+                style={{minHeight: 30, fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums'}}
+                aria-label="รีเซ็ตขนาดซูม"
+                onClick={() => setZoomFactor(1)}
+              >
+                {Math.round(zoomFactor * 100)}%
+              </button>
+            )}
             <button
               type="button"
               className="mi-icon-btn"
               aria-label={zoomed ? 'ย่อให้พอดีหน้าจอ' : 'ขยายดูขนาด 100%'}
-              onClick={() => setZoomed(z => !z)}
+              onClick={() => setZoomFactor(z => (z > 1.05 ? 1 : 2))}
             >
               {zoomed ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
             </button>
@@ -282,6 +380,7 @@ export function MobileA4PrintSheet({
             background: '#e4e4e7',
             padding: 8,
             WebkitOverflowScrolling: 'touch',
+            touchAction: 'pan-x pan-y',
           }}
         >
           <ChalongLoadingOverlay
@@ -332,6 +431,7 @@ export function MobileA4PrintSheet({
                   transformOrigin: 'top left',
                   display: 'block',
                   background: '#ffffff',
+                  pointerEvents: 'none',
                 }}
               />
             </div>

@@ -175,30 +175,29 @@ export function RequisitionModal({
             <input type="date" value={requestDate} onChange={e => setRequestDate(e.target.value)} />
           </label>
           {activeStaff.length > 0 && (
-            <label className="inv-field inv-wide">
-              <span>เลือกผู้เบิกจากรายชื่อเจ้าหน้าที่ (DB)</span>
-              <select
-                value={requesterId ?? ''}
-                onChange={e => {
-                  const picked = activeStaff.find(s => s.id === e.target.value);
-                  if (picked) {
-                    setRequesterId(picked.id);
-                    setRequesterName(picked.fullName);
-                    setRequesterPosition(picked.position);
-                  } else {
-                    setRequesterId(undefined);
-                  }
-                }}
-              >
-                <option value="">-- เลือกจากฐานข้อมูลรายชื่อ ({activeStaff.length} คน) --</option>
-                {activeStaff.map(s => (
-                  <option key={s.id} value={s.id}>
-                    {s.fullName}
-                    {s.nickname ? ` (${s.nickname})` : ''} — {s.position}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="inv-field inv-wide">
+              <span>เลือกผู้เบิกด่วน (จากฐานข้อมูลรายชื่อ)</span>
+              <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
+                {activeStaff.map(s => {
+                  const active = requesterId ? requesterId === s.id : requesterName === s.fullName;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`inv-btn inv-btn-sm ${active ? 'inv-btn-primary' : ''}`}
+                      title={`${s.fullName} — ${s.position}`}
+                      onClick={() => {
+                        setRequesterId(s.id);
+                        setRequesterName(s.fullName);
+                        setRequesterPosition(s.position);
+                      }}
+                    >
+                      {s.nickname || s.fullName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
           <label className="inv-field">
             <span>ชื่อผู้เบิก</span>
