@@ -2,6 +2,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   CornerDownRight,
   FileText,
@@ -63,6 +65,7 @@ export function CaseFolderListPage({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewModal, setShowNewModal] = useState(false);
   const [newModalParentId, setNewModalParentId] = useState<string | undefined>(undefined);
+  const [collapsedParents, setCollapsedParents] = useState<Record<string, boolean>>({});
   const [showQuickWord, setShowQuickWord] = useState(false);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<{id: string; title: string} | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
@@ -168,18 +171,31 @@ export function CaseFolderListPage({
         roots.push(f);
       }
     }
-    const result: Array<{folder: (typeof filteredFolders)[number]; depth: number; childCount: number}> = [];
+    const forceExpand = search.trim().length > 0;
+    const result: Array<{
+      folder: (typeof filteredFolders)[number];
+      depth: number;
+      childCount: number;
+      isCollapsed: boolean;
+    }> = [];
     for (const root of roots) {
       const children = (childrenByParent.get(root.id) ?? []).sort((a, b) =>
         a.title.localeCompare(b.title, 'th'),
       );
-      result.push({folder: root, depth: 0, childCount: children.length});
-      for (const child of children) {
-        result.push({folder: child, depth: 1, childCount: 0});
+      const isCollapsed = !forceExpand && Boolean(collapsedParents[root.id]);
+      result.push({folder: root, depth: 0, childCount: children.length, isCollapsed});
+      if (!isCollapsed) {
+        for (const child of children) {
+          result.push({folder: child, depth: 1, childCount: 0, isCollapsed: false});
+        }
       }
     }
     return result;
-  }, [filteredFolders]);
+  }, [filteredFolders, collapsedParents, search]);
+
+  function toggleParentExpand(parentId: string) {
+    setCollapsedParents(prev => ({...prev, [parentId]: !prev[parentId]}));
+  }
 
   const activeFolder = useMemo(
     () => (activeFolderId ? folders.find(f => f.id === activeFolderId) ?? null : null),
@@ -493,7 +509,7 @@ export function CaseFolderListPage({
                 </tr>
               </thead>
               <tbody>
-                {orderedRows.map(({folder, depth, childCount}) => {
+                {orderedRows.map(({folder, depth, childCount, isCollapsed}) => {
                   const linkedCount = folder.items.filter(i => i.kind === 'LINKED_MODULE_REF').length;
                   const docCount = folder.items.filter(i => i.kind === 'CORE_DOCUMENT').length;
                   const extCount = folder.items.filter(i => i.kind === 'EXTERNAL_FILE_SLOT').length;
@@ -503,7 +519,7 @@ export function CaseFolderListPage({
                       data-folder-card-id={folder.id}
                       style={depth > 0 ? {background: 'rgba(241, 245, 249, 0.55)'} : undefined}
                     >
-                      <td style={depth > 0 ? {paddingLeft: 32} : undefined}>
+                      <td style={depth > 0 ? {paddingLeft: 40} : undefined}>
                         {renamingFolderId === folder.id ? (
                           <div className="cf-rename-inline">
                             <input
@@ -555,29 +571,54 @@ export function CaseFolderListPage({
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            className="cf-title-btn"
-                            onClick={() => setActiveFolderId(folder.id)}
-                          >
-                            <span className="cf-row-icon" aria-hidden="true">
-                              {depth > 0 ? <CornerDownRight size={14} /> : <FolderOpen size={15} />}
-                            </span>
-                            <span className="cf-row-text">
-                              <strong>
-                                {folder.title}
-                                {childCount > 0 && (
-                                  <span
-                                    className="cf-pill cf-pill-slate"
-                                    style={{marginLeft: 8, fontSize: '0.72rem', fontWeight: 600}}
-                                  >
-                                    {childCount} แฟ้มย่อย
-                                  </span>
+                          <div className="cf-title-cell-wrap">
+                            {depth === 0 && childCount > 0 ? (
+                              <button
+                                type="button"
+                                className="cf-expand-btn"
+                                aria-expanded={!isCollapsed}
+                                aria-label={isCollapsed ? 'แสดงแฟ้มย่อย' : 'ซ่อนแฟ้มย่อย'}
+                                title={isCollapsed ? 'คลิกเพื่อแสดงแฟ้มย่อย' : 'คลิกเพื่อย่อแฟ้มย่อย'}
+                                onClick={() => toggleParentExpand(folder.id)}
+                              >
+                                {isCollapsed ? (
+                                  <ChevronRight size={14} strokeWidth={2} />
+                                ) : (
+                                  <ChevronDown size={14} strokeWidth={2} />
                                 )}
-                              </strong>
-                              {folder.description && <small>{folder.description}</small>}
-                            </span>
-                          </button>
+                              </button>
+                            ) : depth === 0 ? (
+                              <span className="cf-expand-spacer" aria-hidden="true" />
+                            ) : null}
+                            <button
+                              type="button"
+                              className="cf-title-btn"
+                              onClick={() => setActiveFolderId(folder.id)}
+                            >
+                              <span className="cf-row-icon" aria-hidden="true">
+                                {depth > 0 ? <CornerDownRight size={14} /> : <FolderOpen size={15} />}
+                              </span>
+                              <span className="cf-row-text">
+                                <strong>
+                                  {folder.title}
+                                  {childCount > 0 && (
+                                    <span
+                                      className="cf-pill cf-pill-slate"
+                                      style={{marginLeft: 8, fontSize: '0.72rem', fontWeight: 600}}
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        toggleParentExpand(folder.id);
+                                      }}
+                                      title={isCollapsed ? 'คลิกเพื่อขยายแฟ้มย่อย' : 'คลิกเพื่อย่อแฟ้มย่อย'}
+                                    >
+                                      {childCount} แฟ้มย่อย
+                                    </span>
+                                  )}
+                                </strong>
+                                {folder.description && <small>{folder.description}</small>}
+                              </span>
+                            </button>
+                          </div>
                         )}
                       </td>
                       <td>

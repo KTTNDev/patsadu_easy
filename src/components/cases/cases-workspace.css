@@ -723,11 +723,47 @@
   background: #F8FAFC;
 }
 
+.cf-title-cell-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+
+.cf-expand-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  background: #F2F4F7;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.cf-expand-btn:hover {
+  background: #E2E8F0;
+  color: #05386B;
+}
+
+.cf-expand-spacer {
+  width: 24px;
+  flex-shrink: 0;
+}
+
 .cf-title-btn {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 9px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -749,8 +785,11 @@
 
 .cf-row-text {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
 }
 
 .cf-row-text strong {
