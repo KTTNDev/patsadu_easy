@@ -1,8 +1,10 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import dynamic from 'next/dynamic';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -56,6 +58,11 @@ import {RoadmapSidebar} from './roadmap/RoadmapSidebar';
 import {LinkModuleModal} from './editor/LinkModuleModal';
 import {ExportCaseModal} from './modals/ExportCaseModal';
 import {CloneExistingDocModal} from './modals/CloneExistingDocModal';
+
+const PdfPreview = dynamic(
+  () => import('@/components/pdf-preview').then(m => m.PdfPreview),
+  {ssr: false},
+);
 
 interface Props {
   initialFolder: CaseFolder;
@@ -149,6 +156,7 @@ export function CaseFolderWorkspace({
   const [showHintsPanel, setShowHintsPanel] = useState(false);
   const [showVarsBar, setShowVarsBar] = useState(false);
   const [showDocOptions, setShowDocOptions] = useState(false);
+  const [showExtOptions, setShowExtOptions] = useState(false);
   const [serverIssues, setServerIssues] = useState<CaseValidationIssue[] | null>(null);
   const [linkModalStageId, setLinkModalStageId] = useState<string | null>(null);
   const [cloneModalStageId, setCloneModalStageId] = useState<string | null>(null);
@@ -1129,188 +1137,319 @@ export function CaseFolderWorkspace({
               )}
             </>
           ) : selectedItem.kind === 'EXTERNAL_FILE_SLOT' ? (
-            <div className="cf-preview-scroll-stage" style={{padding: 16}}>
-              <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680}}>
-              <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
-                <Paperclip size={15} style={{display: 'inline', marginRight: 5}} />
-                เอกสารภายนอก / แผ่นคั่นประจำแฟ้ม
-              </div>
-              <div className="cf-form-grid">
-                <div className="cf-field cf-wide">
-                  <label htmlFor="cf-ext-title">ชื่อรายการเอกสารแนบ</label>
-                  <input
-                    id="cf-ext-title"
-                    value={selectedItem.title}
-                    onChange={e =>
-                      handleUpdateItem({...selectedItem, title: e.target.value} as ExternalFileSlotItem)
-                    }
-                  />
+            <>
+              <div className="cf-preview-toolbar">
+                <div className="cf-preview-doc-info">
+                  <Paperclip size={14} style={{color: '#05386B', flexShrink: 0}} />
+                  <strong title={selectedItem.title}>{selectedItem.title}</strong>
+                  <span className="cf-preview-meta-pill">
+                    เอกสารภายนอก
+                    {selectedItem.externalDocNo ? ` · ${selectedItem.externalDocNo}` : ''}
+                    {selectedItem.attachmentId ? ' · แนบไฟล์แล้ว' : ' · ยังไม่แนบไฟล์'}
+                  </span>
                 </div>
-                <div className="cf-field">
-                  <label htmlFor="cf-ext-no">เลขที่เอกสาร (ถ้ามี)</label>
-                  <input
-                    id="cf-ext-no"
-                    value={selectedItem.externalDocNo ?? ''}
-                    onChange={e =>
-                      handleUpdateItem({
-                        ...selectedItem,
-                        externalDocNo: e.target.value,
-                      } as ExternalFileSlotItem)
-                    }
-                  />
-                </div>
-                <div className="cf-field">
-                  <label htmlFor="cf-ext-date">ลงวันที่ (ค.ศ. YYYY-MM-DD)</label>
-                  <input
-                    id="cf-ext-date"
-                    type="date"
-                    value={selectedItem.externalDate ?? ''}
-                    onChange={e =>
-                      handleUpdateItem({
-                        ...selectedItem,
-                        externalDate: e.target.value,
-                      } as ExternalFileSlotItem)
-                    }
-                  />
-                </div>
-                <div className="cf-field">
-                  <label htmlFor="cf-ext-behavior">รูปแบบการรวมเล่ม PDF</label>
-                  <select
-                    id="cf-ext-behavior"
-                    value={selectedItem.binderBehavior}
-                    onChange={e =>
-                      handleUpdateItem({
-                        ...selectedItem,
-                        binderBehavior: e.target.value as ExternalFileSlotItem['binderBehavior'],
-                      } as ExternalFileSlotItem)
-                    }
+
+                <div className="cf-preview-toolbar-actions">
+                  <label className="cf-btn cf-btn-primary cf-btn-xs" style={{cursor: 'pointer'}}>
+                    <Upload size={12} />
+                    {selectedItem.attachmentId ? 'เปลี่ยนไฟล์' : 'อัปโหลดไฟล์'}
+                    <input
+                      type="file"
+                      accept=".pdf,.docx,image/*"
+                      style={{display: 'none'}}
+                      disabled={isBusy}
+                      onChange={e => {
+                        void handleUploadForSelected(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {selectedItem.attachmentId && (
+                    <>
+                      <a
+                        href={`/api/attachments/${selectedItem.attachmentId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="cf-btn cf-btn-xs"
+                        style={{textDecoration: 'none'}}
+                      >
+                        <ExternalLink size={12} />
+                        เปิดเต็มจอ
+                      </a>
+                      <a
+                        href={`/api/attachments/${selectedItem.attachmentId}?original=1`}
+                        className="cf-btn cf-btn-xs"
+                        style={{textDecoration: 'none'}}
+                      >
+                        <Download size={12} />
+                        ต้นฉบับ
+                      </a>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={`cf-btn cf-btn-xs ${showExtOptions || !selectedItem.attachmentId ? 'cf-btn-active' : ''}`}
+                    aria-expanded={showExtOptions || !selectedItem.attachmentId}
+                    onClick={() => setShowExtOptions(v => !v)}
+                    title="แก้ไขรายละเอียดช่องเอกสาร"
                   >
-                    <option value="PRINT_DIVIDER_CHECKLIST">พิมพ์แผ่นคั่นสี (สำหรับแทรกเอกสารตัวจริง)</option>
-                    <option value="EMBED_UPLOADED_FILE">รวมไฟล์ที่อัปโหลดเข้าเล่ม PDF</option>
-                  </select>
-                </div>
-                <div className="cf-field">
-                  <label htmlFor="cf-ext-copies">จำนวนชุด</label>
-                  <input
-                    id="cf-ext-copies"
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={selectedItem.copies}
-                    onChange={e =>
-                      handleUpdateItem({
-                        ...selectedItem,
-                        copies: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
-                      } as ExternalFileSlotItem)
-                    }
-                  />
-                </div>
-                <div className="cf-field cf-wide">
-                  <label htmlFor="cf-ext-stamp">หมายเหตุเตือนบนแผ่นคั่น</label>
-                  <input
-                    id="cf-ext-stamp"
-                    value={selectedItem.stampReminderNote ?? ''}
-                    onChange={e =>
-                      handleUpdateItem({
-                        ...selectedItem,
-                        stampReminderNote: e.target.value,
-                      } as ExternalFileSlotItem)
-                    }
-                  />
+                    <SlidersHorizontal size={12} />
+                    <span>ตั้งค่า</span>
+                  </button>
+                  {selectedItem.attachmentId && (
+                    <select
+                      aria-label="ขนาดพรีวิว PDF"
+                      value={previewZoom}
+                      onChange={e => setPreviewZoom(Number(e.target.value))}
+                      className="cf-compact-select"
+                    >
+                      <option value={60}>60%</option>
+                      <option value={70}>70%</option>
+                      <option value={80}>80%</option>
+                      <option value={90}>90%</option>
+                      <option value={100}>100%</option>
+                    </select>
+                  )}
                 </div>
               </div>
 
-              <div className="cf-actions">
-                <label className="cf-btn cf-btn-primary cf-btn-sm" style={{cursor: 'pointer'}}>
-                  <Upload size={13} />
-                  {selectedItem.attachmentId ? 'เปลี่ยนไฟล์แนบ (PDF/รูปภาพ/Word)' : 'อัปโหลดไฟล์แนบ'}
-                  <input
-                    type="file"
-                    accept=".pdf,.docx,image/*"
-                    style={{display: 'none'}}
-                    disabled={isBusy}
-                    onChange={e => {
-                      void handleUploadForSelected(e.target.files?.[0]);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                {selectedItem.attachmentId && (
-                  <span className="cf-pill cf-pill-green">
-                    แนบไฟล์ในคลังแล้ว ({selectedItem.attachmentId.slice(0, 8)}…)
-                  </span>
-                )}
-              </div>
-              </div>
-            </div>
-          ) : (
-            <div className="cf-preview-scroll-stage" style={{padding: 16}}>
-              <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680}}>
-              <div style={{fontWeight: 700, fontSize: '0.96rem'}}>
-                <Link2 size={15} style={{display: 'inline', marginRight: 5, color: '#7c3aed'}} />
-                งานเชื่อมโยงจากโมดูลอื่น (Live Reference)
-              </div>
-              {(() => {
-                const summary = linkedSummaries.get(selectedItem.id);
-                return (
-                  <div
-                    style={{
-                      background: '#faf5ff',
-                      border: '1px solid #d8b4fe',
-                      borderRadius: 10,
-                      padding: 12,
-                      fontSize: '0.86rem',
-                    }}
-                  >
-                    <div>
-                      <strong>ชื่อรายการ:</strong> {summary?.title || selectedItem.title}
+              {(showExtOptions || !selectedItem.attachmentId) && (
+                <div className="cf-doc-options-drawer">
+                  <div className="cf-form-grid">
+                    <div className="cf-field cf-wide">
+                      <label htmlFor="cf-ext-title">ชื่อรายการเอกสารแนบ</label>
+                      <input
+                        id="cf-ext-title"
+                        value={selectedItem.title}
+                        onChange={e =>
+                          handleUpdateItem({...selectedItem, title: e.target.value} as ExternalFileSlotItem)
+                        }
+                      />
                     </div>
-                    <div>
-                      <strong>เลขที่อ้างอิง:</strong> {summary?.referenceNo || '-'} · <strong>วันที่:</strong>{' '}
-                      {summary?.date || '-'}
+                    <div className="cf-field">
+                      <label htmlFor="cf-ext-no">เลขที่เอกสาร (ถ้ามี)</label>
+                      <input
+                        id="cf-ext-no"
+                        value={selectedItem.externalDocNo ?? ''}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            externalDocNo: e.target.value,
+                          } as ExternalFileSlotItem)
+                        }
+                      />
                     </div>
-                    {summary?.totalAmount !== undefined && (
-                      <div>
-                        <strong>วงเงินรวม:</strong>{' '}
-                        {summary.totalAmount.toLocaleString('th-TH', {minimumFractionDigits: 2})} บาท
-                      </div>
-                    )}
-                    <div>
-                      <strong>สถานะ:</strong> {summary?.status || 'ยังไม่พบข้อมูล'}
+                    <div className="cf-field">
+                      <label htmlFor="cf-ext-date">ลงวันที่ (ค.ศ. YYYY-MM-DD)</label>
+                      <input
+                        id="cf-ext-date"
+                        type="date"
+                        value={selectedItem.externalDate ?? ''}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            externalDate: e.target.value,
+                          } as ExternalFileSlotItem)
+                        }
+                      />
+                    </div>
+                    <div className="cf-field">
+                      <label htmlFor="cf-ext-behavior">รูปแบบการรวมเล่ม PDF</label>
+                      <select
+                        id="cf-ext-behavior"
+                        value={selectedItem.binderBehavior}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            binderBehavior: e.target.value as ExternalFileSlotItem['binderBehavior'],
+                          } as ExternalFileSlotItem)
+                        }
+                      >
+                        <option value="PRINT_DIVIDER_CHECKLIST">พิมพ์แผ่นคั่นสี (สำหรับแทรกเอกสารตัวจริง)</option>
+                        <option value="EMBED_UPLOADED_FILE">รวมไฟล์ที่อัปโหลดเข้าเล่ม PDF</option>
+                      </select>
+                    </div>
+                    <div className="cf-field">
+                      <label htmlFor="cf-ext-copies">จำนวนชุด</label>
+                      <input
+                        id="cf-ext-copies"
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={selectedItem.copies}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            copies: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
+                          } as ExternalFileSlotItem)
+                        }
+                      />
+                    </div>
+                    <div className="cf-field cf-wide">
+                      <label htmlFor="cf-ext-stamp">หมายเหตุเตือนบนแผ่นคั่น</label>
+                      <input
+                        id="cf-ext-stamp"
+                        value={selectedItem.stampReminderNote ?? ''}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            stampReminderNote: e.target.value,
+                          } as ExternalFileSlotItem)
+                        }
+                      />
                     </div>
                   </div>
-                );
-              })()}
-              <label className="cf-check-row">
-                <input
-                  type="checkbox"
-                  checked={selectedItem.includePdfInBinder}
-                  onChange={e =>
-                    handleUpdateItem({
-                      ...selectedItem,
-                      includePdfInBinder: e.target.checked,
-                    })
-                  }
-                />
-                <span>รวมไฟล์ PDF ของรายการนี้เข้าเล่มพิมพ์อัตโนมัติ</span>
-              </label>
-              {selectedItem.targetModule === 'LEGAL_DOCUMENT' && (
-                <div className="cf-actions">
-                  <a
-                    href={`/api/legal/${selectedItem.targetId}?inline=1`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="cf-btn cf-btn-primary cf-btn-sm"
-                    style={{textDecoration: 'none'}}
-                  >
-                    <ExternalLink size={13} />
-                    เปิดดูไฟล์ PDF ระเบียบจากคลังกฎหมาย
-                  </a>
                 </div>
               )}
+
+              <div className="cf-preview-scroll-stage">
+                {selectedItem.attachmentId ? (
+                  <div
+                    style={{
+                      width: Math.round(794 * (previewZoom / 100)),
+                      maxWidth: '100%',
+                      margin: '0 auto',
+                    }}
+                  >
+                    <PdfPreview
+                      key={selectedItem.attachmentId}
+                      url={`/api/attachments/${selectedItem.attachmentId}`}
+                      title={selectedItem.title}
+                    />
+                  </div>
+                ) : (
+                  <div className="cf-empty" style={{margin: 'auto'}}>
+                    <Paperclip size={28} style={{marginBottom: 8, color: '#64748b'}} />
+                    <h3>ยังไม่ได้แนบไฟล์ในรายการนี้</h3>
+                    <p style={{fontSize: 12.5}}>กดปุ่ม &ldquo;อัปโหลดไฟล์&rdquo; ด้านบนเพื่อแนบ PDF หรือรูปภาพสำหรับพรีวิวและรวมเล่ม</p>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            </>
+          ) : (() => {
+            const summary = linkedSummaries.get(selectedItem.id);
+            const isLegal = selectedItem.targetModule === 'LEGAL_DOCUMENT';
+            const legalPdfUrl = isLegal ? `/api/legal/${selectedItem.targetId}?inline=1` : '';
+            return (
+              <>
+                <div className="cf-preview-toolbar">
+                  <div className="cf-preview-doc-info">
+                    {isLegal ? (
+                      <BookOpen size={14} style={{color: '#05386B', flexShrink: 0}} />
+                    ) : (
+                      <Link2 size={14} style={{color: '#7c3aed', flexShrink: 0}} />
+                    )}
+                    <strong title={summary?.title || selectedItem.title || ''}>
+                      {summary?.title || selectedItem.title}
+                    </strong>
+                    <span className="cf-preview-meta-pill">
+                      {summary?.referenceNo || (isLegal ? 'คลังกฎหมาย' : 'งานเชื่อมโยง')}
+                      {summary?.date ? ` · ${summary.date}` : ''}
+                    </span>
+                  </div>
+
+                  <div className="cf-preview-toolbar-actions">
+                    <label className="cf-zoom-check" title="รวมไฟล์ PDF ของรายการนี้เข้าเล่มพิมพ์อัตโนมัติ">
+                      <input
+                        type="checkbox"
+                        checked={selectedItem.includePdfInBinder}
+                        onChange={e =>
+                          handleUpdateItem({
+                            ...selectedItem,
+                            includePdfInBinder: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>รวมเข้าเล่ม PDF</span>
+                    </label>
+                    {isLegal && summary?.pdfAvailable !== false && (
+                      <>
+                        <a
+                          href={legalPdfUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="cf-btn cf-btn-primary cf-btn-xs"
+                          style={{textDecoration: 'none'}}
+                        >
+                          <ExternalLink size={12} />
+                          เปิดเต็มจอ
+                        </a>
+                        <select
+                          aria-label="ขนาดพรีวิว PDF"
+                          value={previewZoom}
+                          onChange={e => setPreviewZoom(Number(e.target.value))}
+                          className="cf-compact-select"
+                        >
+                          <option value={60}>60%</option>
+                          <option value={70}>70%</option>
+                          <option value={80}>80%</option>
+                          <option value={90}>90%</option>
+                          <option value={100}>100%</option>
+                        </select>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {isLegal ? (
+                  <div className="cf-preview-scroll-stage">
+                    {summary?.pdfAvailable !== false ? (
+                      <div
+                        style={{
+                          width: Math.round(794 * (previewZoom / 100)),
+                          maxWidth: '100%',
+                          margin: '0 auto',
+                        }}
+                      >
+                        <PdfPreview
+                          key={selectedItem.targetId}
+                          url={legalPdfUrl}
+                          title={summary?.title || selectedItem.title || 'ระเบียบกฎหมาย'}
+                        />
+                      </div>
+                    ) : (
+                      <div className="cf-empty" style={{margin: 'auto'}}>
+                        <BookOpen size={28} style={{marginBottom: 8, color: '#64748b'}} />
+                        <h3>ระเบียบรายการนี้ยังไม่มีไฟล์ PDF ในคลังกฎหมาย</h3>
+                        <p style={{fontSize: 12.5}}>สามารถเพิ่มไฟล์ PDF ที่เมนูคลังกฎหมายเพื่อให้แสดงพรีวิวและรวมเล่มได้ทันที</p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="cf-preview-scroll-stage" style={{padding: 16}}>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680}}>
+                      <div
+                        style={{
+                          background: '#faf5ff',
+                          border: '1px solid #d8b4fe',
+                          borderRadius: 10,
+                          padding: 12,
+                          fontSize: '0.86rem',
+                        }}
+                      >
+                        <div>
+                          <strong>ชื่อรายการ:</strong> {summary?.title || selectedItem.title}
+                        </div>
+                        <div>
+                          <strong>เลขที่อ้างอิง:</strong> {summary?.referenceNo || '-'} · <strong>วันที่:</strong>{' '}
+                          {summary?.date || '-'}
+                        </div>
+                        {summary?.totalAmount !== undefined && (
+                          <div>
+                            <strong>วงเงินรวม:</strong>{' '}
+                            {summary.totalAmount.toLocaleString('th-TH', {minimumFractionDigits: 2})} บาท
+                          </div>
+                        )}
+                        <div>
+                          <strong>สถานะ:</strong> {summary?.status || 'ยังไม่พบข้อมูล'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </section>
       </div>
 

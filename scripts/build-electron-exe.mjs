@@ -126,7 +126,7 @@ async function main() {
   }
   console.log(`✅ ${verify.stdout.trim()}`);
 
-  const installerPath = path.join(root, 'releases', 'electron', 'WorkWorkWork-Setup-1.3.6.exe');
+  const installerPath = path.join(root, 'releases', 'electron', 'WorkWorkWork-Setup-1.3.7.exe');
   if (fs.existsSync(installerPath)) {
     const mb = (fs.statSync(installerPath).size / (1024 * 1024)).toFixed(1);
     console.log(`\n✅ Build complete! Installer ready:\n   ${installerPath} (${mb} MB)`);
