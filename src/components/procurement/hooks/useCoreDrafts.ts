@@ -4,6 +4,7 @@ import type {SavedDraft} from '@/lib/document';
 import type {LinkedCoreDraft} from '@/lib/procurement/core/bindings';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
 import {procurementJson} from '@/lib/procurement/storage/client-request';
+import {appConfirm} from '@/components/ui/AppDialogProvider';
 
 async function api(caseId:string,body?:unknown):Promise<LinkedCoreDraft[]>{
   return procurementJson<LinkedCoreDraft[]>('/api/procurement/core-drafts'+(body?'':`?caseId=${encodeURIComponent(caseId)}`),body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'},'เชื่อมร่างหนังสือไม่สำเร็จ',120000);
@@ -27,7 +28,20 @@ export function useCoreDrafts({caseId,disabled,flush,onBusy,onOpenDocument,onDra
   }
   async function saveSet(){await perform(async(id,version)=>{
     let rows=await api(id);const existing=rows.length>0;
-    if(existing&&!confirm('อัปเดตหัวหนังสือ เนื้อหา และชื่อผู้ลงนามจากข้อมูลกลาง? ข้อความส่วนนี้ที่แก้ในร่างจะถูกแทนที่ โดยเก็บลายเซ็น Text Box ภาพ และไฟล์แนบไว้'))return;
+    if(existing){
+      const ok=await appConfirm({
+        title:'ยืนยันการซิงก์เนื้อหาชุดร่างเอกสารใหม่',
+        description:'ระบบจะอัปเดตหัวหนังสือ เนื้อหา รายการสินค้า และชื่อผู้ลงนามในชุดร่างเอกสารจัดซื้อจัดจ้างจากข้อมูลกลางล่าสุดของโครงการนี้',
+        warnings:[
+          'ข้อความในหัวหนังสือหรือเนื้อหาที่คุณเคยแก้ไขเองใน Editor จะถูกเขียนทับด้วยข้อมูลกลางล่าสุด',
+          'ลายเซ็นอิเล็กทรอนิกส์ กล่องข้อความ (Text Box) รูปภาพ และไฟล์แนบเดิมจะยังคงอยู่ครบถ้วน',
+        ],
+        variant:'warning',
+        confirmLabel:'อัปเดตเนื้อหาชุดร่าง',
+        cancelLabel:'ยกเลิก',
+      });
+      if(!ok)return;
+    }
     if(rows.length<15)rows=await api(id,{caseId:id,caseVersion:version,mode:'create'});
     if(existing)rows=await api(id,{caseId:id,caseVersion:version,mode:'sync',expectedVersions:Object.fromEntries(rows.filter(row=>row.draft).map(row=>[row.doc_id,row.draft!.version]))});
     publish(rows);setMessage(existing?'อัปเดตเนื้อหาแล้ว โดยเก็บลายเซ็น Text Box รูปภาพ และไฟล์แนบเดิมไว้':'เชื่อมร่างครบ 15 ฉบับแล้ว เปิดแก้ไขได้ในระบบร่างหนังสือ');

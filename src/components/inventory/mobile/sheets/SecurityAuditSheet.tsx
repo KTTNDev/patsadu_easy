@@ -1,5 +1,6 @@
 'use client';
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {appConfirm} from '@/components/ui/AppDialogProvider';
 import {
   History,
   LogIn,
@@ -264,7 +265,19 @@ export function SecurityAuditSheet({onClose, onAfterClearCache}: Props) {
   }
 
   async function handleDeleteUser(email: string) {
-    if (!window.confirm(`ยืนยันการลบสิทธิ์ของอีเมล ${email} ?`)) return;
+    const ok = await appConfirm({
+      title: 'ยืนยันการลบสิทธิ์ผู้ใช้งาน',
+      itemName: email,
+      description: 'ผู้ใช้งานอีเมลนี้จะถูกถอดออกจากรายชื่อผู้มีสิทธิ์เข้าใช้งานระบบคลังพัสดุและสารบรรณ',
+      warnings: [
+        'บัญชีนี้จะไม่สามารถเข้าสู่ระบบด้วยอีเมลดังกล่าวได้ทันทีหลังยืนยัน',
+        'ประวัติการเบิกพัสดุและบันทึกการทำงานเดิมจะยังคงถูกเก็บไว้ในระบบ',
+      ],
+      variant: 'danger',
+      confirmLabel: 'ลบสิทธิ์ผู้ใช้งาน',
+      cancelLabel: 'ยกเลิก',
+    });
+    if (!ok) return;
     setBusy(true);
     setMessage(null);
     try {

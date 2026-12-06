@@ -264,6 +264,7 @@
 .pw-col-title .pw-case-sub{align-items:center;gap:4px 6px}
 .pw-case-vendor,.pw-case-cat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .pw-inline-num{font-size:10px!important;padding:1px 6px!important;font-variant-numeric:tabular-nums}
+.pw-inline-contract{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;border:1px solid #cbd5e1;background:#eef2f6;color:#475569;font-size:10.5px;font-weight:500;line-height:1.35;font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}
 .pw-col-money{width:108px;text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pw-col-export-date{width:118px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pw-export-date-btn{display:inline-flex!important;align-items:center!important;gap:4px!important;min-height:26px!important;padding:2px 7px!important;border-radius:6px!important;font-size:11.5px!important;font-weight:600;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#334155!important;font-variant-numeric:tabular-nums;max-width:100%}

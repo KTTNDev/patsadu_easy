@@ -11,6 +11,25 @@ import type {CaseFolder} from "@/lib/cases/types";
 import { BodyEditor } from "./body-editor";
 import { ConclusionPicker } from "./writing-assistants";
 import { CoreDocumentCasePanel } from "./cases/CoreDocumentCasePanel";
+import { CoreTemplatePuller } from "./core-template-puller";
+
+const DEFAULT_RECIPIENT_PRESETS = [
+  "นายกเทศมนตรีตำบลฉลอง",
+  "ปลัดเทศบาลตำบลฉลอง",
+  "รองนายกเทศมนตรีตำบลฉลอง",
+  "รองปลัดเทศบาลตำบลฉลอง",
+  "หัวหน้าสำนักปลัดเทศบาล",
+  "ผู้อำนวยการกองสวัสดิการสังคม",
+  "ผู้อำนวยการกองคลัง",
+  "ผู้อำนวยการกองช่าง",
+  "ผู้อำนวยการกองการศึกษา",
+  "ผู้อำนวยการกองสาธารณสุขและสิ่งแวดล้อม",
+  "ผู้อำนวยการกองยุทธศาสตร์และงบประมาณ",
+  "ผู้ว่าราชการจังหวัดภูเก็ต",
+  "นายอำเภอเมืองภูเก็ต",
+  "ท้องถิ่นจังหวัดภูเก็ต",
+  "แนบท้ายรายชื่อ",
+];
 
 const MinutesEditor=dynamic(()=>import("./minutes-editor").then(m=>m.MinutesEditor));
 const MinutesPackConfig=dynamic(()=>import("./minutes-details").then(m=>m.MinutesPackConfig));
@@ -180,8 +199,19 @@ export function DocumentForm({draft:d,savedId,allDocuments,organization,director
     </div>
   </section>;
 
+  const safeDocs = allDocuments ?? [];
+  const recipientPresets = Array.from(
+    new Set([
+      ...DEFAULT_RECIPIENT_PRESETS,
+      ...safeDocs
+        .map(doc => doc.recipient?.trim())
+        .filter((v): v is string => Boolean(v && v.length <= 120)),
+    ]),
+  );
+
   return <>
-    <CoreDocumentCasePanel draft={d} savedId={savedId} allDocuments={allDocuments} onChange={change} onOpenCaseFolder={onOpenCaseFolder} onOpenSiblingDraft={onOpenSiblingDraft} onCaseFolderLoaded={onCaseFolderLoaded}/>
+    <CoreDocumentCasePanel draft={d} savedId={savedId} allDocuments={safeDocs} onChange={change} onOpenCaseFolder={onOpenCaseFolder} onOpenSiblingDraft={onOpenSiblingDraft} onCaseFolderLoaded={onCaseFolderLoaded}/>
+    <CoreTemplatePuller currentDraft={d} currentSavedId={savedId} allDocuments={safeDocs} onApplyPatch={change}/>
     <Section id="header" title={minutes?"ข้อมูลการประชุม":tor?"หัวเรื่องร่าง TOR":blank?"ชื่อร่างและหัวข้อหน้ากระดาษ":"ส่วนหัวหนังสือ"} icon={<Building2 size={19}/>}>
       {["stamped","certificate","blank"].includes(d.type)&&field("subject","ชื่อร่างในรายการเอกสาร",{wide:true,required:true,placeholder:blank?"ใช้สำหรับจัดเก็บและค้นหา (ไม่พิมพ์ลงกระดาษ)":undefined})}
       {blank&&<label className="wide">หัวข้อกลางหน้ากระดาษ (เว้นว่างได้)<textarea rows={2} maxLength={1000} value={d.headerSubtitle} placeholder="พิมพ์หัวข้อที่ต้องการให้อยู่ด้านบนกระดาษ หรือเว้นว่างเพื่อใช้กระดาษเปล่า 100%" onChange={e=>change({headerSubtitle:e.target.value})}/></label>}
@@ -198,7 +228,38 @@ export function DocumentForm({draft:d,savedId,allDocuments,organization,director
         {["order","regulation","rule","announcement","statement","news"].includes(d.type)&&<label className="wide">ข้อความต่อจากเรื่อง (เหนือเส้นคั่น)<textarea rows={2} maxLength={1000} value={d.headerSubtitle} placeholder="เช่น สำหรับการจัดซื้อ... / ของส่วนราชการ... (ขึ้นบรรทัดใหม่ได้)" onChange={e=>change({headerSubtitle:e.target.value})}/></label>}
         {(["regulation","rule","other"].includes(d.type))&&date}
       </>}
-      {directed&&<>{correspondence&&<label>คำขึ้นต้น<select value={d.salutation} onChange={e=>change({salutation:e.target.value})}><option>เรียน</option><option>กราบเรียน</option><option>นมัสการ</option></select></label>}{field("recipient",d.type==="stamped"?"ถึง":"ผู้รับหนังสือ",{required:true,wide:!correspondence})}{external&&field("reference","อ้างถึง (ถ้ามี)",{textarea:true,wide:true,placeholder:"ชื่อหนังสือ เลขที่ และวันที่"})}</>}
+      {directed&&<>
+        {correspondence&&<label>คำขึ้นต้น<select value={d.salutation} onChange={e=>change({salutation:e.target.value})}><option>เรียน</option><option>กราบเรียน</option><option>นมัสการ</option></select></label>}
+        <label className={!correspondence?"wide":undefined}>
+          {d.type==="stamped"?"ถึง":"ผู้รับหนังสือ"}<span className="required"> *</span>
+          <div style={{display:"flex",gap:6,alignItems:"center"}}>
+            <input
+              type="text"
+              list="sarabun-recipient-presets"
+              required
+              maxLength={300}
+              value={d.recipient}
+              placeholder="พิมพ์ชื่อผู้รับ หรือเลือกจากรายการ..."
+              onChange={e=>change({recipient:e.target.value})}
+              style={{flex:1,minWidth:0}}
+            />
+            <select
+              aria-label="เลือกผู้รับหนังสือจากรายการมาตรฐาน"
+              value={recipientPresets.includes(d.recipient)?d.recipient:""}
+              onChange={e=>{if(e.target.value)change({recipient:e.target.value});}}
+              style={{width:155,flexShrink:0}}
+              title="เลือกผู้รับหนังสือมาตรฐาน (แล้วพิมพ์แก้ไขเพิ่มเติมได้)"
+            >
+              <option value="">เลือกผู้รับ...</option>
+              {recipientPresets.map(r=><option key={r} value={r}>{r}</option>)}
+            </select>
+          </div>
+          <datalist id="sarabun-recipient-presets">
+            {recipientPresets.map(r=><option key={r} value={r}/>)}
+          </datalist>
+        </label>
+        {external&&field("reference","อ้างถึง (ถ้ามี)",{textarea:true,wide:true,placeholder:"ชื่อหนังสือ เลขที่ และวันที่"})}
+      </>}
     </Section>
     {external&&attachments}
     {minutes&&<Section id="attendees" title="ผู้เข้าประชุม" icon={<Users size={19}/>}>{<MinutesMembersEditor draft={d} onChange={change}/>}{field("attendees",d.minutesAttendanceMode==="table"?"รายชื่อผู้มาประชุมเพิ่มเติม (ข้อความ)":"ผู้มาประชุม",{textarea:true,wide:true,required:d.minutesAttendanceMode==="text"})}{field("absentees","ผู้ไม่มาประชุม พร้อมเหตุผล",{textarea:true,wide:true})}{field("participants","ผู้เข้าร่วมประชุม",{textarea:true,wide:true})}{field("startTime","เริ่มประชุมเวลา",{type:"time",required:true})}</Section>}

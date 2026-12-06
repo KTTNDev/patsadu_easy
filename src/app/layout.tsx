@@ -22,6 +22,7 @@ import "./home-canvas.css";
 import "./task-alerts.css";
 import "./settings-sections.css";
 import "./phase21-workspace.css";
+import { AppDialogProvider } from "@/components/ui/AppDialogProvider";
 export const metadata: Metadata = {
   title: 'ทำงาน ทำงาน ทำงาน — ระบบงานสารบรรณและคลังพัสดุ',
   description: 'จัดทำ ตรวจทาน จัดเก็บเอกสารราชการ และบริหารคลังพัสดุ',
@@ -39,4 +40,4 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
   },
 };
-export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th"><body>{children}</body></html>;}
+export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th"><body>{children}<AppDialogProvider /></body></html>;}

@@ -17,6 +17,7 @@ import {TaskProgress,TaskProgressEditor} from './task-progress';
 import {TaskReminderEditor} from './task-reminder-editor';
 import {TaskOverview} from './task-overview';
 import {HomeTaskGroups} from './home-task-groups';
+import {HomeUnifiedCalendar} from './home-unified-calendar';
 import {taskProgress} from '@/lib/task-progress';
 
 type Mode='home'|'tasks'|'projects';
@@ -116,6 +117,8 @@ export function Workdesk({requestedTask,onTaskOpened,fullscreen,onFullscreen,mod
    <section className="home-launchpad-section" aria-label="ทางลัดเข้าสู่ระบบงาน">
     <HomeShortcuts layout={homeLayout} onChoose={target=>go(target)}/>
    </section>
+
+   <HomeUnifiedCalendar onNavigate={target=>go(target)}/>
   </main>;
  }
 

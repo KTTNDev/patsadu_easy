@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {AlertTriangle, Trash2, X} from 'lucide-react';
+import {AlertTriangle, ShieldAlert, Trash2, X} from 'lucide-react';
 
 export const GLOBAL_DELETE_CONFIRM_PHRASE = 'ยืนยันการลบ';
 
@@ -10,6 +10,7 @@ interface Props {
   title: string;
   itemName?: string;
   description?: string;
+  warnings?: string[];
   confirmLabel?: string;
   busy?: boolean;
   onCancel: () => void;
@@ -21,6 +22,7 @@ export function SafeDeleteDialog({
   title,
   itemName,
   description,
+  warnings,
   confirmLabel = 'ยืนยันการลบ',
   busy = false,
   onCancel,
@@ -101,8 +103,8 @@ export function SafeDeleteDialog({
             borderBottom: '1px solid #FECACA',
           }}
         >
-          <div style={{display: 'flex', alignItems: 'center', gap: 8, color: '#991B1B', fontWeight: 700, fontSize: 15}}>
-            <AlertTriangle size={18} />
+          <div style={{display: 'flex', alignItems: 'center', gap: 9, color: '#991B1B', fontWeight: 700, fontSize: 15}}>
+            <ShieldAlert size={19} strokeWidth={1.85} />
             <span>{title}</span>
           </div>
           <button
@@ -134,8 +136,36 @@ export function SafeDeleteDialog({
           )}
 
           {description && (
-            <div style={{fontSize: 13, color: '#475569', lineHeight: 1.5}}>{description}</div>
+            <div style={{fontSize: 13.5, color: '#1E293B', lineHeight: 1.55}}>{description}</div>
           )}
+
+          <div
+            style={{
+              background: '#FEE2E2',
+              border: '1px solid #FCA5A5',
+              borderRadius: 9,
+              padding: '9px 12px',
+              color: '#7F1D1D',
+              fontSize: 12.5,
+              lineHeight: 1.5,
+            }}
+          >
+            <div style={{display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4}}>
+              <AlertTriangle size={14} strokeWidth={2} />
+              <span>คำเตือนก่อนดำเนินการลบ</span>
+            </div>
+            <ul style={{margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 2}}>
+              {(warnings && warnings.length > 0
+                ? warnings
+                : [
+                    'การลบรายการนี้จะมีผลทันทีและอาจไม่สามารถกู้คืนได้จากหน้าจอนี้',
+                    'กรุณาตรวจสอบชื่อรายการและผลกระทบต่อเอกสารที่เชื่อมโยงก่อนยืนยัน',
+                  ]
+              ).map((w, idx) => (
+                <li key={idx}>{w}</li>
+              ))}
+            </ul>
+          </div>
 
           <label style={{display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#991B1B'}}>
             <span>

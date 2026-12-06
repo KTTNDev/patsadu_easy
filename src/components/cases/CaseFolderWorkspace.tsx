@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
+import {appConfirm} from '@/components/ui/AppDialogProvider';
 import {statusLabels, type SavedDraft} from '@/lib/document';
 import {template, type DocumentType} from '@/lib/templates';
 import {validateCaseFolder} from '@/lib/cases/validator';
@@ -625,8 +626,22 @@ export function CaseFolderWorkspace({
           <button
             type="button"
             className="cf-btn cf-btn-xs"
-            onClick={() => {
-              if (dirty && !confirm('มีการแก้ไขที่ยังไม่บันทึก ต้องการกลับหน้ารายการแฟ้มหรือไม่?')) return;
+            onClick={async () => {
+              if (dirty) {
+                const ok = await appConfirm({
+                  title: 'มีการแก้ไขที่ยังไม่ได้บันทึก',
+                  itemName: folder.title,
+                  description: 'คุณกำลังจะออกจากแฟ้มงานนี้โดยที่ยังไม่ได้กดบันทึกการเปลี่ยนแปลงล่าสุด',
+                  warnings: [
+                    'รายการเอกสาร ชื่อ หรือการตั้งค่าที่เพิ่งแก้ไขในแฟ้มนี้จะไม่ถูกบันทึก',
+                    'หากต้องการเก็บการแก้ไขไว้ กรุณากด "ยกเลิก" แล้วกดปุ่ม "บันทึก" ที่มุมขวาบนก่อน',
+                  ],
+                  variant: 'warning',
+                  confirmLabel: 'ออกโดยไม่บันทึก',
+                  cancelLabel: 'กลับไปบันทึกก่อน',
+                });
+                if (!ok) return;
+              }
               onBack();
             }}
           >
@@ -697,8 +712,22 @@ export function CaseFolderWorkspace({
                 <>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (dirty && !confirm('มีการแก้ไขที่ยังไม่บันทึก ต้องการไปยังแฟ้มหลักหรือไม่?')) return;
+                    onClick={async () => {
+                      if (dirty) {
+                        const ok = await appConfirm({
+                          title: 'สลับไปยังแฟ้มหลักโดยไม่บันทึก?',
+                          itemName: folder.title,
+                          description: `คุณมีการแก้ไขที่ยังไม่บันทึกในแฟ้มย่อยนี้ หากสลับไปที่ "${parentFolder.title}" ตอนนี้ ข้อมูลที่ยังไม่บันทึกจะถูกยกเลิก`,
+                          warnings: [
+                            'การแก้ไขล่าสุดในแฟ้มย่อยนี้จะไม่ถูกบันทึก',
+                            'แนะนำให้กด "บันทึก" ก่อนสลับไปยังแฟ้มหลัก',
+                          ],
+                          variant: 'warning',
+                          confirmLabel: 'สลับโดยไม่บันทึก',
+                          cancelLabel: 'อยู่หน้านี้ต่อ',
+                        });
+                        if (!ok) return;
+                      }
                       onOpenFolder(parentFolder.id);
                     }}
                     style={{
@@ -910,8 +939,22 @@ export function CaseFolderWorkspace({
               key={child.id}
               type="button"
               className="cf-btn cf-btn-xs"
-              onClick={() => {
-                if (dirty && !confirm('มีการแก้ไขที่ยังไม่บันทึก ต้องการเปิดแฟ้มย่อยหรือไม่?')) return;
+              onClick={async () => {
+                if (dirty) {
+                  const ok = await appConfirm({
+                    title: 'เปิดแฟ้มย่อยโดยไม่บันทึกแฟ้มหลัก?',
+                    itemName: child.title,
+                    description: 'คุณมีการแก้ไขที่ยังไม่บันทึกในแฟ้มปัจจุบัน หากเปิดแฟ้มย่อยตอนนี้ การแก้ไขที่ยังไม่บันทึกจะหายไป',
+                    warnings: [
+                      'การเปลี่ยนแปลงในแฟ้มหลักที่ยังไม่บันทึกจะไม่ถูกจัดเก็บ',
+                      'กด "อยู่หน้านี้ต่อ" เพื่อบันทึกก่อนเปิดแฟ้มย่อย',
+                    ],
+                    variant: 'warning',
+                    confirmLabel: 'เปิดแฟ้มย่อยเลย',
+                    cancelLabel: 'อยู่หน้านี้ต่อ',
+                  });
+                  if (!ok) return;
+                }
                 onOpenFolder(child.id);
               }}
             >

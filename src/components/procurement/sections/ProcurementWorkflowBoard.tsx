@@ -20,6 +20,7 @@ import {
 import type {ComputedProcurementCase} from '@/lib/procurement/types';
 import {procurementJson} from '@/lib/procurement/storage/client-request';
 import type {EditorProps} from '../fields';
+import {SmartDatePlannerCard} from './SmartDatePlannerCard';
 
 interface Props extends EditorProps {
   computed: ComputedProcurementCase | null;
@@ -142,6 +143,7 @@ export function ProcurementWorkflowBoard({
 
   return (
     <section className="pw-card pw-wf-shell" id="pw-section-workflow">
+      <SmartDatePlannerCard record={record} update={update} busy={busy} />
       <div className="pw-wf-head">
         <div className="pw-wf-title-wrap">
           <h2>ลายแทงออกเลข &amp; แผนแจ้งเตือนกันลืม</h2>

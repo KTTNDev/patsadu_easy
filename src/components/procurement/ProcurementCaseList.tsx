@@ -128,6 +128,8 @@ export function ProcurementCaseList({
           r.caseInput.budgetLine.categoryGroup,
           r.caseInput.budgetLine.categoryType,
           r.caseInput.purposeText,
+          r.caseInput.docs.laasContractNo,
+          r.caseInput.docs.egpProjectNo,
           r.tracker?.note,
         ].filter(Boolean).join(' ').toLowerCase();
         if(!hay.includes(q))return false;
@@ -175,6 +177,7 @@ export function ProcurementCaseList({
           status:draftStatus,
           workMonth:draftMonth.trim(),
           exportSignDate:draftExportDate.trim(),
+          hardDeadline:r.tracker?.hardDeadline??'',
           sortOrder:Number.isFinite(parsedOrder)?parsedOrder:null,
           note:draftNote.trim(),
           workflowReminders:r.tracker?.workflowReminders??[],
@@ -509,6 +512,14 @@ export function ProcurementCaseList({
                                 <div className="pw-case-sub">
                                   <span className="pw-case-vendor">{r.caseInput.vendor.shopName||(hire?'ยังไม่ระบุผู้รับจ้าง':'ยังไม่ระบุร้าน')}</span>
                                   {budgetTag&&<span className="pw-case-cat">· {budgetTag}</span>}
+                                  {r.caseInput.docs.laasContractNo?.trim()&&(
+                                    <span
+                                      className="pw-inline-contract"
+                                      title={`เลขที่สัญญา / ข้อตกลง: ${r.caseInput.docs.laasContractNo.trim()}`}
+                                    >
+                                      {r.caseInput.docs.laasContractNo.trim()}
+                                    </span>
+                                  )}
                                   <span
                                     className={`pw-pill pw-inline-num ${progress.complete?'pw-num-ok':'pw-num-wait'}`}
                                     title={progress.complete?`เลขสมุดคุมครบ ${progress.filled}/${progress.total}`:`ยังขาดเลข/วันที่เอกสาร: ${progress.missingDocIds.join(', ')}`}
