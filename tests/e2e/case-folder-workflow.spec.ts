@@ -28,7 +28,7 @@ test('Phase 8 Core-Native Case Folder E2E: Save-to-Folder in Core DocumentForm, 
     updatedAt: '2026-10-16T09:00:00.000Z',
     dueAcknowledged: false,
     pdfDefaults,
-    tracker: {status: 'COMPLETED', workMonth: '2026-10', exportSignDate: '2026-10-15', sortOrder: 1, note: 'E2E Case Folder Link fixture'},
+    tracker: {status: 'COMPLETED', workMonth: '2026-10', exportSignDate: '2026-10-15', sortOrder: 1, note: 'E2E Case Folder Link fixture', workflowReminders: []},
     externalFiles: [],
   };
 

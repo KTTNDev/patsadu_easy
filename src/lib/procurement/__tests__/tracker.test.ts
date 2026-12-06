@@ -2,6 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {cloneCaseSafely,StoredCaseSchema} from '../workspace/model';
 import {sampleCase,sampleHireCase} from '../workspace/samples';
 import {
+  collectDueWorkflowReminders,
   deriveCaseFiscalYear,
   deriveCaseMonthKey,
   fiscalYearFromMonthKey,
@@ -11,6 +12,7 @@ import {
   groupCasesByFiscalMonth,
   sortCases,
   summarizeCaseNumbers,
+  summarizeStageNumbers,
 } from '../workspace/tracker';
 
 describe('procurement case tracker, fiscal year & month grouping',()=>{
@@ -18,7 +20,7 @@ describe('procurement case tracker, fiscal year & month grouping',()=>{
     const legacy=sampleCase(1520) as unknown as Record<string,unknown>;
     delete legacy.tracker;
     const parsed=StoredCaseSchema.parse(legacy);
-    expect(parsed.tracker).toEqual({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:''});
+    expect(parsed.tracker).toEqual({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:'',workflowReminders:[]});
   });
 
   it('migrates legacy CaseWorkStatus values transparently into the 5-step workflow',()=>{
@@ -35,9 +37,9 @@ describe('procurement case tracker, fiscal year & month grouping',()=>{
 
   it('clears tracker status, exportSignDate, sortOrder, workMonth and note when cloning safely',()=>{
     const src=sampleCase(1520);
-    src.tracker={status:'COMPLETED',workMonth:'2026-11',exportSignDate:'2026-11-18',sortOrder:3,note:'เบิกจ่ายเรียบร้อยแล้ว'};
+    src.tracker={status:'COMPLETED',workMonth:'2026-11',exportSignDate:'2026-11-18',sortOrder:3,note:'เบิกจ่ายเรียบร้อยแล้ว',workflowReminders:[{stage:1,enabled:true,remindDate:'2026-11-01',note:'จองเลข'}]};
     const cloned=cloneCaseSafely(src);
-    expect(cloned.tracker).toEqual({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:''});
+    expect(cloned.tracker).toEqual({status:'PREPARING_APPROVAL',workMonth:'',exportSignDate:'',sortOrder:null,note:'',workflowReminders:[]});
   });
 
   it('formats Thai short date and computes export deadline states accurately',()=>{
@@ -53,19 +55,38 @@ describe('procurement case tracker, fiscal year & month grouping',()=>{
   it('sorts cases by explicit sortOrder, exportSignDate, and 5-step workflow stage',()=>{
     const a=sampleCase(1520);
     a.caseInput.id='case-a';
-    a.tracker={status:'PAYMENT_VOUCHER',workMonth:'2026-12',exportSignDate:'2026-12-20',sortOrder:2,note:''};
+    a.tracker={status:'PAYMENT_VOUCHER',workMonth:'2026-12',exportSignDate:'2026-12-20',sortOrder:2,note:'',workflowReminders:[]};
 
     const b=sampleCase(22890);
     b.caseInput.id='case-b';
-    b.tracker={status:'PREPARING_APPROVAL',workMonth:'2026-12',exportSignDate:'2026-12-08',sortOrder:1,note:''};
+    b.tracker={status:'PREPARING_APPROVAL',workMonth:'2026-12',exportSignDate:'2026-12-08',sortOrder:1,note:'',workflowReminders:[]};
 
     const c=sampleHireCase();
     c.caseInput.id='case-c';
-    c.tracker={status:'ROUTING_SIGNATURES',workMonth:'2026-12',exportSignDate:'',sortOrder:null,note:''};
+    c.tracker={status:'ROUTING_SIGNATURES',workMonth:'2026-12',exportSignDate:'',sortOrder:null,note:'',workflowReminders:[]};
 
     expect(sortCases([a,c,b],'ORDER').map(x=>x.caseInput.id)).toEqual(['case-b','case-a','case-c']);
     expect(sortCases([c,a,b],'EXPORT_DATE_ASC').map(x=>x.caseInput.id)).toEqual(['case-b','case-a','case-c']);
     expect(sortCases([a,c,b],'STAGE_ASC').map(x=>x.caseInput.id)).toEqual(['case-b','case-c','case-a']);
+  });
+
+  it('summarizes stage numbering progress and collects overdue/due-today workflow reminders',()=>{
+    const partial=cloneCaseSafely(sampleCase(1520));
+    partial.caseInput.projectTitleShort='จัดซื้อวัสดุสำนักงาน';
+    partial.caseInput.docs.doc1_approvePrinciple={runningNo:'101',date:'2026-12-01'};
+    partial.caseInput.docs.doc2_assignSpec={runningNo:'102',date:'2026-12-01'};
+    partial.caseInput.docs.doc3_reportSpec={runningNo:'103',date:'2026-12-01'};
+    partial.tracker.workflowReminders=[
+      {stage:1,enabled:true,remindDate:'2026-12-01',note:'เสร็จแล้วไม่ควรเตือน'},
+      {stage:2,enabled:true,remindDate:'2026-12-06',note:'ไปจองเลขคำสั่ง 6.2'},
+      {stage:3,enabled:true,remindDate:'2026-12-05',note:'เลยกำหนด'},
+    ];
+
+    expect(summarizeStageNumbers(partial,1).complete).toBe(true);
+    expect(summarizeStageNumbers(partial,2).missingDocs.map(d=>d.docId)).toEqual(['6.1','6.2','7','8','9','10']);
+
+    const due=collectDueWorkflowReminders([partial],'2026-12-06');
+    expect(due.map(d=>`${d.stage}:${d.urgency}`)).toEqual(['3:OVERDUE','2:DUE_TODAY']);
   });
 
   it('computes Thai fiscal years across October–September boundaries',()=>{

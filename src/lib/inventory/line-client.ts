@@ -1178,3 +1178,179 @@ export function triggerLineNotification(input: {
     ),
   ).catch(() => {});
 }
+
+export interface ProcurementReminderCardItem {
+  projectTitle: string;
+  procurementType: 'BUY' | 'HIRE';
+  stage: number;
+  stageTitle: string;
+  remindDateLabel: string;
+  urgencyLabel: string;
+  urgencyColor: string;
+  note?: string;
+  missingDocs: Array<{docId: string; label: string; trackLabel: string}>;
+}
+
+/**
+ * Clean LINE Flex Card alerting procurement officers which ledger book numbers
+ * need to be reserved on the planned date so numbering never falls out of order.
+ */
+export function buildProcurementReminderFlex(input: {
+  headline: string;
+  items: ProcurementReminderCardItem[];
+}): LineFlexMessage {
+  const shown = input.items.slice(0, 6);
+  const bodyContents: Record<string, unknown>[] = [];
+
+  for (const item of shown) {
+    const docLines = item.missingDocs.slice(0, 5).map(d => ({
+      type: 'box',
+      layout: 'baseline',
+      spacing: 'sm',
+      contents: [
+        {
+          type: 'text',
+          text: `• ${d.docId} ${d.label}`,
+          size: 'xs',
+          color: '#1E293B',
+          flex: 3,
+          wrap: true,
+        },
+        {
+          type: 'text',
+          text: d.trackLabel,
+          size: 'xxs',
+          color: '#05386B',
+          weight: 'bold',
+          align: 'end',
+          flex: 2,
+          wrap: true,
+        },
+      ],
+    }));
+    if (item.missingDocs.length > 5) {
+      docLines.push({
+        type: 'box',
+        layout: 'baseline',
+        spacing: 'sm',
+        contents: [
+          {
+            type: 'text',
+            text: `และอีก ${item.missingDocs.length - 5} ฉบับ`,
+            size: 'xxs',
+            color: '#64748B',
+            flex: 1,
+            wrap: true,
+          },
+        ],
+      });
+    }
+
+    bodyContents.push({
+      type: 'box',
+      layout: 'vertical',
+      backgroundColor: '#F8FAFC',
+      cornerRadius: 'md',
+      paddingAll: 'md',
+      spacing: 'xs',
+      contents: [
+        {
+          type: 'box',
+          layout: 'baseline',
+          spacing: 'sm',
+          contents: [
+            {
+              type: 'text',
+              text: `${item.procurementType === 'HIRE' ? 'จัดจ้าง' : 'จัดซื้อ'} · ${item.projectTitle}`,
+              weight: 'bold',
+              size: 'sm',
+              color: '#0F172A',
+              flex: 4,
+              wrap: true,
+            },
+            {
+              type: 'text',
+              text: item.urgencyLabel,
+              size: 'xxs',
+              weight: 'bold',
+              color: item.urgencyColor,
+              align: 'end',
+              flex: 2,
+            },
+          ],
+        },
+        {
+          type: 'text',
+          text: `ช่วงที่ ${item.stage}: ${item.stageTitle} · กำหนด ${item.remindDateLabel}`,
+          size: 'xs',
+          color: '#475569',
+          wrap: true,
+        },
+        ...(item.note?.trim()
+          ? [
+              {
+                type: 'text',
+                text: `บันทึก: ${item.note.trim()}`,
+                size: 'xs',
+                color: '#0F766E',
+                wrap: true,
+              },
+            ]
+          : []),
+        ...docLines,
+      ],
+    });
+  }
+
+  if (input.items.length > shown.length) {
+    bodyContents.push({
+      type: 'text',
+      text: `+ อีก ${input.items.length - shown.length} รายการในระบบจัดซื้อจัดจ้าง`,
+      size: 'xs',
+      color: '#64748B',
+      align: 'center',
+    });
+  }
+
+  return {
+    type: 'flex',
+    altText: `${input.headline} (${input.items.length} รายการ)`,
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#0F172A',
+        paddingAll: 'lg',
+        contents: [
+          {
+            type: 'text',
+            text: 'แจ้งเตือนลายแทงออกเลขจัดซื้อจัดจ้าง',
+            color: '#00E664',
+            size: 'xs',
+            weight: 'bold',
+          },
+          {
+            type: 'text',
+            text: input.headline,
+            color: '#FFFFFF',
+            size: 'md',
+            weight: 'bold',
+            wrap: true,
+            margin: 'xs',
+          },
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'md',
+        paddingAll: 'lg',
+        contents: bodyContents.length
+          ? bodyContents
+          : [{type: 'text', text: 'ไม่มีรายการค้างออกเลขที่ถึงกำหนดวันนี้', size: 'sm', color: '#475569'}],
+      },
+    },
+  };
+}

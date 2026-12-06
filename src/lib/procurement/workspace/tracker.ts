@@ -1,4 +1,5 @@
-import {TIMELINE,type CaseWorkStatus,type StoredCase} from './model';
+import {TIMELINE,type CaseWorkStatus,type StoredCase,type WorkflowStageReminder} from './model';
+import type {NumberTrack} from '../numbering';
 
 export const THAI_MONTHS_FULL=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'] as const;
 export const THAI_MONTHS_SHORT=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'] as const;
@@ -218,4 +219,117 @@ export function groupCasesByFiscalMonth(
     if(!b.monthKey)return -1;
     return b.monthKey.localeCompare(a.monthKey);
   });
+}
+
+export const WORKFLOW_STAGES:readonly {
+  stage:1|2|3|4;
+  title:string;
+  shortTitle:string;
+  subtitle:string;
+}[]=[
+  {stage:1,title:'ขออนุมัติหลักการและกำหนดคุณลักษณะ (TOR)',shortTitle:'หลักการ / TOR',subtitle:'เอกสาร 1, 2, 3'},
+  {stage:2,title:'ขอซื้อ/จ้าง · คำสั่งแต่งตั้ง · ใบสั่งซื้อ/จ้าง',shortTitle:'ขอซื้อ · คำสั่ง · ใบสั่ง',subtitle:'เอกสาร 6.1, 6.2, 7, 8, 9, 10'},
+  {stage:3,title:'ตรวจรับพัสดุและส่งตั้งหนี้',shortTitle:'ตรวจรับ · ตั้งหนี้',subtitle:'เอกสาร 11.1, 12'},
+  {stage:4,title:'วางฎีกาและขออนุมัติเบิกจ่ายเงิน',shortTitle:'วางฎีกา · เบิกจ่าย',subtitle:'เอกสาร 13'},
+];
+
+export const REGISTRY_TRACK_META:Record<NumberTrack,{label:string;shortLabel:string;tone:string}>={
+  INTERNAL_MEMO:{label:'สมุดบันทึกข้อความภายใน',shortLabel:'สมุดบันทึกภายใน',tone:'memo'},
+  MUNICIPAL_ORDER:{label:'สมุดคำสั่งเทศบาล',shortLabel:'สมุดคำสั่ง',tone:'order'},
+  ANNOUNCEMENT:{label:'สมุดทะเบียนประกาศ',shortLabel:'สมุดประกาศ',tone:'announce'},
+  EXTERNAL_LETTER:{label:'สมุดหนังสือภายนอก',shortLabel:'สมุดหนังสือภายนอก',tone:'external'},
+  PURCHASE_ORDER:{label:'สมุดใบสั่งซื้อ / ใบสั่งจ้าง',shortLabel:'สมุดใบสั่งซื้อ/จ้าง',tone:'po'},
+};
+
+export interface StageNumberSummary{
+  stage:1|2|3|4;
+  filled:number;
+  total:number;
+  complete:boolean;
+  earliestDate:string;
+  missingDocs:Array<{docId:string;label:string;track:NumberTrack;trackLabel:string}>;
+}
+
+export function summarizeStageNumbers(record:StoredCase,stage:1|2|3|4):StageNumberSummary{
+  const docs=record.caseInput.docs;
+  const rows=TIMELINE.filter(row=>row[3]===stage);
+  const missingDocs:StageNumberSummary['missingDocs']=[];
+  let filled=0;
+  let earliestDate='';
+  for(const [docId,key,label,,track] of rows){
+    const entry=docs[key];
+    const num='registryLogNo' in entry?entry.registryLogNo:('runningNo' in entry?entry.runningNo:undefined);
+    if(entry.date&&(!earliestDate||entry.date<earliestDate))earliestDate=entry.date;
+    if(num&&entry.date)filled++;
+    else missingDocs.push({docId,label,track,trackLabel:REGISTRY_TRACK_META[track].shortLabel});
+  }
+  return {stage,filled,total:rows.length,complete:missingDocs.length===0,earliestDate,missingDocs};
+}
+
+export function getStageReminder(record:StoredCase,stage:1|2|3|4):WorkflowStageReminder{
+  const found=(record.tracker?.workflowReminders??[]).find(r=>r.stage===stage);
+  return found??{stage,enabled:false,remindDate:'',note:''};
+}
+
+export type ReminderUrgency='NONE'|'DONE'|'OVERDUE'|'DUE_TODAY'|'UPCOMING'|'SCHEDULED';
+
+export function getStageReminderUrgency(
+  reminder:WorkflowStageReminder,
+  stageComplete:boolean,
+  todayIso?:string,
+):ReminderUrgency{
+  if(stageComplete)return 'DONE';
+  if(!reminder.enabled||!reminder.remindDate)return 'NONE';
+  const ref=todayIso??new Date().toISOString().slice(0,10);
+  if(reminder.remindDate<ref)return 'OVERDUE';
+  if(reminder.remindDate===ref)return 'DUE_TODAY';
+  const diffMs=Date.parse(`${reminder.remindDate}T00:00:00Z`)-Date.parse(`${ref}T00:00:00Z`);
+  if(diffMs<=3*86_400_000)return 'UPCOMING';
+  return 'SCHEDULED';
+}
+
+export interface DueWorkflowReminder{
+  caseId:string;
+  projectTitle:string;
+  procurementType:'BUY'|'HIRE';
+  stage:1|2|3|4;
+  stageTitle:string;
+  remindDate:string;
+  urgency:'OVERDUE'|'DUE_TODAY'|'UPCOMING';
+  note:string;
+  missingDocs:StageNumberSummary['missingDocs'];
+}
+
+export function collectDueWorkflowReminders(
+  cases:readonly StoredCase[],
+  todayIso?:string,
+):DueWorkflowReminder[]{
+  const ref=todayIso??new Date().toISOString().slice(0,10);
+  const due:DueWorkflowReminder[]=[];
+  for(const record of cases){
+    const title=
+      record.caseInput.projectTitleShort?.trim()||
+      record.caseInput.budgetLine.categoryType?.trim()||
+      (record.caseInput.procurementType==='HIRE'?'งานจัดจ้าง':'งานจัดซื้อ');
+    for(const st of WORKFLOW_STAGES){
+      const rem=getStageReminder(record,st.stage);
+      const summary=summarizeStageNumbers(record,st.stage);
+      const urgency=getStageReminderUrgency(rem,summary.complete,ref);
+      if(urgency==='OVERDUE'||urgency==='DUE_TODAY'||urgency==='UPCOMING'){
+        due.push({
+          caseId:record.caseInput.id,
+          projectTitle:title,
+          procurementType:record.caseInput.procurementType,
+          stage:st.stage,
+          stageTitle:st.shortTitle,
+          remindDate:rem.remindDate,
+          urgency,
+          note:rem.note,
+          missingDocs:summary.missingDocs,
+        });
+      }
+    }
+  }
+  const rank={OVERDUE:0,DUE_TODAY:1,UPCOMING:2} as const;
+  return due.sort((a,b)=>rank[a.urgency]-rank[b.urgency]||a.remindDate.localeCompare(b.remindDate));
 }

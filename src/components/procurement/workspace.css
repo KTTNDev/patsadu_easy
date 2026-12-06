@@ -240,28 +240,54 @@
 .pw-note-popup-dialog .pw-note-drawer-foot .pw-primary{background:#0D1014;border-color:#262E39;color:#F8FAFC;font-weight:600}
 .pw-note-popup-dialog .pw-note-drawer-foot .pw-primary:hover:not(:disabled){background:#00E664;border-color:#00E664;color:#090B0D}
 
-/* 5-Step Workflow Statuses, Order Column & Export-for-Signature Date */
-.pw-register-table{min-width:980px}
-.pw-col-order{width:64px;text-align:center!important;white-space:nowrap;font-variant-numeric:tabular-nums}
-.pw-order-cell{display:inline-flex;align-items:center;justify-content:center;gap:4px}
-.pw-order-num{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 5px;border-radius:6px;background:#E2E8F0;color:#0F172A;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
-.pw-order-arrows{display:inline-flex;flex-direction:column;gap:1px}
-.pw-order-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:18px!important;height:14px!important;min-height:14px!important;padding:0!important;border-radius:4px!important;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#475569!important}
+/* 5-Step Workflow Statuses, Fixed-Grid Enterprise Table & Export-for-Signature Date */
+.pw-register-table{table-layout:fixed;width:100%;min-width:820px}
+.pw-cg-order{width:52px}
+.pw-cg-title{width:auto}
+.pw-cg-money{width:108px}
+.pw-cg-export{width:118px}
+.pw-cg-status{width:174px}
+.pw-cg-note{width:17%}
+.pw-cg-actions{width:104px}
+.pw-col-order{width:52px;text-align:center!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pw-order-cell{display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.pw-order-num{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 3px;border-radius:5px;background:transparent;color:#64748B;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.pw-register-table tbody tr:hover .pw-order-num{background:#E2E8F0;color:#0F172A}
+.pw-order-arrows{display:inline-flex;flex-direction:column;gap:1px;opacity:.22;transition:opacity .15s ease}
+.pw-register-table tbody tr:hover .pw-order-arrows,.pw-order-arrows:focus-within{opacity:1}
+.pw-order-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:16px!important;height:13px!important;min-height:13px!important;padding:0!important;border-radius:3px!important;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#475569!important}
 .pw-order-btn:hover:not(:disabled){background:#0D1014!important;border-color:#00E664!important;color:#00E664!important}
-.pw-order-btn:disabled{opacity:.3!important}
-.pw-col-export-date{width:136px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.pw-export-date-btn{display:inline-flex!important;align-items:center!important;gap:5px!important;min-height:28px!important;padding:3px 8px!important;border-radius:7px!important;font-size:11.5px!important;font-weight:600;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#334155!important;font-variant-numeric:tabular-nums}
+.pw-order-btn:disabled{opacity:.25!important}
+.pw-col-title{min-width:0;overflow:hidden}
+.pw-col-title .pw-case-title-btn{max-width:100%;align-items:flex-start}
+.pw-col-title .pw-case-title-btn strong{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pw-col-title .pw-case-sub{align-items:center;gap:4px 6px}
+.pw-case-vendor,.pw-case-cat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pw-inline-num{font-size:10px!important;padding:1px 6px!important;font-variant-numeric:tabular-nums}
+.pw-col-money{width:108px;text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pw-col-export-date{width:118px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pw-export-date-btn{display:inline-flex!important;align-items:center!important;gap:4px!important;min-height:26px!important;padding:2px 7px!important;border-radius:6px!important;font-size:11.5px!important;font-weight:600;border:1px solid #CBD5E1!important;background:#F8FAFC!important;color:#334155!important;font-variant-numeric:tabular-nums;max-width:100%}
 .pw-export-date-btn:hover{background:#FFFFFF!important;border-color:#00B850!important;color:#0F172A!important}
-.pw-export-date-btn.is-none{border-style:dashed!important;background:#E9EEF4!important;color:#64748B!important;font-weight:500}
+.pw-export-date-btn.is-none{border-color:transparent!important;background:transparent!important;color:#64748B!important;font-weight:500}
+.pw-export-date-btn.is-none:hover{border-color:#CBD5E1!important;background:#FFFFFF!important;color:#0F172A!important}
 .pw-export-date-btn.is-due_soon{background:#FEF3C7!important;border-color:#F59E0B!important;color:#92400E!important}
 .pw-export-date-btn.is-overdue{background:#FEE2E2!important;border-color:#EF4444!important;color:#991B1B!important}
 .pw-export-date-btn.is-done{background:#E8F5EE!important;border-color:#A7DFC0!important;color:#166534!important}
 .pw-date-hint{display:block;margin-top:2px;font-size:10px!important;font-weight:600;line-height:1.2}
 .pw-date-hint.is-overdue{color:#B91C1C}
 .pw-date-hint.is-soon{color:#B45309}
-.pw-col-status{width:176px}
-.pw-status-select{width:100%;min-height:28px;padding:3px 7px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;cursor:pointer;font-variant-numeric:tabular-nums}
+.pw-col-status{width:174px}
+.pw-status-cell{display:grid;gap:4px}
+.pw-status-select{width:100%;min-height:26px;padding:2px 6px;border-radius:7px;font-size:11.5px;font-weight:600;border:1px solid transparent;cursor:pointer;font-variant-numeric:tabular-nums;text-overflow:ellipsis}
 .pw-status-select:focus{outline:2px solid #00B850;outline-offset:1px}
+.pw-step-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:0 2px}
+.pw-step-seg{height:3px;border-radius:999px;background:#CBD5E1;transition:background-color .15s}
+.pw-step-seg.is-filled{background:#94A3B8}
+.pw-step-seg.is-step-1{background:#D97706}
+.pw-step-seg.is-step-2{background:#0284C7}
+.pw-step-seg.is-step-3{background:#7C3AED}
+.pw-step-seg.is-step-4{background:#0D9488}
+.pw-step-seg.is-step-5{background:#16A34A}
 .pw-status-preparing_approval{background:#FEF3C7!important;color:#92400E!important;border-color:#FCD34D!important}
 .pw-status-routing_signatures{background:#E0F2FE!important;color:#075985!important;border-color:#7DD3FC!important}
 .pw-status-accrual_debt{background:#EDE9FE!important;color:#5B21B6!important;border-color:#C4B5FD!important}
@@ -272,5 +298,83 @@
 .pw-status-pick.is-selected.pw-status-accrual_debt{background:#EDE9FE!important;color:#5B21B6!important;border-color:#7C3AED!important;box-shadow:0 0 0 1px #7C3AED}
 .pw-status-pick.is-selected.pw-status-payment_voucher{background:#CCFBF1!important;color:#115E59!important;border-color:#0D9488!important;box-shadow:0 0 0 1px #0D9488}
 .pw-status-pick.is-selected.pw-status-completed{background:#DCFCE7!important;color:#166534!important;border-color:#16A34A!important;box-shadow:0 0 0 1px #16A34A}
+.pw-col-note{min-width:0;max-width:none}
+.pw-note-preview{border:1px solid transparent!important;background:transparent!important;padding:4px 6px!important;min-height:26px!important;color:#94A3B8!important;-webkit-line-clamp:2}
+.pw-note-preview.has-note{border:1px solid #E2E8F0!important;background:#F8FAFC!important;color:#1E293B!important}
+.pw-note-preview:hover{border-color:#00B850!important;background:#FFFFFF!important;color:#0F172A!important}
+.pw-cg-actions{width:132px}
+.pw-col-actions{width:132px;text-align:right!important;white-space:nowrap}
+.pw-actions-wrap{justify-content:flex-end}
+.pw-table-icon-btn{width:28px!important;padding:0!important;justify-content:center}
 .pw-note-meta-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(max-width:640px){.pw-note-meta-grid{grid-template-columns:1fr}}
+
+/* Due Workflow Reminders Banner (Register Top) */
+.pw-rem-banner{padding:10px 14px!important;background:#FFFBEB!important;border-color:#FCD34D!important;display:grid;gap:8px}
+.pw-rem-banner-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pw-rem-banner-title{display:inline-flex;align-items:center;gap:6px;color:#92400E;font-size:13px}
+.pw-rem-banner-list{display:flex;flex-wrap:wrap;gap:6px}
+.pw-rem-chip{display:inline-flex!important;align-items:center!important;gap:6px!important;min-height:28px!important;padding:3px 10px!important;border-radius:999px!important;font-size:12px!important;background:#FFFFFF!important;border:1px solid #FDE68A!important;color:#1E293B!important}
+.pw-rem-chip:hover{border-color:#00B850!important;color:#0F172A!important}
+.pw-rem-chip-tag{padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.pw-rem-chip.is-overdue .pw-rem-chip-tag{background:#FEE2E2;color:#B91C1C}
+.pw-rem-chip.is-due_today .pw-rem-chip-tag{background:#FEF3C7;color:#B45309}
+.pw-rem-chip.is-upcoming .pw-rem-chip-tag{background:#E0F2FE;color:#0369A1}
+
+/* Procurement Workflow Board (ลายแทงออกเลข & แผนแจ้งเตือน) */
+.pw-wf-shell{display:grid;gap:14px}
+.pw-wf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pw-wf-head .pw-row button{display:inline-flex;align-items:center;gap:5px}
+.pw-wf-title-wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pw-wf-title-wrap h2{margin:0}
+.pw-wf-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:760px){.pw-wf-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pw-wf-step{display:grid;gap:4px;padding:10px 11px;border-radius:9px;border:1px solid #CBD5E1;background:#F8FAFC;color:#1E293B;text-decoration:none;transition:border-color .15s,background-color .15s}
+.pw-wf-step:hover{border-color:#00B850;background:#FFFFFF}
+.pw-wf-step.is-done{border-color:#86EFAC;background:#F0FDF4}
+.pw-wf-step.is-overdue{border-color:#FCA5A5;background:#FEF2F2}
+.pw-wf-step.is-due_today{border-color:#FCD34D;background:#FFFBEB}
+.pw-wf-step-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:#64748B;font-weight:600}
+.pw-wf-step-count{font-variant-numeric:tabular-nums;color:#0F172A}
+.pw-wf-step strong{font-size:12.5px;color:#0F172A;line-height:1.3}
+.pw-wf-step-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#64748B;font-variant-numeric:tabular-nums}
+.pw-wf-step-badge.is-done{color:#15803D}
+.pw-wf-step-badge.is-overdue{color:#B91C1C}
+.pw-wf-step-badge.is-due_today{color:#B45309}
+.pw-wf-step-badge.is-upcoming,.pw-wf-step-badge.is-scheduled{color:#0369A1}
+.pw-wf-stages{display:grid;gap:12px}
+.pw-wf-card{border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;overflow:hidden}
+.pw-wf-card.is-done{border-color:#BBF7D0}
+.pw-wf-card.is-overdue{border-color:#FECACA}
+.pw-wf-card.is-due_today{border-color:#FDE68A}
+.pw-wf-card-head{display:grid;gap:8px;padding:10px 12px;background:#E6EBF0;border-bottom:1px solid #CBD5E1}
+.pw-wf-card-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pw-wf-stage-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#0F172A;color:#00E664;font-size:11px;font-weight:700;white-space:nowrap}
+.pw-wf-rem-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pw-wf-rem-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap}
+.pw-wf-rem-toggle input{width:15px;height:15px;min-height:0!important;margin:0;accent-color:#05386B}
+.pw-wf-rem-date{height:30px;min-height:30px!important;padding:2px 8px!important;border:1px solid #CBD5E1;border-radius:6px;background:#FFFFFF;color:#0F172A;font-size:12px;font-variant-numeric:tabular-nums}
+.pw-wf-rem-note{flex:1 1 180px;height:30px;min-height:30px!important;padding:2px 8px!important;border:1px solid #CBD5E1;border-radius:6px;background:#FFFFFF;color:#0F172A;font-size:12px}
+.pw-wf-rem-send{display:inline-flex!important;align-items:center!important;gap:4px!important;min-height:28px!important;padding:3px 9px!important;font-size:11.5px!important;font-weight:600}
+.pw-wf-table-wrap{margin:0!important}
+.pw-wf-table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:600px;font-size:12.5px}
+.pw-wf-table th{text-align:left;padding:6px 8px;font-size:11px;font-weight:600;color:#475569;background:#F2F4F7;border-bottom:1px solid #DCE3EC;white-space:nowrap}
+.pw-wf-table td{padding:6px 8px;border-bottom:1px solid #E2E8F0;background:#F8FAFC;vertical-align:middle}
+.pw-wf-table tbody tr:last-child td{border-bottom:0}
+.pw-wf-table tbody tr.is-done td{background:#F4FBF6}
+.pw-wf-table tbody tr.is-egp-muted td{opacity:.72}
+.pw-wf-docid{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pw-wf-dot{width:6px;height:6px;border-radius:999px;flex:none}
+.pw-wf-dot.is-ok{background:#16A34A}
+.pw-wf-dot.is-wait{background:#D97706}
+.pw-wf-doc-label{font-weight:600;color:#0F172A;line-height:1.3}
+.pw-wf-sub-inline{display:inline-flex;align-items:center;gap:5px;margin-top:3px;font-size:11px;color:#475569}
+.pw-wf-year-input{width:68px;height:24px;min-height:24px!important;padding:1px 6px!important;border:1px solid #CBD5E1;border-radius:5px;background:#FFFFFF;font-size:11.5px;font-variant-numeric:tabular-nums}
+.pw-track-pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.pw-track-memo{background:#E0F2FE;color:#0369A1}
+.pw-track-order{background:#EDE9FE;color:#5B21B6}
+.pw-track-announce{background:#FEF3C7;color:#92400E}
+.pw-track-external{background:#CCFBF1;color:#115E59}
+.pw-track-po{background:#DCFCE7;color:#166534}
+.pw-wf-num-input,.pw-wf-date-input{width:100%;height:30px;min-height:30px!important;padding:3px 8px!important;border:1px solid #CBD5E1;border-radius:6px;background:#FFFFFF;color:#0F172A;font-size:12.5px;font-variant-numeric:tabular-nums}
+.pw-wf-num-input:focus,.pw-wf-date-input:focus,.pw-wf-rem-date:focus,.pw-wf-rem-note:focus{border-color:#00B850;outline:none;box-shadow:0 0 0 2px rgba(0,230,100,.2)}

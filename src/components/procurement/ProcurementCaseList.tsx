@@ -1,10 +1,11 @@
 'use client';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {CalendarClock,ChevronDown,ChevronUp,PencilLine,X} from 'lucide-react';
+import {BellRing,CalendarClock,ChevronDown,ChevronUp,PencilLine,Route,Send,X} from 'lucide-react';
 import {defaultCaseTracker,type CaseWorkStatus,type StoredCase} from '@/lib/procurement/workspace/model';
 import {
   CASE_SORT_OPTIONS,
+  collectDueWorkflowReminders,
   deriveCaseFiscalYear,
   deriveCaseMonthKey,
   FISCAL_MONTH_ORDER,
@@ -18,6 +19,7 @@ import {
   WORK_STATUS_MAP,
   type CaseSortMode,
 } from '@/lib/procurement/workspace/tracker';
+import {procurementJson} from '@/lib/procurement/storage/client-request';
 import {formAmounts,money} from './fields';
 
 export function ProcurementCaseList({
@@ -26,6 +28,7 @@ export function ProcurementCaseList({
   busy,
   onStartNew,
   onOpen,
+  onOpenWorkflow,
   onQuickSave,
   onOpenMaster,
   onOpenArchive,
@@ -37,6 +40,7 @@ export function ProcurementCaseList({
   busy:boolean;
   onStartNew:(type:'BUY'|'HIRE')=>void;
   onOpen:(record:StoredCase)=>void;
+  onOpenWorkflow?:(record:StoredCase)=>void;
   onQuickSave:(record:StoredCase)=>Promise<void>;
   onOpenMaster:()=>void;
   onOpenArchive:()=>void;
@@ -57,7 +61,28 @@ export function ProcurementCaseList({
   const [draftNote,setDraftNote]=useState('');
   const [savingNote,setSavingNote]=useState(false);
   const [updatingId,setUpdatingId]=useState<string|null>(null);
+  const [sendingDigest,setSendingDigest]=useState(false);
   const [noteMessage,setNoteMessage]=useState('');
+
+  const dueReminders=useMemo(()=>collectDueWorkflowReminders(cases),[cases]);
+
+  async function sendDailyDigestToLine(){
+    if(sendingDigest||busy)return;
+    setSendingDigest(true);
+    setNoteMessage('');
+    try{
+      const res=await procurementJson<{ok:boolean;message:string}>(
+        '/api/procurement/reminders',
+        {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'DAILY_DIGEST'})},
+        'ส่งแจ้งเตือน LINE ไม่สำเร็จ',
+      );
+      setNoteMessage(res.message);
+    }catch(e){
+      setNoteMessage(e instanceof Error?e.message:'ส่งแจ้งเตือน LINE ไม่สำเร็จ');
+    }finally{
+      setSendingDigest(false);
+    }
+  }
 
   const caseAmount=(r:StoredCase)=>formAmounts(r.caseInput.items,r.caseInput.vendor.isVatRegistered).grandTotal||0;
   const sum=(rows:StoredCase[])=>rows.reduce((n,r)=>n+caseAmount(r),0);
@@ -150,6 +175,7 @@ export function ProcurementCaseList({
           exportSignDate:draftExportDate.trim(),
           sortOrder:Number.isFinite(parsedOrder)?parsedOrder:null,
           note:draftNote.trim(),
+          workflowReminders:r.tracker?.workflowReminders??[],
         },
       };
       await onQuickSave(updated);
@@ -245,6 +271,45 @@ export function ProcurementCaseList({
 
       {error&&<p role="alert" className="pw-banner pw-error">{error}</p>}
       {noteMessage&&<p role="status" className="pw-banner pw-info">{noteMessage}</p>}
+
+      {dueReminders.length>0&&(
+        <section className="pw-card pw-rem-banner" aria-label="แจ้งเตือนกำหนดออกเลขสมุดคุม">
+          <div className="pw-rem-banner-head">
+            <div className="pw-rem-banner-title">
+              <BellRing size={15} strokeWidth={2}/>
+              <strong>แจ้งเตือนกำหนดออกเลข ({dueReminders.length} ช่วงงาน)</strong>
+            </div>
+            <button
+              type="button"
+              className="pw-table-btn pw-primary"
+              disabled={busy||sendingDigest}
+              onClick={()=>void sendDailyDigestToLine()}
+            >
+              <Send size={12} strokeWidth={1.75}/>
+              <span>{sendingDigest?'กำลังส่ง LINE…':'ส่งสรุปเข้า LINE'}</span>
+            </button>
+          </div>
+          <div className="pw-rem-banner-list">
+            {dueReminders.slice(0,5).map(rem=>{
+              const targetCase=cases.find(c=>c.caseInput.id===rem.caseId);
+              return (
+                <button
+                  key={`${rem.caseId}-${rem.stage}`}
+                  type="button"
+                  className={`pw-rem-chip is-${rem.urgency.toLowerCase()}`}
+                  onClick={()=>{if(targetCase)(onOpenWorkflow??onOpen)(targetCase);}}
+                >
+                  <span className="pw-rem-chip-tag">
+                    {rem.urgency==='OVERDUE'?'เลยกำหนด':rem.urgency==='DUE_TODAY'?'วันนี้':formatThaiShortDate(rem.remindDate)}
+                  </span>
+                  <strong>{rem.projectTitle}</strong>
+                  <span>· ช่วง {rem.stage} (ค้าง {rem.missingDocs.length} ฉบับ)</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="pw-card pw-filter-card" aria-label="ตัวกรองปีงบประมาณและเดือน">
         <div className="pw-filter-row">
@@ -359,15 +424,23 @@ export function ProcurementCaseList({
 
                 <div className="pw-table-scroll pw-register-scroll">
                   <table className="pw-register-table">
+                    <colgroup>
+                      <col className="pw-cg-order"/>
+                      <col className="pw-cg-title"/>
+                      <col className="pw-cg-money"/>
+                      <col className="pw-cg-export"/>
+                      <col className="pw-cg-status"/>
+                      <col className="pw-cg-note"/>
+                      <col className="pw-cg-actions"/>
+                    </colgroup>
                     <thead>
                       <tr>
-                        <th className="pw-col-order">ลำดับ</th>
-                        <th>รายการงาน / คู่ค้า</th>
+                        <th className="pw-col-order" title="ลำดับงาน">#</th>
+                        <th className="pw-col-title">รายการงาน / คู่ค้า</th>
                         <th className="pw-col-money">วงเงิน (บาท)</th>
-                        <th className="pw-col-export-date">กำหนด Export เสนอเซ็น</th>
+                        <th className="pw-col-export-date">กำหนด Export</th>
                         <th className="pw-col-status">ขั้นตอนงาน</th>
-                        <th className="pw-col-nums">เลขสมุดคุม</th>
-                        <th className="pw-col-note">บันทึกช่วยจำ (Note)</th>
+                        <th className="pw-col-note">บันทึกช่วยจำ</th>
                         <th className="pw-col-actions">จัดการ</th>
                       </tr>
                     </thead>
@@ -378,6 +451,7 @@ export function ProcurementCaseList({
                         const budgetTag=[r.caseInput.budgetLine.categoryGroup,r.caseInput.budgetLine.categoryType].filter(Boolean).join(' · ');
                         const progress=summarizeCaseNumbers(r);
                         const statusKey=r.tracker?.status??'PREPARING_APPROVAL';
+                        const statusStep=WORK_STATUS_MAP[statusKey].step;
                         const exportDate=r.tracker?.exportSignDate?.trim()??'';
                         const exportDateLabel=formatThaiShortDate(exportDate);
                         const exportDateState=getExportDateState(exportDate,statusKey);
@@ -403,7 +477,7 @@ export function ProcurementCaseList({
                                         title="เลื่อนขึ้น"
                                         onClick={()=>void handleMoveOrder(group.cases,idx,-1)}
                                       >
-                                        <ChevronUp size={12} strokeWidth={2}/>
+                                        <ChevronUp size={11} strokeWidth={2.2}/>
                                       </button>
                                       <button
                                         type="button"
@@ -413,20 +487,26 @@ export function ProcurementCaseList({
                                         title="เลื่อนลง"
                                         onClick={()=>void handleMoveOrder(group.cases,idx,1)}
                                       >
-                                        <ChevronDown size={12} strokeWidth={2}/>
+                                        <ChevronDown size={11} strokeWidth={2.2}/>
                                       </button>
                                     </div>
                                   )}
                                 </div>
                               </td>
-                              <td>
+                              <td className="pw-col-title">
                                 <button type="button" className="pw-case-title-btn" onClick={()=>onOpen(r)}>
                                   <span className={`pw-type-badge ${hire?'pw-type-hire':'pw-type-buy'}`}>{hire?'จัดจ้าง':'จัดซื้อ'}</span>
                                   <strong>{title}</strong>
                                 </button>
                                 <div className="pw-case-sub">
-                                  <span>{hire?'ผู้รับจ้าง: ':'ผู้ขาย: '}{r.caseInput.vendor.shopName||(hire?'ยังไม่ระบุผู้รับจ้าง':'ยังไม่ระบุร้าน')}</span>
-                                  {budgetTag&&<span>· {budgetTag}</span>}
+                                  <span className="pw-case-vendor">{r.caseInput.vendor.shopName||(hire?'ยังไม่ระบุผู้รับจ้าง':'ยังไม่ระบุร้าน')}</span>
+                                  {budgetTag&&<span className="pw-case-cat">· {budgetTag}</span>}
+                                  <span
+                                    className={`pw-pill pw-inline-num ${progress.complete?'pw-num-ok':'pw-num-wait'}`}
+                                    title={progress.complete?`เลขสมุดคุมครบ ${progress.filled}/${progress.total}`:`ยังขาดเลข/วันที่เอกสาร: ${progress.missingDocIds.join(', ')}`}
+                                  >
+                                    เลขคุม {progress.filled}/{progress.total}
+                                  </span>
                                 </div>
                               </td>
                               <td className="pw-col-money">
@@ -440,33 +520,30 @@ export function ProcurementCaseList({
                                   onClick={()=>openNoteEditor(r)}
                                 >
                                   <CalendarClock size={12} strokeWidth={1.75}/>
-                                  <span>{exportDateLabel||'ยังไม่กำหนด'}</span>
+                                  <span>{exportDateLabel||'กำหนดวัน'}</span>
                                 </button>
                                 {exportDateState==='OVERDUE'&&<small className="pw-date-hint is-overdue">เลยกำหนด</small>}
                                 {exportDateState==='DUE_SOON'&&<small className="pw-date-hint is-soon">ใกล้ถึงกำหนด</small>}
                               </td>
                               <td className="pw-col-status">
-                                <select
-                                  aria-label={`ขั้นตอนงาน ${title}`}
-                                  className={`pw-status-select pw-status-${statusKey.toLowerCase()}`}
-                                  value={statusKey}
-                                  disabled={isUpdating||busy}
-                                  onChange={e=>void handleInlineStatusChange(r,e.target.value as CaseWorkStatus)}
-                                >
-                                  {WORK_STATUS_LIST.map(s=>(
-                                    <option key={s.value} value={s.value}>{s.shortLabel}</option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className="pw-col-nums">
-                                <span className={`pw-pill ${progress.complete?'pw-num-ok':'pw-num-wait'}`}>
-                                  {progress.complete?`ครบ ${progress.filled}/${progress.total}`:`${progress.filled}/${progress.total}`}
-                                </span>
-                                {!progress.complete&&(
-                                  <small className="pw-missing-hint" title={`ยังขาดเลข/วันที่เอกสาร: ${progress.missingDocIds.join(', ')}`}>
-                                    ขาด {progress.missingDocIds.slice(0,3).join(', ')}{progress.missingDocIds.length>3?` +${progress.missingDocIds.length-3}`:''}
-                                  </small>
-                                )}
+                                <div className="pw-status-cell">
+                                  <select
+                                    aria-label={`ขั้นตอนงาน ${title}`}
+                                    className={`pw-status-select pw-status-${statusKey.toLowerCase()}`}
+                                    value={statusKey}
+                                    disabled={isUpdating||busy}
+                                    onChange={e=>void handleInlineStatusChange(r,e.target.value as CaseWorkStatus)}
+                                  >
+                                    {WORK_STATUS_LIST.map(s=>(
+                                      <option key={s.value} value={s.value}>{s.shortLabel}</option>
+                                    ))}
+                                  </select>
+                                  <div className="pw-step-bar" aria-hidden="true">
+                                    {[1,2,3,4,5].map(n=>(
+                                      <span key={n} className={`pw-step-seg${n<=statusStep?' is-filled':''}${n===statusStep?` is-step-${statusStep}`:''}`}/>
+                                    ))}
+                                  </div>
+                                </div>
                               </td>
                               <td className="pw-col-note">
                                 <button
@@ -475,20 +552,31 @@ export function ProcurementCaseList({
                                   title={noteText||'คลิกเพื่อเพิ่มบันทึกช่วยจำ'}
                                   onClick={()=>openNoteEditor(r)}
                                 >
-                                  {noteText||'ยังไม่มีโน้ต · คลิกเพื่อจด'}
+                                  {noteText||'เพิ่มโน้ต…'}
                                 </button>
                               </td>
                               <td className="pw-col-actions">
-                                <div className="pw-row pw-row-nowrap">
+                                <div className="pw-row pw-row-nowrap pw-actions-wrap">
+                                  {onOpenWorkflow&&(
+                                    <button
+                                      type="button"
+                                      className="pw-table-btn pw-table-icon-btn"
+                                      aria-label={`ลายแทงออกเลข ${title}`}
+                                      title="ลายแทงออกเลข & แผนแจ้งเตือน"
+                                      onClick={()=>onOpenWorkflow(r)}
+                                    >
+                                      <Route size={13} strokeWidth={1.75}/>
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    className={`pw-table-btn${isEditing?' is-active':''}`}
+                                    className={`pw-table-btn pw-table-icon-btn${isEditing?' is-active':''}`}
                                     aria-expanded={isEditing}
                                     aria-label={`แก้ไขติดตามงานและโน้ต ${title}`}
+                                    title="ติดตามงาน / กำหนดวัน / โน้ต"
                                     onClick={()=>openNoteEditor(r)}
                                   >
                                     <PencilLine size={13} strokeWidth={1.75}/>
-                                    <span>ติดตาม/โน้ต</span>
                                   </button>
                                   <button type="button" className="pw-table-btn pw-table-open" onClick={()=>onOpen(r)}>
                                     เปิดงาน
