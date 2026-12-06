@@ -27,6 +27,7 @@ import {BinderNavigator} from './right-pane/BinderNavigator';
 import {CoreA4Preview} from './right-pane/CoreA4Preview';
 import {ExternalSlotPreview} from './right-pane/ExternalSlotPreview';
 import {MasterDataDrawer} from './modals/MasterDataDrawer';
+import {AiProcurementImportModal} from './modals/AiProcurementImportModal';
 import {BlockingErrorModal} from './modals/BlockingErrorModal';
 import {ExportPdfModal} from './modals/ExportPdfModal';
 import {formAmounts} from './fields';
@@ -41,6 +42,7 @@ export function ProcurementWorkspace({requestedCase,onRequestedCaseHandled,onDir
  const state=useProcurementCase(onDirty,onBusy),{record,update,computed,issues}=state;
  const [tab,setTab]=useState('job'),[selected,setSelected]=useState<ExternalDocSlot>('1'),[masterTab,setMasterTab]=useState<string|null>(null),[pdf,setPdf]=useState(false),[blocking,setBlocking]=useState<ExportJob|null>(null),[exporting,setExporting]=useState(false),[uploading,setUploading]=useState(false),[uploadingSlot,setUploadingSlot]=useState<string|null>(null),[extUploadError,setExtUploadError]=useState(''),[message,setMessage]=useState(''),[registry,setRegistry]=useState<RegistryEntry[]>([]),[commitInput,setCommitInput]=useState<StoredCase['caseInput']|null>(null);
  const [linking,setLinking]=useState(false);
+ const [aiImportOpen,setAiImportOpen]=useState(false);
  const [deleteCaseOpen,setDeleteCaseOpen]=useState(false);
  const core=useCoreDrafts({caseId:record?.caseInput.id,disabled:state.saving||exporting||uploading,flush:state.flush,onBusy:setLinking,onOpenDocument,onDraftsChanged});
  const requestedUrlCase=useRef(false);
@@ -107,7 +109,36 @@ export function ProcurementWorkspace({requestedCase,onRequestedCaseHandled,onDir
  const masterModal=masterTab!==null&&<MasterDataDrawer record={state.master} initialTab={masterTab} onSave={state.setMaster} onClose={()=>setMasterTab(null)}/>;
  if(!state.ready)return <div className="pw-workspace" style={{position:'relative',minHeight:'calc(100vh - 80px)'}}>{state.error?<><p role="alert">{state.error}</p><button onClick={()=>location.reload()}>ลองใหม่</button></>:<ChalongLoadingOverlay visible inline label="กำลังโหลดระบบจัดซื้อจัดจ้าง…"/>}</div>;
  if(!record){
-  return <><ChalongLoadingOverlay visible={busy} label="กำลังเปิดงานจัดซื้อจัดจ้าง…"/><ProcurementCaseList cases={state.cases} error={state.error} busy={busy} onStartNew={type=>void startNew(type)} onOpen={r=>void open(r)} onOpenWorkflow={r=>void open(r,undefined,'workflow')} onQuickSave={async updated=>{await state.quickSaveCase(updated);}} onOpenMaster={()=>setMasterTab('agency')} onOpenArchive={onArchive} onOpenSample={kind=>void open(kind==='hire'?sampleHireCase():sampleCase(kind==='1520'?1520:22890))}>{masterModal}</ProcurementCaseList></>;
+  return (
+    <>
+      <ChalongLoadingOverlay visible={busy} label="กำลังเปิดงานจัดซื้อจัดจ้าง…"/>
+      <ProcurementCaseList
+        cases={state.cases}
+        error={state.error}
+        busy={busy}
+        onStartNew={type=>void startNew(type)}
+        onOpenAiImport={()=>setAiImportOpen(true)}
+        onOpen={r=>void open(r)}
+        onOpenWorkflow={r=>void open(r,undefined,'workflow')}
+        onQuickSave={async updated=>{await state.quickSaveCase(updated);}}
+        onOpenMaster={()=>setMasterTab('agency')}
+        onOpenArchive={onArchive}
+        onOpenSample={kind=>void open(kind==='hire'?sampleHireCase():sampleCase(kind==='1520'?1520:22890))}
+      >
+        {masterModal}
+        {aiImportOpen&&(
+          <AiProcurementImportModal
+            master={state.master.data}
+            onCreateCase={async next=>{
+              await open(next,undefined,'job');
+              setMessage(`สร้างโครงการจาก AI สำเร็จ (${next.caseInput.items.length} รายการ · แนบไฟล์ ${next.externalFiles.length} ไฟล์) กรุณาตรวจสอบข้อมูลและเลขที่หนังสือ`);
+            }}
+            onClose={()=>setAiImportOpen(false)}
+          />
+        )}
+      </ProcurementCaseList>
+    </>
+  );
  }
  const mode=record.caseInput.workflowModeOverride==='AUTO'?(total<=5000?'MANUAL_UNDER_5000':'EGP_OVER_5000'):record.caseInput.workflowModeOverride;
  const editor={record,master:state.master.data,update};
