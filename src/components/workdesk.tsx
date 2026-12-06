@@ -18,6 +18,7 @@ import {TaskReminderEditor} from './task-reminder-editor';
 import {TaskOverview} from './task-overview';
 import {HomeTaskGroups} from './home-task-groups';
 import {HomeUnifiedCalendar} from './home-unified-calendar';
+import {HomeHeroQuote} from './home-hero-quote';
 import {taskProgress} from '@/lib/task-progress';
 
 type Mode='home'|'tasks'|'projects';
@@ -102,6 +103,7 @@ export function Workdesk({requestedTask,onTaskOpened,fullscreen,onFullscreen,mod
       <span className="hch-line hch-l3">ทำงาน</span>
      </div>
     </div>
+    <HomeHeroQuote/>
     <div className="hch-right">
      {homeLayout.showClock&&<div className="hch-clock" aria-label="เวลาปัจจุบัน">
       <div className="hch-clock-time"><span className="hch-live-dot" aria-hidden="true"/>{timeStr}</div>

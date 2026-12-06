@@ -17,6 +17,7 @@ import {EditorLayout, type EditorPaneMode} from "./editor-layout";
 import {WorkspaceCommandPalette} from "./command/WorkspaceCommandPalette";
 import {WorkspaceProgressBar} from "./ui/WorkspaceProgressBar";
 import {SafeDeleteDialog} from "./ui/SafeDeleteDialog";
+import {ExitQuoteModal} from "./exit-quote-modal";
 import {ChalongLoadingOverlay} from "./inventory/ChalongLoadingOverlay";
 import {toArabicDigits} from "@/lib/inventory/arabic-format";
 import {getThaiDictionary} from '@/app/thai-dictionary-actions';
@@ -84,6 +85,12 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
   const [minutesPart,setMinutesPart]=useState<MinutesPartFilter>("all");
   const [toast,setToast]=useState<{text:string;error?:boolean}|null>(null),[pending,startTransition]=useTransition(),[mobileNav,setMobileNav]=useState(false);
   const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
+  const [exitModalMode,setExitModalMode]=useState<'logout'|'quit'|null>(null);
+  useEffect(()=>{
+    const desktopApp=(window as unknown as {desktopApp?:{onRequestExit?:(cb:()=>void)=>()=>void}}).desktopApp;
+    if(!desktopApp?.onRequestExit)return;
+    return desktopApp.onRequestExit(()=>setExitModalMode('quit'));
+  },[]);
   const [viewSwitchingLabel,setViewSwitchingLabel]=useState<string|null>(null);
   const viewSwitchTimer=useRef<number|null>(null);
   const triggerViewTransition=useCallback((next:View)=>{
@@ -289,7 +296,8 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
     <ChalongLoadingOverlay visible={!!exporting||pending||attachmentBusy||!!viewSwitchingLabel} label={exporting==='pdf'?'กำลังสร้างไฟล์ PDF…':exporting==='word'?'กำลังสร้างไฟล์ Word (.docx)…':attachmentBusy?'กำลังอัปโหลดไฟล์แนบ…':viewSwitchingLabel||'กำลังบันทึกและประมวลผล…'}/>
     <a className="skip-link" href="#workspace-content">ข้ามไปยังเนื้อหา</a>
     {directoryOpen&&<dialog ref={directoryDialog} className="organization-directory-dialog" aria-label="จัดการรายชื่อหน่วยงาน" onCancel={e=>{e.preventDefault();closeDirectory();}}><div className="directory-dialog-close"><button type="button" disabled={directoryBusy} onClick={closeDirectory}><X size={16}/>ปิดรายชื่อหน่วยงาน</button></div><OrganizationDirectoryManager entries={directory} onChange={setDirectory} onDirty={setDirectoryDirty} onBusy={setDirectoryBusy}/></dialog>}
-    <WorkspaceNavigation view={view} count={documents.length} connected={drive.connected} local={local} organization={organization.name} collapsed={sidebarCollapsed} mobileOpen={mobileNav} onToggle={toggleSidebar} onClose={closeMobileNav} onNavigate={navigate} onOpenCommandPalette={()=>setCommandOpen(true)} onLogout={()=>{if(!busyNavigation())asyncJob(async()=>{await logout()})}}/>
+    <WorkspaceNavigation view={view} count={documents.length} connected={drive.connected} local={local} organization={organization.name} collapsed={sidebarCollapsed} mobileOpen={mobileNav} onToggle={toggleSidebar} onClose={closeMobileNav} onNavigate={navigate} onOpenCommandPalette={()=>setCommandOpen(true)} onLogout={()=>{if(!busyNavigation()){const hasDesktop=!!(window as unknown as {desktopApp?:{confirmExit?:()=>void}}).desktopApp?.confirmExit;setExitModalMode(hasDesktop?'quit':'logout');}}}/>
+    <ExitQuoteModal open={!!exitModalMode} mode={exitModalMode||'logout'} busy={pending} onCancel={()=>{if(exitModalMode==='quit'){(window as unknown as {desktopApp?:{cancelExit?:()=>void}}).desktopApp?.cancelExit?.();}setExitModalMode(null);}} onConfirm={()=>{const mode=exitModalMode;setExitModalMode(null);if(mode==='quit'){(window as unknown as {desktopApp?:{confirmExit?:()=>void}}).desktopApp?.confirmExit?.();}else{asyncJob(async()=>{await logout()});}}}/>
     <WorkspaceCommandPalette open={commandOpen} documents={documents} onClose={()=>setCommandOpen(false)} onCreateDocument={create} onOpenDocument={openDraft} onNavigate={navigate} onOpenCaseFolder={folderId=>openCaseFolderItem({caseId:folderId})}/>
     <SafeDeleteDialog open={!!deleteDocTarget} title="ยืนยันการลบเอกสาร" itemName={deleteDocTarget?.subject||"ร่างหนังสือ"} description="เอกสารจะถูกย้ายเข้าถังขยะ (สามารถกู้คืนภายหลังได้)" confirmLabel="ย้ายเข้าถังขยะ" busy={pending} onCancel={()=>setDeleteDocTarget(null)} onConfirm={()=>{const d=deleteDocTarget;if(!d)return;setDeleteDocTarget(null);asyncJob(async()=>{const result=await deleteDocument(d.id,d.version);if(!result.ok)throw new Error(result.error);setDocuments(await getDocuments());setToast({text:"ย้ายเข้าถังขยะแล้ว"})});}}/>
     <div className="main-shell" id="workspace-content" tabIndex={-1}>

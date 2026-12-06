@@ -253,18 +253,16 @@ export function WorkspaceNavigation({
 
         <div className="sidebar-bottom">
           {alertSlot && <div className="rail-alert-slot">{alertSlot}</div>}
-          {!local && (
-            <button
-              type="button"
-              className="rail-bottom-btn"
-              aria-label="ออกจากระบบ"
-              title="ออกจากระบบ"
-              onClick={onLogout}
-            >
-              <LogOut size={16} strokeWidth={1.75} />
-              <span className="rail-label">ออกจากระบบ</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="rail-bottom-btn"
+            aria-label={local ? "ออกจากระบบ / ปิดโปรแกรม" : "ออกจากระบบ"}
+            title={local ? "ออกจากระบบ / ปิดโปรแกรม" : "ออกจากระบบ"}
+            onClick={onLogout}
+          >
+            <LogOut size={16} strokeWidth={1.75} />
+            <span className="rail-label">ออกจากระบบ</span>
+          </button>
           <div
             className="sidebar-credit-footer"
             data-testid="sidebar-developer-credit"

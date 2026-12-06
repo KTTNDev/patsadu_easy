@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Mali } from "next/font/google";
 import "./globals.css";
 import "./system-theme.css";
 import "./workspace-tokens.css";
@@ -40,4 +41,10 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
   },
 };
-export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th"><body>{children}<AppDialogProvider /></body></html>;}
+const handwritingFont = Mali({
+  weight: ["400", "500", "600"],
+  subsets: ["thai", "latin"],
+  variable: "--font-handwriting",
+  display: "swap",
+});
+export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th" className={handwritingFont.variable}><body>{children}<AppDialogProvider /></body></html>;}

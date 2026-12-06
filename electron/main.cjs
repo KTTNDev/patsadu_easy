@@ -20,6 +20,30 @@ let tray = null;
 let serverProcess = null;
 let activePort = 3140;
 let isQuitting = false;
+let exitFallbackTimer = null;
+
+ipcMain.on('app:ack-exit-modal', () => {
+  if (exitFallbackTimer) {
+    clearTimeout(exitFallbackTimer);
+    exitFallbackTimer = null;
+  }
+});
+
+ipcMain.on('app:cancel-exit', () => {
+  if (exitFallbackTimer) {
+    clearTimeout(exitFallbackTimer);
+    exitFallbackTimer = null;
+  }
+});
+
+ipcMain.on('app:confirm-exit', () => {
+  if (exitFallbackTimer) {
+    clearTimeout(exitFallbackTimer);
+    exitFallbackTimer = null;
+  }
+  isQuitting = true;
+  app.quit();
+});
 
 function getConfigPath() {
   return path.join(app.getPath('userData'), 'desktop-config.json');
@@ -407,9 +431,23 @@ async function launchMainWorkspace(cfg) {
         icon: getIconPath(),
         show: false,
         webPreferences: {
+          preload: path.join(__dirname, 'main-preload.cjs'),
           contextIsolation: true,
           nodeIntegration: false,
         },
+      });
+
+      mainWindow.on('close', event => {
+        if (isQuitting) return;
+        if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.webContents) return;
+        event.preventDefault();
+        mainWindow.webContents.send('app:request-exit');
+        if (exitFallbackTimer) clearTimeout(exitFallbackTimer);
+        exitFallbackTimer = setTimeout(() => {
+          exitFallbackTimer = null;
+          isQuitting = true;
+          app.quit();
+        }, 500);
       });
 
       mainWindow.webContents.setWindowOpenHandler(({url}) => {
