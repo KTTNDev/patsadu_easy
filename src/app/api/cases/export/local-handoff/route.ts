@@ -13,6 +13,7 @@ import {
   loadCoreDraftsForFolder,
   loadCrossModuleContext,
   readCoreAttachmentSafe,
+  readLegalLibraryPdfSafe,
   resolveLinkedSummariesForFolder,
 } from '@/lib/cases/server-context';
 
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       procurementAgencies: cross.procurementAgencies,
       inventoryState: cross.sources.inventoryState ?? undefined,
       resolveAttachment: readCoreAttachmentSafe,
+      resolveLegalPdf: readLegalLibraryPdfSafe,
     });
 
     return new Response(new Uint8Array(result.zipBytes), {

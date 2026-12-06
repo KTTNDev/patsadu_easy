@@ -139,10 +139,18 @@ export function buildCaseRoadmap(
         ? 'ผูกจัดซื้อจัดจ้าง'
         : item.targetModule === 'INVENTORY_REQUISITION'
           ? 'ผูกใบเบิกพัสดุ'
-          : 'ผูกใบยืมครุภัณฑ์';
+          : item.targetModule === 'LEGAL_DOCUMENT'
+            ? 'ระเบียบ/กฎหมายประกอบ'
+            : 'ผูกใบยืมครุภัณฑ์';
     const dateIso = summary?.date || '';
     const dateThai =
-      dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
+      dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)
+        ? formatThaiDate(dateIso)
+        : dateIso
+          ? toThaiOfficialText(dateIso)
+          : item.targetModule === 'LEGAL_DOCUMENT'
+            ? '-'
+            : 'ยังไม่ระบุวันที่';
 
     return {
       sequence: index + 1,

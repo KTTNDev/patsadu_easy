@@ -323,7 +323,7 @@ export function RoadmapSidebar({
           onClick={() => onOpenLinkModule(activeStageId)}
         >
           <Link2 size={15} />
-          + ผูกงานจัดซื้อจัดจ้าง / พัสดุ
+          + ผูกงาน / คลังกฎหมาย
         </button>
 
         {addingStage ? (

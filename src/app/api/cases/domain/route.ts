@@ -90,6 +90,7 @@ function buildDomainPayload() {
     availableProcurement: cross.availableProcurement,
     availableRequisitions: cross.availableRequisitions,
     availableAssetLoans: cross.availableAssetLoans,
+    availableLegalDocs: cross.availableLegalDocs,
     drive: driveStatus(),
   };
 }

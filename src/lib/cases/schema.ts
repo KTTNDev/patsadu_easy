@@ -25,6 +25,7 @@ export const LinkedModuleTargetSchema = z.enum([
   'PROCUREMENT',
   'INVENTORY_REQUISITION',
   'INVENTORY_ASSET_LOAN',
+  'LEGAL_DOCUMENT',
 ]);
 
 export const CoreDocumentItemSchema = z.object({
@@ -76,6 +77,7 @@ export const CaseFolderStatusSchema = z.enum(['ACTIVE', 'COMPLETED', 'ARCHIVED']
 
 export const CaseFolderSchema = z.object({
   id: z.string().trim().min(1).max(120),
+  parentFolderId: z.string().trim().min(1).max(120).optional(),
   title: z.string().trim().min(1).max(300),
   fiscalYearBE: z.number().int().min(2400).max(2742),
   status: CaseFolderStatusSchema.default('ACTIVE'),

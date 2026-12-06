@@ -6,9 +6,22 @@ import {ProcurementCaseInputSchema} from '../procurement/schema';
 import type {InventoryDomainState} from '../inventory/types';
 import type {CaseFolder, LinkedModuleRefItem, LinkedModuleSummary} from './types';
 
+export interface CrossModuleLegalRecord {
+  id: string;
+  title: string;
+  category: string;
+  year: string;
+  section: string;
+  status: string;
+  fileName: string | null;
+  hasFile: boolean;
+  updatedAt: string;
+}
+
 export interface CrossModuleSources {
   procurementCases?: ReadonlyArray<StoredCase>;
   inventoryState?: InventoryDomainState | null;
+  legalRecords?: ReadonlyArray<CrossModuleLegalRecord>;
 }
 
 /**
@@ -129,6 +142,39 @@ export function resolveLinkedModuleItem(
       isIncomplete: incompleteReasons.length > 0,
       incompleteReasons,
       pdfAvailable: req.status !== 'CANCELLED',
+    };
+  }
+
+  if (item.targetModule === 'LEGAL_DOCUMENT') {
+    const law = sources.legalRecords?.find(l => l.id === item.targetId);
+    if (!law) {
+      return {
+        itemId: item.id,
+        targetModule: item.targetModule,
+        targetId: item.targetId,
+        found: false,
+        title: item.title || 'ระเบียบ/กฎหมายประกอบ',
+        referenceNo: '',
+        date: '',
+        status: 'NOT_FOUND',
+        isIncomplete: true,
+        incompleteReasons: [`ไม่พบระเบียบ/กฎหมายรหัส ${item.targetId} ในคลังกฎหมาย`],
+        pdfAvailable: false,
+      };
+    }
+
+    return {
+      itemId: item.id,
+      targetModule: item.targetModule,
+      targetId: item.targetId,
+      found: true,
+      title: law.title,
+      referenceNo: law.section || law.category || 'คลังกฎหมาย',
+      date: law.year ? `พ.ศ. ${law.year}` : '',
+      status: law.hasFile ? 'มีไฟล์ PDF พร้อมแนบ' : 'บันทึกข้อความ (ไม่มีไฟล์ PDF)',
+      isIncomplete: false,
+      incompleteReasons: [],
+      pdfAvailable: law.hasFile,
     };
   }
 

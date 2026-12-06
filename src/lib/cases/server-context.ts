@@ -21,7 +21,11 @@ import {ProcurementCaseInputSchema} from '../procurement/schema';
 import {sqliteRepository as procurementRepo} from '../procurement/storage/sqlite';
 import type {AgencyConfig, ProcurementCaseInput} from '../procurement/types';
 import {cleanForExport, type StoredCase} from '../procurement/workspace/model';
-import {resolveAllLinkedModules, type CrossModuleSources} from './cross-module-linker';
+import {
+  resolveAllLinkedModules,
+  type CrossModuleLegalRecord,
+  type CrossModuleSources,
+} from './cross-module-linker';
 import {migrateLegacyCasesToCore, type MigrationSqliteLike} from './migrate-to-core';
 import {createSqliteCaseRepository, type CaseSqliteLike} from './repository';
 import {resolveCaseTokensForDraft} from './resolver';
@@ -335,6 +339,43 @@ export interface AvailableAssetLoanLink {
   status: string;
 }
 
+export interface AvailableLegalLink {
+  id: string;
+  title: string;
+  category: string;
+  year: string;
+  section: string;
+  status: string;
+  fileName: string | null;
+  hasFile: boolean;
+}
+
+export function readLegalLibraryPdfSafe(legalId: string | undefined): {
+  id: string;
+  title: string;
+  fileName: string;
+  pdfBytes: Buffer;
+} | null {
+  if (!legalId) return null;
+  try {
+    const row = db()
+      .prepare('SELECT id, data, file, file_name FROM legal_library WHERE id = ?')
+      .get(legalId) as
+      | {id: string; data: string; file: Uint8Array | Buffer | null; file_name: string | null}
+      | undefined;
+    if (!row?.file || row.file.byteLength === 0) return null;
+    const parsed = JSON.parse(row.data) as {title?: string};
+    return {
+      id: row.id,
+      title: parsed.title || 'ระเบียบกฎหมาย',
+      fileName: row.file_name || 'legal-reference.pdf',
+      pdfBytes: Buffer.from(row.file),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export interface LoadedCrossModuleContext {
   sources: CrossModuleSources;
   procurementInputs: ProcurementCaseInput[];
@@ -342,6 +383,7 @@ export interface LoadedCrossModuleContext {
   availableProcurement: AvailableProcurementLink[];
   availableRequisitions: AvailableInventoryReqLink[];
   availableAssetLoans: AvailableAssetLoanLink[];
+  availableLegalDocs: AvailableLegalLink[];
 }
 
 export function loadCrossModuleContext(): LoadedCrossModuleContext {
@@ -448,13 +490,67 @@ export function loadCrossModuleContext(): LoadedCrossModuleContext {
     // graceful
   }
 
+  const legalRecords: CrossModuleLegalRecord[] = [];
+  const availableLegalDocs: AvailableLegalLink[] = [];
+  try {
+    const rows = db()
+      .prepare(
+        'SELECT id, data, file_name, updated_at, (file IS NOT NULL AND length(file) > 0) AS has_file FROM legal_library ORDER BY updated_at DESC',
+      )
+      .all() as Array<{
+      id: string;
+      data: string;
+      file_name: string | null;
+      updated_at: string;
+      has_file: number;
+    }>;
+    for (const r of rows) {
+      try {
+        const d = JSON.parse(r.data) as {
+          title?: string;
+          category?: string;
+          year?: string;
+          section?: string;
+          status?: string;
+        };
+        const rec: CrossModuleLegalRecord = {
+          id: r.id,
+          title: d.title || 'ระเบียบ/กฎหมาย',
+          category: d.category || 'อื่น ๆ',
+          year: d.year || '',
+          section: d.section || '',
+          status: d.status || 'unchecked',
+          fileName: r.file_name || null,
+          hasFile: Boolean(r.has_file),
+          updatedAt: r.updated_at || '',
+        };
+        legalRecords.push(rec);
+        availableLegalDocs.push({
+          id: rec.id,
+          title: rec.title,
+          category: rec.category,
+          year: rec.year,
+          section: rec.section,
+          status: rec.status,
+          fileName: rec.fileName,
+          hasFile: rec.hasFile,
+        });
+      } catch {
+        // skip malformed row
+      }
+    }
+  } catch {
+    // legal_library table may not exist in minimal unit-test DBs
+  }
+
   return {
-    sources: {procurementCases: storedProcurementCases, inventoryState},
+    sources: {procurementCases: storedProcurementCases, inventoryState, legalRecords},
     procurementInputs,
     procurementAgencies,
     availableProcurement,
     availableRequisitions,
     availableAssetLoans,
+    availableLegalDocs,
   };
 }
 

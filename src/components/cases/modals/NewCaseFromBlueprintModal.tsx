@@ -7,12 +7,14 @@ import {currentFiscalYearBE} from '../client-api';
 interface Props {
   blueprints: CaseBlueprint[];
   existingFolders: CaseFolder[];
+  initialParentFolderId?: string;
   busy?: boolean;
   onCreateBlank: (input: {
     title: string;
     fiscalYearBE: number;
     category: string;
     description: string;
+    parentFolderId?: string;
   }) => Promise<void>;
   onCreateFromBlueprint: (input: {
     blueprintId: string;
@@ -30,20 +32,29 @@ interface Props {
 export function NewCaseFromBlueprintModal({
   blueprints,
   existingFolders,
+  initialParentFolderId,
   busy,
   onCreateBlank,
   onCreateFromBlueprint,
   onSafeClone,
   onClose,
 }: Props) {
+  const parentFolderDefault = initialParentFolderId
+    ? existingFolders.find(f => f.id === initialParentFolderId)
+    : undefined;
   const [mode, setMode] = useState<'blank' | 'blueprint' | 'clone'>('blank');
   const [title, setTitle] = useState('');
-  const [fiscalYearBE, setFiscalYearBE] = useState(currentFiscalYearBE());
-  const [category, setCategory] = useState('โครงการฝึกอบรม');
+  const [fiscalYearBE, setFiscalYearBE] = useState(
+    parentFolderDefault?.fiscalYearBE ?? currentFiscalYearBE(),
+  );
+  const [category, setCategory] = useState(parentFolderDefault?.category || 'โครงการ');
+  const [parentFolderId, setParentFolderId] = useState(initialParentFolderId ?? '');
   const [description, setDescription] = useState('');
   const [blueprintId, setBlueprintId] = useState(blueprints[0]?.id ?? '');
   const [cloneFolderId, setCloneFolderId] = useState(existingFolders[0]?.id ?? '');
   const [localError, setLocalError] = useState('');
+
+  const rootFolders = existingFolders.filter(f => !f.parentFolderId);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,7 +65,13 @@ export function NewCaseFromBlueprintModal({
     }
     try {
       if (mode === 'blank') {
-        await onCreateBlank({title: title.trim(), fiscalYearBE, category, description});
+        await onCreateBlank({
+          title: title.trim(),
+          fiscalYearBE,
+          category,
+          description,
+          ...(parentFolderId ? {parentFolderId} : {}),
+        });
       } else if (mode === 'blueprint') {
         if (!blueprintId) {
           setLocalError('กรุณาเลือกแม่แบบแฟ้มงาน');
@@ -155,8 +172,23 @@ export function NewCaseFromBlueprintModal({
                     id="cf-new-category"
                     value={category}
                     onChange={e => setCategory(e.target.value)}
-                    placeholder="โครงการฝึกอบรม / สวัสดิการ / คำสั่ง-ประกาศ"
+                    placeholder="โครงการ / สวัสดิการ / คำสั่ง-ประกาศ"
                   />
+                </div>
+                <div className="cf-field cf-wide">
+                  <label htmlFor="cf-new-parent">อยู่ภายใต้แฟ้มโครงการหลัก (เลือกเมื่อต้องการสร้างแฟ้มย่อย)</label>
+                  <select
+                    id="cf-new-parent"
+                    value={parentFolderId}
+                    onChange={e => setParentFolderId(e.target.value)}
+                  >
+                    <option value="">-- สร้างเป็นแฟ้มโครงการหลัก (ระดับบนสุด) --</option>
+                    {rootFolders.map(f => (
+                      <option key={f.id} value={f.id}>
+                        {f.title} (พ.ศ. {f.fiscalYearBE})
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="cf-field cf-wide">
                   <label htmlFor="cf-new-desc">รายละเอียดเพิ่มเติม</label>

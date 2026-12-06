@@ -1,10 +1,11 @@
 'use client';
 import {useMemo, useState} from 'react';
-import {Link2, Search, X} from 'lucide-react';
+import {BookOpen, Link2, Search, X} from 'lucide-react';
 import type {CaseStage, LinkedModuleTarget} from '@/lib/cases/types';
 import type {
   AvailableAssetLoanLink,
   AvailableInventoryReqLink,
+  AvailableLegalLink,
   AvailableProcurementLink,
 } from '../client-api';
 
@@ -14,6 +15,7 @@ interface Props {
   availableProcurement: AvailableProcurementLink[];
   availableRequisitions: AvailableInventoryReqLink[];
   availableAssetLoans: AvailableAssetLoanLink[];
+  availableLegalDocs: AvailableLegalLink[];
   onLink: (selection: {
     stageId: string;
     targetModule: LinkedModuleTarget;
@@ -30,6 +32,7 @@ export function LinkModuleModal({
   availableProcurement,
   availableRequisitions,
   availableAssetLoans,
+  availableLegalDocs,
   onLink,
   onClose,
 }: Props) {
@@ -64,13 +67,24 @@ export function LinkModuleModal({
     [availableAssetLoans, q],
   );
 
+  const filteredLegal = useMemo(
+    () =>
+      availableLegalDocs.filter(law =>
+        [law.title, law.category, law.year, law.section, law.fileName ?? '']
+          .join(' ')
+          .toLowerCase()
+          .includes(q),
+      ),
+    [availableLegalDocs, q],
+  );
+
   return (
     <div className="cf-modal-backdrop" role="dialog" aria-modal="true" aria-label="ผูกงานจัดซื้อจัดจ้างหรือพัสดุ">
       <div className="cf-modal">
         <div className="cf-modal-head">
           <h2>
             <Link2 size={18} style={{display: 'inline', marginRight: 6}} />
-            ผูกงานจากระบบจัดซื้อจัดจ้าง / พัสดุเข้าแฟ้ม
+            ผูกงาน / ระเบียบกฎหมายเข้าแฟ้ม
           </h2>
           <button type="button" className="cf-btn cf-btn-sm" onClick={onClose} aria-label="ปิดหน้าต่าง">
             <X size={16} />
@@ -97,7 +111,7 @@ export function LinkModuleModal({
                   id="cf-link-search"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
-                  placeholder="พิมพ์ชื่อโครงการ เลขที่ใบสั่ง ร้านค้า..."
+                  placeholder="พิมพ์ชื่อโครงการ เลขที่หนังสือ ระเบียบ หรือปี พ.ศ...."
                   style={{paddingLeft: 30}}
                 />
               </div>
@@ -140,6 +154,16 @@ export function LinkModuleModal({
               onClick={() => setTab('INVENTORY_ASSET_LOAN')}
             >
               ใบยืมครุภัณฑ์ ({availableAssetLoans.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'LEGAL_DOCUMENT'}
+              className={`cf-tab ${tab === 'LEGAL_DOCUMENT' ? 'is-active' : ''}`}
+              onClick={() => setTab('LEGAL_DOCUMENT')}
+            >
+              <BookOpen size={13} style={{display: 'inline', marginRight: 4}} />
+              คลังกฎหมาย ({availableLegalDocs.length})
             </button>
           </div>
 
@@ -270,6 +294,59 @@ export function LinkModuleModal({
                       }
                     >
                       ผูกเข้าแฟ้ม
+                    </button>
+                  </div>
+                ))
+              ))}
+
+            {tab === 'LEGAL_DOCUMENT' &&
+              (filteredLegal.length === 0 ? (
+                <div className="cf-empty">ไม่พบระเบียบหรือหนังสือเวียนในคลังกฎหมาย</div>
+              ) : (
+                filteredLegal.map(law => (
+                  <div
+                    key={law.id}
+                    style={{
+                      border: '1px solid #dbe4f0',
+                      borderRadius: 10,
+                      padding: '10px 12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{minWidth: 0}}>
+                      <div style={{fontWeight: 700, fontSize: '0.9rem'}}>{law.title}</div>
+                      <div style={{fontSize: '0.8rem', color: '#475569'}}>
+                        หมวด: {law.category}
+                        {law.year ? ` · พ.ศ. ${law.year}` : ''}
+                        {law.section ? ` · ${law.section}` : ''} ·{' '}
+                        <span
+                          style={{
+                            color: law.hasFile ? '#15803d' : '#94a3b8',
+                            fontWeight: law.hasFile ? 600 : 400,
+                          }}
+                        >
+                          {law.hasFile ? 'มีไฟล์ PDF แนบพร้อมรวมเล่ม' : 'ยังไม่มีไฟล์ PDF'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="cf-btn cf-btn-primary cf-btn-sm"
+                      style={{flexShrink: 0}}
+                      onClick={() =>
+                        onLink({
+                          stageId,
+                          targetModule: 'LEGAL_DOCUMENT',
+                          targetId: law.id,
+                          title: law.title,
+                          includePdfInBinder: includePdfInBinder && law.hasFile,
+                        })
+                      }
+                    >
+                      ดึงเข้าแฟ้ม
                     </button>
                   </div>
                 ))

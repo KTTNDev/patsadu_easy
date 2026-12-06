@@ -12,6 +12,8 @@ import {
   ExternalLink,
   FileEdit,
   FileText,
+  FolderOpen,
+  FolderPlus,
   Info,
   Layers,
   Link2,
@@ -46,6 +48,7 @@ import {
   type AvailableAssetLoanLink,
   type AvailableCoreDraftLink,
   type AvailableInventoryReqLink,
+  type AvailableLegalLink,
   type AvailableProcurementLink,
 } from './client-api';
 import {CaseVariablesBar} from './roadmap/CaseVariablesBar';
@@ -56,6 +59,8 @@ import {CloneExistingDocModal} from './modals/CloneExistingDocModal';
 
 interface Props {
   initialFolder: CaseFolder;
+  parentFolder?: CaseFolder | null;
+  childFolders?: CaseFolder[];
   initialItemId?: string;
   draftsById: Record<string, SavedDraft>;
   availableCoreDrafts: AvailableCoreDraftLink[];
@@ -63,9 +68,12 @@ interface Props {
   availableProcurement: AvailableProcurementLink[];
   availableRequisitions: AvailableInventoryReqLink[];
   availableAssetLoans: AvailableAssetLoanLink[];
+  availableLegalDocs: AvailableLegalLink[];
   driveConnected: boolean;
   busy: boolean;
   onBack: () => void;
+  onOpenFolder?: (folderId: string) => void;
+  onCreateSubFolder?: (parentFolderId: string) => void;
   onReloadDomain: () => Promise<void>;
   onSaveFolder: (folder: CaseFolder) => Promise<void>;
   onRenameFolder: (folderId: string, newTitle: string) => Promise<void>;
@@ -95,6 +103,8 @@ interface Props {
 
 export function CaseFolderWorkspace({
   initialFolder,
+  parentFolder,
+  childFolders = [],
   initialItemId,
   draftsById: draftsByIdObj,
   availableCoreDrafts,
@@ -102,9 +112,12 @@ export function CaseFolderWorkspace({
   availableProcurement,
   availableRequisitions,
   availableAssetLoans,
+  availableLegalDocs,
   driveConnected,
   busy,
   onBack,
+  onOpenFolder,
+  onCreateSubFolder,
   onReloadDomain,
   onSaveFolder,
   onRenameFolder,
@@ -672,6 +685,29 @@ export function CaseFolderWorkspace({
               </div>
             )}
             <span className="cf-compact-sub">
+              {parentFolder && onOpenFolder ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (dirty && !confirm('มีการแก้ไขที่ยังไม่บันทึก ต้องการไปยังแฟ้มหลักหรือไม่?')) return;
+                      onOpenFolder(parentFolder.id);
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#0369a1',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {parentFolder.title}
+                  </button>
+                  {' / '}
+                </>
+              ) : null}
               ปีงบ {folder.fiscalYearBE} · {folder.category} · {dirty ? 'ยังไม่บันทึก' : 'บันทึกแล้ว'}
             </span>
           </div>
@@ -722,6 +758,19 @@ export function CaseFolderWorkspace({
             <option value="COMPLETED">เสร็จสิ้น</option>
             <option value="ARCHIVED">เก็บเข้าคลัง</option>
           </select>
+
+          {!folder.parentFolderId && onCreateSubFolder && (
+            <button
+              type="button"
+              className="cf-btn cf-btn-xs"
+              disabled={isBusy}
+              onClick={() => onCreateSubFolder(folder.id)}
+              title="เพิ่มแฟ้มย่อยภายใต้โครงการนี้"
+            >
+              <FolderPlus size={13} />
+              แฟ้มย่อย
+            </button>
+          )}
 
           <button
             type="button"
@@ -829,6 +878,40 @@ export function CaseFolderWorkspace({
           variables={folder.variables}
           onChange={nextVars => setFolder(f => ({...f, variables: nextVars}))}
         />
+      )}
+
+      {/* Sub-Folders Strip for Parent Project Folders */}
+      {!folder.parentFolderId && childFolders.length > 0 && onOpenFolder && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            flexWrap: 'wrap',
+            padding: '6px 10px',
+            marginBottom: 8,
+            background: '#F2F4F7',
+            border: '1px solid #d5dde7',
+            borderRadius: 8,
+            fontSize: '0.82rem',
+          }}
+        >
+          <span style={{fontWeight: 600, color: '#475569'}}>แฟ้มย่อยในโครงการ ({childFolders.length}):</span>
+          {childFolders.map(child => (
+            <button
+              key={child.id}
+              type="button"
+              className="cf-btn cf-btn-xs"
+              onClick={() => {
+                if (dirty && !confirm('มีการแก้ไขที่ยังไม่บันทึก ต้องการเปิดแฟ้มย่อยหรือไม่?')) return;
+                onOpenFolder(child.id);
+              }}
+            >
+              <FolderOpen size={12} />
+              {child.title}
+            </button>
+          ))}
+        </div>
       )}
 
       {/* Split 2-Pane Workspace with Independent Scrollbars: Left = Roadmap, Right = Large A4 Preview */}
@@ -1209,8 +1292,22 @@ export function CaseFolderWorkspace({
                     })
                   }
                 />
-                <span>รวมไฟล์ PDF ของโมดูลนี้เข้าเล่มพิมพ์อัตโนมัติ</span>
+                <span>รวมไฟล์ PDF ของรายการนี้เข้าเล่มพิมพ์อัตโนมัติ</span>
               </label>
+              {selectedItem.targetModule === 'LEGAL_DOCUMENT' && (
+                <div className="cf-actions">
+                  <a
+                    href={`/api/legal/${selectedItem.targetId}?inline=1`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="cf-btn cf-btn-primary cf-btn-sm"
+                    style={{textDecoration: 'none'}}
+                  >
+                    <ExternalLink size={13} />
+                    เปิดดูไฟล์ PDF ระเบียบจากคลังกฎหมาย
+                  </a>
+                </div>
+              )}
               </div>
             </div>
           )}
@@ -1235,6 +1332,7 @@ export function CaseFolderWorkspace({
           availableProcurement={availableProcurement}
           availableRequisitions={availableRequisitions}
           availableAssetLoans={availableAssetLoans}
+          availableLegalDocs={availableLegalDocs}
           onLink={handleLinkModule}
           onClose={() => setLinkModalStageId(null)}
         />

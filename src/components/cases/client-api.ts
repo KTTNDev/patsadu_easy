@@ -48,6 +48,17 @@ export interface AvailableAssetLoanLink {
   status: string;
 }
 
+export interface AvailableLegalLink {
+  id: string;
+  title: string;
+  category: string;
+  year: string;
+  section: string;
+  status: string;
+  fileName: string | null;
+  hasFile: boolean;
+}
+
 export interface AvailableCoreDraftLink {
   id: string;
   type: DocumentType;
@@ -82,6 +93,7 @@ export interface CaseDomainPayload {
   availableProcurement: AvailableProcurementLink[];
   availableRequisitions: AvailableInventoryReqLink[];
   availableAssetLoans: AvailableAssetLoanLink[];
+  availableLegalDocs?: AvailableLegalLink[];
   drive: {
     configured: boolean;
     connected: boolean;
@@ -254,12 +266,14 @@ export function createBlankCaseFolder(input: {
   fiscalYearBE: number;
   category: string;
   description?: string;
+  parentFolderId?: string;
 }): CaseFolder {
   const now = new Date().toISOString();
   const stage1Id = `stage-${crypto.randomUUID().slice(0, 8)}`;
   const stage2Id = `stage-${crypto.randomUUID().slice(0, 8)}`;
   return {
     id: crypto.randomUUID(),
+    ...(input.parentFolderId ? {parentFolderId: input.parentFolderId} : {}),
     title: input.title.trim(),
     fiscalYearBE: input.fiscalYearBE,
     category: input.category.trim() || 'โครงการทั่วไป',
@@ -432,10 +446,18 @@ export function buildClientRoadmap(
         ? 'ผูกจัดซื้อจัดจ้าง'
         : item.targetModule === 'INVENTORY_REQUISITION'
           ? 'ผูกใบเบิกพัสดุ'
-          : 'ผูกใบยืมครุภัณฑ์';
+          : item.targetModule === 'LEGAL_DOCUMENT'
+            ? 'ระเบียบ/กฎหมายประกอบ'
+            : 'ผูกใบยืมครุภัณฑ์';
     const dateIso = summary?.date || '';
     const dateThai =
-      dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatThaiDate(dateIso) : 'ยังไม่ระบุวันที่';
+      dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)
+        ? formatThaiDate(dateIso)
+        : dateIso
+          ? toThaiOfficialText(dateIso)
+          : item.targetModule === 'LEGAL_DOCUMENT'
+            ? '-'
+            : 'ยังไม่ระบุวันที่';
 
     return {
       sequence: index + 1,

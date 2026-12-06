@@ -3,6 +3,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Check,
   Copy,
+  CornerDownRight,
   FileText,
   FolderOpen,
   FolderPlus,
@@ -61,6 +62,7 @@ export function CaseFolderListPage({
   const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [newModalParentId, setNewModalParentId] = useState<string | undefined>(undefined);
   const [showQuickWord, setShowQuickWord] = useState(false);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<{id: string; title: string} | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
@@ -153,9 +155,53 @@ export function CaseFolderListPage({
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }, [folders, yearFilter, statusFilter, search]);
 
+  const orderedRows = useMemo(() => {
+    const byId = new Map(filteredFolders.map(f => [f.id, f]));
+    const childrenByParent = new Map<string, typeof filteredFolders>();
+    const roots: typeof filteredFolders = [];
+    for (const f of filteredFolders) {
+      if (f.parentFolderId && byId.has(f.parentFolderId) && f.parentFolderId !== f.id) {
+        const list = childrenByParent.get(f.parentFolderId) ?? [];
+        list.push(f);
+        childrenByParent.set(f.parentFolderId, list);
+      } else {
+        roots.push(f);
+      }
+    }
+    const result: Array<{folder: (typeof filteredFolders)[number]; depth: number; childCount: number}> = [];
+    for (const root of roots) {
+      const children = (childrenByParent.get(root.id) ?? []).sort((a, b) =>
+        a.title.localeCompare(b.title, 'th'),
+      );
+      result.push({folder: root, depth: 0, childCount: children.length});
+      for (const child of children) {
+        result.push({folder: child, depth: 1, childCount: 0});
+      }
+    }
+    return result;
+  }, [filteredFolders]);
+
   const activeFolder = useMemo(
     () => (activeFolderId ? folders.find(f => f.id === activeFolderId) ?? null : null),
     [activeFolderId, folders],
+  );
+
+  const activeParentFolder = useMemo(
+    () =>
+      activeFolder?.parentFolderId
+        ? folders.find(f => f.id === activeFolder.parentFolderId) ?? null
+        : null,
+    [activeFolder, folders],
+  );
+
+  const activeChildFolders = useMemo(
+    () =>
+      activeFolder
+        ? folders
+            .filter(f => f.parentFolderId === activeFolder.id)
+            .sort((a, b) => a.title.localeCompare(b.title, 'th'))
+        : [],
+    [activeFolder, folders],
   );
 
   async function handleCreateBlank(input: {
@@ -163,6 +209,7 @@ export function CaseFolderListPage({
     fiscalYearBE: number;
     category: string;
     description: string;
+    parentFolderId?: string;
   }) {
     const created = createBlankCaseFolder(input);
     const next = await runAction(
@@ -211,23 +258,35 @@ export function CaseFolderListPage({
 
   if (activeFolder && payload) {
     return (
-      <CaseFolderWorkspace
-        initialFolder={activeFolder}
-        initialItemId={activeItemId}
-        draftsById={payload.draftsById}
-        availableCoreDrafts={payload.availableCoreDrafts}
-        initialLinkedSummaries={payload.linkedSummariesByFolder[activeFolder.id] ?? {}}
-        availableProcurement={payload.availableProcurement}
-        availableRequisitions={payload.availableRequisitions}
-        availableAssetLoans={payload.availableAssetLoans}
-        driveConnected={payload.drive.connected}
-        busy={busy}
-        onBack={() => {
-          setActiveFolderId(null);
-          setActiveItemId(undefined);
-          void reload();
-        }}
-        onReloadDomain={reload}
+      <>
+        <CaseFolderWorkspace
+          initialFolder={activeFolder}
+          parentFolder={activeParentFolder}
+          childFolders={activeChildFolders}
+          initialItemId={activeItemId}
+          draftsById={payload.draftsById}
+          availableCoreDrafts={payload.availableCoreDrafts}
+          initialLinkedSummaries={payload.linkedSummariesByFolder[activeFolder.id] ?? {}}
+          availableProcurement={payload.availableProcurement}
+          availableRequisitions={payload.availableRequisitions}
+          availableAssetLoans={payload.availableAssetLoans}
+          availableLegalDocs={payload.availableLegalDocs ?? []}
+          driveConnected={payload.drive.connected}
+          busy={busy}
+          onBack={() => {
+            setActiveFolderId(null);
+            setActiveItemId(undefined);
+            void reload();
+          }}
+          onOpenFolder={targetId => {
+            setActiveFolderId(targetId);
+            setActiveItemId(undefined);
+          }}
+          onCreateSubFolder={parentId => {
+            setNewModalParentId(parentId);
+            setShowNewModal(true);
+          }}
+          onReloadDomain={reload}
         onSaveFolder={async updated => {
           await runAction({action: 'upsertFolder', folder: updated});
         }}
@@ -279,9 +338,25 @@ export function CaseFolderListPage({
           await reload();
           setActiveFolderId(newId);
         }}
-        onOpenDocument={onOpenDocument}
-        onDirtyChange={onDirty}
-      />
+          onOpenDocument={onOpenDocument}
+          onDirtyChange={onDirty}
+        />
+        {showNewModal && (
+          <NewCaseFromBlueprintModal
+            blueprints={blueprints}
+            existingFolders={folders}
+            initialParentFolderId={newModalParentId}
+            busy={busy}
+            onCreateBlank={handleCreateBlank}
+            onCreateFromBlueprint={handleCreateFromBlueprint}
+            onSafeClone={handleSafeClone}
+            onClose={() => {
+              setShowNewModal(false);
+              setNewModalParentId(undefined);
+            }}
+          />
+        )}
+      </>
     );
   }
 
@@ -329,7 +404,10 @@ export function CaseFolderListPage({
             type="button"
             className="cf-btn cf-btn-primary"
             disabled={loading || busy}
-            onClick={() => setShowNewModal(true)}
+            onClick={() => {
+              setNewModalParentId(undefined);
+              setShowNewModal(true);
+            }}
           >
             <FolderPlus size={15} />
             + สร้างแฟ้มงานใหม่
@@ -415,12 +493,17 @@ export function CaseFolderListPage({
                 </tr>
               </thead>
               <tbody>
-                {filteredFolders.map(folder => {
+                {orderedRows.map(({folder, depth, childCount}) => {
                   const linkedCount = folder.items.filter(i => i.kind === 'LINKED_MODULE_REF').length;
                   const docCount = folder.items.filter(i => i.kind === 'CORE_DOCUMENT').length;
+                  const extCount = folder.items.filter(i => i.kind === 'EXTERNAL_FILE_SLOT').length;
                   return (
-                    <tr key={folder.id} data-folder-card-id={folder.id}>
-                      <td>
+                    <tr
+                      key={folder.id}
+                      data-folder-card-id={folder.id}
+                      style={depth > 0 ? {background: 'rgba(241, 245, 249, 0.55)'} : undefined}
+                    >
+                      <td style={depth > 0 ? {paddingLeft: 32} : undefined}>
                         {renamingFolderId === folder.id ? (
                           <div className="cf-rename-inline">
                             <input
@@ -478,10 +561,20 @@ export function CaseFolderListPage({
                             onClick={() => setActiveFolderId(folder.id)}
                           >
                             <span className="cf-row-icon" aria-hidden="true">
-                              <FolderOpen size={15} />
+                              {depth > 0 ? <CornerDownRight size={14} /> : <FolderOpen size={15} />}
                             </span>
                             <span className="cf-row-text">
-                              <strong>{folder.title}</strong>
+                              <strong>
+                                {folder.title}
+                                {childCount > 0 && (
+                                  <span
+                                    className="cf-pill cf-pill-slate"
+                                    style={{marginLeft: 8, fontSize: '0.72rem', fontWeight: 600}}
+                                  >
+                                    {childCount} แฟ้มย่อย
+                                  </span>
+                                )}
+                              </strong>
                               {folder.description && <small>{folder.description}</small>}
                             </span>
                           </button>
@@ -492,9 +585,11 @@ export function CaseFolderListPage({
                         <small className="cf-cell-sub">{folder.category}</small>
                       </td>
                       <td>
-                        <span className="cf-cell-main">{docCount} ฉบับ</span>
+                        <span className="cf-cell-main">
+                          {docCount} ฉบับ{extCount > 0 ? ` · แนบ ${extCount}` : ''}
+                        </span>
                         {linkedCount > 0 && (
-                          <small className="cf-cell-sub">ผูกระบบอื่น {linkedCount} รายการ</small>
+                          <small className="cf-cell-sub">เชื่อมโยง {linkedCount} รายการ</small>
                         )}
                       </td>
                       <td>
@@ -510,6 +605,21 @@ export function CaseFolderListPage({
                             <FolderOpen size={13} />
                             เปิดแฟ้มงาน
                           </button>
+                          {depth === 0 && (
+                            <button
+                              type="button"
+                              className="cf-btn cf-btn-xs"
+                              disabled={busy}
+                              title="เพิ่มแฟ้มย่อยภายใต้โครงการนี้"
+                              onClick={() => {
+                                setNewModalParentId(folder.id);
+                                setShowNewModal(true);
+                              }}
+                            >
+                              <FolderPlus size={13} />
+                              แฟ้มย่อย
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="cf-btn cf-btn-xs"
@@ -558,11 +668,15 @@ export function CaseFolderListPage({
         <NewCaseFromBlueprintModal
           blueprints={blueprints}
           existingFolders={folders}
+          initialParentFolderId={newModalParentId}
           busy={busy}
           onCreateBlank={handleCreateBlank}
           onCreateFromBlueprint={handleCreateFromBlueprint}
           onSafeClone={handleSafeClone}
-          onClose={() => setShowNewModal(false)}
+          onClose={() => {
+            setShowNewModal(false);
+            setNewModalParentId(undefined);
+          }}
         />
       )}
 

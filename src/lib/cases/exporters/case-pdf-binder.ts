@@ -36,6 +36,12 @@ export interface CasePdfBinderOptions {
     originalBytes: Buffer;
     isDocx: boolean;
   } | null;
+  resolveLegalPdf?: (legalId: string | undefined) => {
+    id: string;
+    title: string;
+    fileName: string;
+    pdfBytes: Buffer;
+  } | null;
 }
 
 export interface CaseBinderEntry {
@@ -378,6 +384,21 @@ export async function assembleCasePdfBinder(
                 await appendPdfBytes(binder, invPdf.pdfBytes, entries, {
                   itemId: item.id,
                   label: `${row.title} (ใบเบิกพัสดุ)`,
+                  source: 'LINKED_MODULE',
+                  copy: 1,
+                });
+                embedded = true;
+              } catch {
+                embedded = false;
+              }
+            }
+          } else if (item.targetModule === 'LEGAL_DOCUMENT') {
+            const legal = options.resolveLegalPdf?.(item.targetId);
+            if (legal) {
+              try {
+                await appendPdfBytes(binder, legal.pdfBytes, entries, {
+                  itemId: item.id,
+                  label: `${row.title} (ระเบียบกฎหมาย)`,
                   source: 'LINKED_MODULE',
                   copy: 1,
                 });

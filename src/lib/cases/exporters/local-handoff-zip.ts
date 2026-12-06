@@ -30,6 +30,12 @@ export interface LocalHandoffZipOptions {
     originalBytes: Buffer;
     isDocx: boolean;
   } | null;
+  resolveLegalPdf?: (legalId: string | undefined) => {
+    id: string;
+    title: string;
+    fileName: string;
+    pdfBytes: Buffer;
+  } | null;
 }
 
 export interface LocalHandoffZipResult {
@@ -162,6 +168,16 @@ export async function buildLocalHandoffZip(
             } catch {
               // skip gracefully
             }
+          }
+        } else if (item.targetModule === 'LEGAL_DOCUMENT') {
+          const legal = options.resolveLegalPdf?.(item.targetId);
+          if (legal) {
+            const linkedPath = `92_เอกสารจากระบบที่ผูกไว้/${seqPrefix}_ระเบียบกฎหมาย_${sanitizeCaseFileName(
+              legal.title || legal.fileName,
+              'legal',
+            ).slice(0, 56)}.pdf`;
+            zip.file(linkedPath, legal.pdfBytes);
+            fileList.push(linkedPath);
           }
         } else if (item.targetModule === 'INVENTORY_ASSET_LOAN' && options.inventoryState) {
           const loan = options.inventoryState.assetLoans.find(l => l.id === item.targetId);
