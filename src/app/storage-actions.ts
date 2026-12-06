@@ -1,5 +1,5 @@
 "use server";
-import {localFileWarnings} from "@/lib/local-dossiers";
+import {localFileWarnings,organizeAllLocalFiles} from "@/lib/local-dossiers";
 import fs from "node:fs";
 import path from "node:path";
 import { requireUser } from "@/lib/auth";
@@ -9,6 +9,7 @@ import { listDrafts } from "@/lib/db";
 import { syncToDrive,verifyDriveFolder,uploadBackupFile,driveStatus } from "@/lib/drive";
 export async function getStorage(){await requireUser();return {...storageConfig(),drive:driveStatus(),localFileWarnings:localFileWarnings()};}
 export async function saveStorage(local:string,root:string,backup:string){await requireUser();if(path.resolve(local)!==path.resolve(storageConfig().localFolder))throw Error("ตำแหน่งแฟ้มเปลี่ยนแล้ว กรุณาโหลดตั้งค่าใหม่ หากต้องการย้ายให้ใช้ปุ่มเปลี่ยนโฟลเดอร์ข้อมูลทั้งชุด");const id=(v:string)=>v.match(/\/folders\/([\w-]+)/)?.[1]||v.trim();return setStorage(local,id(root),id(backup));}
+export async function setLocalOutputFolder(folder:string,mirrorExisting=true){await requireUser();const trimmed=folder.trim();if(!trimmed)throw new Error("กรุณาระบุพาธโฟลเดอร์ปลายทาง");const current=storageConfig();const updated=setStorage(trimmed,current.driveRoot,current.backupRoot);let mirrored=0,failed=0;if(mirrorExisting){const res=organizeAllLocalFiles();mirrored=res.filter(r=>r.ok).length;failed=res.filter(r=>!r.ok).length;}return {...updated,mirrored,failed};}
 export async function exportLocal(){await requireUser();return exportWorkspace();}
 export async function getReports(){await requireUser();return reportData();}
 export async function checkDrive(){await requireUser();return verifyDriveFolder(storageConfig().driveRoot,false);}

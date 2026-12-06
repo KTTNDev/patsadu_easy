@@ -116,6 +116,12 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
   function placeSignature(id:string){setPaneMode("split");setOverlayMode(id,true);requestAnimationFrame(()=>document.querySelector(".preview-pane")?.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth",block:"nearest"}))}
 
   useEffect(()=>{try{const stored=localStorage.getItem("sarabun:sidebar-collapsed");if(stored!==null)setSidebarCollapsed(stored==="true");}catch{}},[]);
+  useEffect(()=>{
+    const t=window.setTimeout(()=>{
+      fetch('/api/settings/sqlite-backup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'autoCheck'})}).catch(()=>{});
+    },6000);
+    return()=>window.clearTimeout(t);
+  },[]);
   const closeMobileNav=useCallback(()=>setMobileNav(false),[]);
   function toggleSidebar(){setSidebarCollapsed(value=>{const next=!value;try{localStorage.setItem("sarabun:sidebar-collapsed",String(next))}catch{}return next})}
   const saveRef=useRef<()=>void>(()=>{});

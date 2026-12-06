@@ -65,7 +65,7 @@ export function CaseFolderListPage({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewModal, setShowNewModal] = useState(false);
   const [newModalParentId, setNewModalParentId] = useState<string | undefined>(undefined);
-  const [collapsedParents, setCollapsedParents] = useState<Record<string, boolean>>({});
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [showQuickWord, setShowQuickWord] = useState(false);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<{id: string; title: string} | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
@@ -182,7 +182,7 @@ export function CaseFolderListPage({
       const children = (childrenByParent.get(root.id) ?? []).sort((a, b) =>
         a.title.localeCompare(b.title, 'th'),
       );
-      const isCollapsed = !forceExpand && Boolean(collapsedParents[root.id]);
+      const isCollapsed = !forceExpand && !expandedParents[root.id];
       result.push({folder: root, depth: 0, childCount: children.length, isCollapsed});
       if (!isCollapsed) {
         for (const child of children) {
@@ -191,10 +191,10 @@ export function CaseFolderListPage({
       }
     }
     return result;
-  }, [filteredFolders, collapsedParents, search]);
+  }, [filteredFolders, expandedParents, search]);
 
   function toggleParentExpand(parentId: string) {
-    setCollapsedParents(prev => ({...prev, [parentId]: !prev[parentId]}));
+    setExpandedParents(prev => ({...prev, [parentId]: !prev[parentId]}));
   }
 
   const activeFolder = useMemo(
