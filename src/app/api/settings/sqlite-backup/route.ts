@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {z} from 'zod';
 import {requireUser} from '@/lib/auth';
-import {db, getSetting, setSetting} from '@/lib/db';
+import {closeDb, databaseFile, db, getSetting, setSetting} from '@/lib/db';
 import {PRIVATE_HEADERS} from '@/lib/procurement/exporters/api';
 
 export const runtime = 'nodejs';
@@ -45,7 +46,11 @@ function saveConfig(cfg: BackupConfig): void {
 }
 
 function resolveLiveDbPath(): string {
-  return process.env.DATABASE_PATH?.trim() || path.join(process.cwd(), 'data', 'sarabun.sqlite');
+  try {
+    return databaseFile();
+  } catch {
+    return process.env.DATABASE_PATH?.trim() || path.join(process.cwd(), 'data', 'sarabun.sqlite');
+  }
 }
 
 function bangkokDateStamp(d = new Date()): string {
@@ -72,7 +77,7 @@ function listBackups(folder: string): Array<{name: string; bytes: number; modifi
   try {
     return fs
       .readdirSync(folder)
-      .filter(name => /^sarabun-backup-.*\.sqlite$/i.test(name))
+      .filter(name => /^sarabun-(backup|pre-restore)-.*\.sqlite$/i.test(name))
       .map(name => {
         const stat = fs.statSync(path.join(folder, name));
         return {name, bytes: stat.size, modifiedAt: stat.mtime.toISOString()};
@@ -191,6 +196,10 @@ const PostSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('autoCheck'),
   }),
+  z.object({
+    action: z.literal('restoreBackup'),
+    fileName: z.string().trim().min(1).max(200),
+  }),
 ]);
 
 export async function POST(request: Request) {
@@ -236,6 +245,91 @@ export async function POST(request: Request) {
       saveConfig(next);
       return Response.json(
         {...buildPayload(next), skipped: false, message: `สำรองฐานข้อมูลอัตโนมัติแล้ว (${res.fileName})`},
+        {headers: PRIVATE_HEADERS},
+      );
+    }
+
+    if (body.action === 'restoreBackup') {
+      if (!current.targetFolder) {
+        throw new Error('ยังไม่ได้ตั้งค่าโฟลเดอร์สำรองข้อมูล');
+      }
+      const base = path.basename(body.fileName);
+      if (base !== body.fileName || !/^sarabun-(backup|pre-restore)-.*\.sqlite$/i.test(base)) {
+        throw new Error('ชื่อไฟล์สำรองไม่ถูกต้อง');
+      }
+      const targetDir = path.resolve(current.targetFolder);
+      const sourcePath = path.join(targetDir, base);
+      if (!fs.existsSync(sourcePath)) {
+        throw new Error(`ไม่พบไฟล์สำรอง ${base} ในโฟลเดอร์ปลายทาง`);
+      }
+
+      // 1. Validate candidate snapshot before touching live DB
+      const checkConn = new DatabaseSync(sourcePath, {readOnly: true});
+      try {
+        const integrity = checkConn.prepare('PRAGMA quick_check').get() as Record<string, unknown> | undefined;
+        const status = integrity ? String(Object.values(integrity)[0] ?? '') : '';
+        if (status.toLowerCase() !== 'ok') {
+          throw new Error('ไฟล์สำรองไม่สมบูรณ์ (ตรวจสอบโครงสร้าง SQLite ไม่ผ่าน)');
+        }
+        const hasDocs = checkConn
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'")
+          .get();
+        if (!hasDocs) {
+          throw new Error('ไฟล์นี้ไม่ใช่ฐานข้อมูลระบบสารบรรณ');
+        }
+      } finally {
+        checkConn.close();
+      }
+
+      // 2. Create a safety pre-restore snapshot of current live DB first
+      const safetyFile = `sarabun-pre-restore-${bangkokFileStamp()}.sqlite`;
+      const tempSafety = path.join(os.tmpdir(), `sarabun-pre-restore-${Date.now()}.sqlite`);
+      const escapedSafety = tempSafety.replace(/'/g, "''");
+      try {
+        db().exec(`VACUUM INTO '${escapedSafety}'`);
+        fs.copyFileSync(tempSafety, path.join(targetDir, safetyFile));
+      } finally {
+        try {
+          if (fs.existsSync(tempSafety)) fs.unlinkSync(tempSafety);
+        } catch {
+          // ignore
+        }
+      }
+
+      // 3. Close live DB, clear WAL/SHM, and replace live DB cleanly
+      const livePath = path.resolve(resolveLiveDbPath());
+      const stagedPath = `${livePath}.restoring-${Date.now()}`;
+      closeDb();
+      try {
+        fs.copyFileSync(sourcePath, stagedPath);
+        for (const suffix of ['-wal', '-shm']) {
+          const sidecar = livePath + suffix;
+          if (fs.existsSync(sidecar)) {
+            try {
+              fs.unlinkSync(sidecar);
+            } catch {
+              // ignore if already removed
+            }
+          }
+        }
+        fs.copyFileSync(stagedPath, livePath);
+      } finally {
+        try {
+          if (fs.existsSync(stagedPath)) fs.unlinkSync(stagedPath);
+        } catch {
+          // ignore
+        }
+      }
+
+      // 4. Reopen DB to verify and preserve backup config
+      db();
+      const refreshed = loadConfig();
+      return Response.json(
+        {
+          ...buildPayload(refreshed),
+          restored: true,
+          message: `กู้คืนฐานข้อมูลจาก ${base} เรียบร้อยแล้ว (สำรองข้อมูลก่อนหน้าไว้ที่ ${safetyFile})`,
+        },
         {headers: PRIVATE_HEADERS},
       );
     }

@@ -14,6 +14,7 @@ import {
 import type {SavedDraft} from '@/lib/document';
 import {templates, template, type DocumentType} from '@/lib/templates';
 import type {WorkspaceView} from '@/lib/workspace-location';
+import type {GlobalSearchResultItem} from '@/app/api/home/global-search/route';
 
 export interface CommandPaletteCaseSummary {
   id: string;
@@ -23,7 +24,12 @@ export interface CommandPaletteCaseSummary {
 
 interface CommandEntry {
   id: string;
-  group: 'การดำเนินการด่วน' | 'แบบหนังสือราชการ (13 แบบ)' | 'เอกสารล่าสุด' | 'แฟ้มงานสารบรรณ';
+  group:
+    | 'การดำเนินการด่วน'
+    | 'ผลการค้นหาเชิงลึกข้ามระบบ'
+    | 'แบบหนังสือราชการ'
+    | 'เอกสารล่าสุด'
+    | 'แฟ้มงานสารบรรณ';
   label: string;
   meta?: string;
   keywords: string;
@@ -39,6 +45,7 @@ interface Props {
   onOpenDocument: (doc: SavedDraft) => void;
   onNavigate: (view: WorkspaceView) => void;
   onOpenCaseFolder: (folderId: string) => void;
+  onOpenProcurementCase?: (caseId: string) => void;
 }
 
 function normalizeQuery(s: string): string {
@@ -57,10 +64,12 @@ export function WorkspaceCommandPalette({
   onOpenDocument,
   onNavigate,
   onOpenCaseFolder,
+  onOpenProcurementCase,
 }: Props) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [caseFolders, setCaseFolders] = useState<CommandPaletteCaseSummary[]>([]);
+  const [deepResults, setDeepResults] = useState<GlobalSearchResultItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -94,6 +103,30 @@ export function WorkspaceCommandPalette({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setDeepResults([]);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      fetch(`/api/home/global-search?q=${encodeURIComponent(trimmed)}`, {cache: 'no-store'})
+        .then(r => (r.ok ? r.json() : {items: []}))
+        .then((d: {items?: GlobalSearchResultItem[]}) => {
+          if (alive) setDeepResults(Array.isArray(d.items) ? d.items : []);
+        })
+        .catch(() => {
+          if (alive) setDeepResults([]);
+        });
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [open, query]);
+
   const entries = useMemo<CommandEntry[]>(() => {
     const quickActions: CommandEntry[] = [
       {
@@ -108,7 +141,7 @@ export function WorkspaceCommandPalette({
       {
         id: 'act-inv-intake',
         group: 'การดำเนินการด่วน',
-        label: 'รับพัสดุเข้าคลัง (FIFO)',
+        label: 'รับพัสดุเข้าคลัง',
         meta: 'คลังพัสดุ',
         keywords: 'รับพัสดุเข้าคลัง รับเข้า สต๊อก intake inventory',
         icon: 'inventory',
@@ -154,7 +187,7 @@ export function WorkspaceCommandPalette({
 
     const templateEntries: CommandEntry[] = templates.map(t => ({
       id: `tpl-${t.id}`,
-      group: 'แบบหนังสือราชการ (13 แบบ)',
+      group: 'แบบหนังสือราชการ',
       label: `สร้าง${t.name}`,
       meta: t.group,
       keywords: `${t.name} ${t.group} ${t.id} ${t.id === 'internal' ? 'บันทึกข้อความ' : ''} สร้างหนังสือ แบบหนังสือ`,
@@ -192,11 +225,37 @@ export function WorkspaceCommandPalette({
     const q = normalizeQuery(query);
     if (!q) return entries.slice(0, 24);
     const terms = q.split(/\s+/).filter(Boolean);
-    return entries.filter(item => {
+    const localMatches = entries.filter(item => {
       const hay = normalizeQuery(`${item.label} ${item.meta ?? ''} ${item.keywords}`);
       return terms.every(term => hay.includes(term));
     });
-  }, [entries, query]);
+    const seenIds = new Set(localMatches.map(m => m.id));
+    const deepEntries: CommandEntry[] = deepResults
+      .filter(r => !seenIds.has(r.id))
+      .map(r => ({
+        id: `deep-${r.id}`,
+        group: 'ผลการค้นหาเชิงลึกข้ามระบบ',
+        label: r.title,
+        meta: r.subtitle,
+        keywords: `${r.title} ${r.subtitle}`,
+        icon: r.kind,
+        run: () => {
+          if (r.kind === 'procurement') {
+            if (onOpenProcurementCase) onOpenProcurementCase(r.targetId);
+            else onNavigate('procurement');
+          } else if (r.kind === 'case') {
+            onOpenCaseFolder(r.targetId);
+          } else if (r.kind === 'law') {
+            onNavigate('laws');
+          } else if (r.kind === 'document') {
+            const found = documents.find(d => d.id === r.targetId);
+            if (found) onOpenDocument(found);
+            else onNavigate('dashboard');
+          }
+        },
+      }));
+    return [...deepEntries, ...localMatches];
+  }, [entries, query, deepResults, documents, onNavigate, onOpenCaseFolder, onOpenDocument, onOpenProcurementCase]);
 
   useEffect(() => {
     setActiveIndex(0);

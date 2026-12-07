@@ -174,6 +174,7 @@ export function reserveDraftNumber(id:string,version:number,prefix:string,start:
 })();mirrorLocalOwner('document',id);return saved;}
 export function numberHistory(){return db().prepare('SELECT n.*,json_extract(d.data,\'$.subject\') subject FROM document_numbers n LEFT JOIN documents d ON d.id=n.document_id ORDER BY n.created_at DESC LIMIT 100').all().map(row=>({number:String(row.number),year:Number(row.year)+543,subject:String(row.subject||''),at:String(row.created_at)}));}
 export function databaseFile(){db();return globalDb.sarabunDbFile!;}
+export function closeDb(){if(globalDb.sarabunDb){try{globalDb.sarabunDb.close();}catch{} globalDb.sarabunDb=undefined;}}
 export function getSetting(key: string) { return (db().prepare("SELECT value FROM settings WHERE key=?").get(key) as {value:string} | undefined)?.value; }
 export function setSetting(key: string, value: string) { db().prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key,value); }
 export function auditHistory(id: string) { return db().prepare("SELECT action,version,at FROM audit WHERE document_id=? ORDER BY id DESC LIMIT 40").all(id) as {action:string;version:number;at:string}[]; }

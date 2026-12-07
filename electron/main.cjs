@@ -36,6 +36,21 @@ ipcMain.on('app:cancel-exit', () => {
   }
 });
 
+ipcMain.handle('app:open-folder', async (_event, dirPath) => {
+  try {
+    if (typeof dirPath !== 'string' || !dirPath.trim()) {
+      return {ok: false, error: 'ไม่ได้ระบุพาธโฟลเดอร์'};
+    }
+    const target = path.resolve(dirPath.trim());
+    fs.mkdirSync(target, {recursive: true});
+    const errMsg = await shell.openPath(target);
+    if (errMsg) return {ok: false, error: errMsg};
+    return {ok: true};
+  } catch (e) {
+    return {ok: false, error: e instanceof Error ? e.message : 'เปิดโฟลเดอร์ไม่สำเร็จ'};
+  }
+});
+
 ipcMain.on('app:confirm-exit', () => {
   if (exitFallbackTimer) {
     clearTimeout(exitFallbackTimer);
@@ -350,13 +365,13 @@ function buildAppMenu() {
       label: 'ช่วยเหลือ',
       submenu: [
         {
-          label: 'เกี่ยวกับ ทำงาน ทำงาน ทำงาน v1.2.0',
+          label: `เกี่ยวกับ ทำงาน ทำงาน ทำงาน v${app.getVersion()}`,
           click: () => {
             dialog.showMessageBox({
               type: 'info',
               title: 'เกี่ยวกับโปรแกรม',
               message: 'ทำงาน ทำงาน ทำงาน — ระบบงานสารบรรณ จัดซื้อจัดจ้าง และคลังพัสดุ',
-              detail: `เวอร์ชัน 1.2.0\nพัฒนาระบบโดย นายกิตตินันท์ พลรบ\nเจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง\n\nพื้นที่เก็บข้อมูล: ${cfg.dataDir}`,
+              detail: `เวอร์ชัน ${app.getVersion()}\nพัฒนาระบบโดย นายกิตตินันท์ พลรบ\nเจ้าพนักงานธุรการปฏิบัติงาน · กองสวัสดิการสังคม เทศบาลตำบลฉลอง\n\nพื้นที่เก็บข้อมูล: ${cfg.dataDir}`,
             });
           },
         },

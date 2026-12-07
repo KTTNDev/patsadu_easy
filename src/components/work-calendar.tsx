@@ -7,6 +7,7 @@ import { shiftDate,type Booking } from "@/lib/booking";
 import type { OfficeItem } from "@/lib/office";
 import { getCalendar,saveCalendar } from "@/app/calendar-actions";
 import {WorkspaceHeading,DetailNote} from "./workspace-ui";
+import {appConfirm} from "./ui/AppDialogProvider";
 import {contractStatusNames,type ContractDate} from "@/lib/procurement-contracts";
 import s from "./work-calendar.module.css";
 async function loadContractDates():Promise<ContractDate[]>{const response=await fetch("/api/procurement/contracts",{cache:"no-store"});const value=await response.json();if(!response.ok)throw Error(value.error||"โหลดสัญญาไม่สำเร็จ");return value.dates;}
@@ -23,7 +24,7 @@ export function WorkCalendar({initial,office,documents,bookings,onOpenDocument}:
  const first=month+"-01",offset=new Date(first+"T12:00:00Z").getUTCDay(),days=Array.from({length:42},(_,i)=>shiftDate(first,i-offset));
  function move(n:number){const d=new Date(first+"T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+n);setMonth(d.toISOString().slice(0,7));setSelected(d.toISOString().slice(0,10));}
  function open(e?:CalendarEvent){setError("");setDocSearch("");setEditing(e||null);setForm(e?structuredClone(e):blankEvent(selected));}
- function close(){if(pending)return;if(form&&JSON.stringify(form)!==JSON.stringify(editing||blankEvent(selected))&&!confirm("ปิดโดยไม่บันทึกการแก้ไขหรือไม่?"))return;setForm(null);}
+ async function close(){if(pending)return;if(form&&JSON.stringify(form)!==JSON.stringify(editing||blankEvent(selected))&&!(await appConfirm({title:'ปิดโดยไม่บันทึกการแก้ไข?',description:'คุณมีการแก้ไขรายละเอียดนัดหมายที่ยังไม่ได้บันทึก',warnings:['ข้อมูลที่แก้ไขค้างไว้จะไม่ถูกบันทึก'],variant:'warning',confirmLabel:'ปิดหน้าต่าง',cancelLabel:'แก้ไขต่อ'})))return;setForm(null);}
  function set<K extends keyof CalendarInput>(key:K,value:CalendarInput[K]){setForm(f=>f?{...f,[key]:value}:f);}
  function run(job:()=>Promise<void>){start(async()=>{try{await job();}catch(e){setError(e instanceof Error?e.message:"ติดต่อเซิร์ฟเวอร์ไม่สำเร็จ");}});}
  function documentLinks(id:string){const d=documents.find(d=>d.id===id);return d?<div className={s.links}><button type="button" onClick={()=>onOpenDocument(d)}>เปิดหนังสือ: {d.subject||"ไม่ระบุเรื่อง"}</button>{d.driveFileId&&<a href={`https://drive.google.com/file/d/${encodeURIComponent(d.driveFileId)}/view`} target="_blank" rel="noreferrer">เปิดไฟล์ Drive{d.syncedVersion!==d.version?" (ฉบับก่อนซิงก์)":""}</a>}</div>:id?<p>หนังสือที่เชื่อมโยงถูกลบหรือไม่พร้อมใช้งาน</p>:null;}

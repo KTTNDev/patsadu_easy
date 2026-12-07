@@ -4,12 +4,16 @@ import {
   CheckCircle2,
   DatabaseBackup,
   FolderCheck,
+  FolderOpen,
   HardDrive,
   Loader2,
+  RotateCcw,
   Save,
   ShieldCheck,
   AlertTriangle,
 } from 'lucide-react';
+import {appConfirm} from '@/components/ui/AppDialogProvider';
+import {openFolderInExplorer} from '@/lib/open-folder-client';
 
 interface BackupFile {
   name: string;
@@ -57,7 +61,8 @@ export function SqliteBackupCard() {
   const [targetFolder, setTargetFolder] = useState('');
   const [autoDaily, setAutoDaily] = useState(true);
   const [keepCount, setKeepCount] = useState(14);
-  const [busy, setBusy] = useState<'save' | 'backup' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'backup' | 'restore' | null>(null);
+  const [restoringFile, setRestoringFile] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -99,6 +104,52 @@ export function SqliteBackupCard() {
     } finally {
       setBusy(null);
     }
+  }
+
+  async function handleRestore(fileName: string) {
+    const confirmed = await appConfirm({
+      title: 'ยืนยันการกู้คืนฐานข้อมูลจากไฟล์สำรอง',
+      itemName: fileName,
+      description: 'ระบบจะนำฐานข้อมูลจากไฟล์สำรองนี้กลับมาใช้งานแทนข้อมูลปัจจุบัน และโหลดหน้าจอใหม่โดยอัตโนมัติ',
+      warnings: [
+        'ระบบจะสำรองฐานข้อมูลปัจจุบันเก็บไว้เป็นไฟล์ sarabun-pre-restore-...sqlite ให้อัตโนมัติก่อนทับเสมอ (ย้อนกลับได้)',
+        'ข้อมูลที่เพิ่งแก้ไขหลังจากเวลาของไฟล์สำรองนี้จะถูกแทนที่',
+      ],
+      variant: 'warning',
+      confirmLabel: 'ยืนยันกู้คืนฐานข้อมูล',
+      cancelLabel: 'ยกเลิก',
+    });
+    if (!confirmed) return;
+
+    setBusy('restore');
+    setRestoringFile(fileName);
+    setNotice('');
+    setError('');
+    try {
+      const res = await fetch('/api/settings/sqlite-backup', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'restoreBackup', fileName}),
+      });
+      const json = (await res.json()) as BackupPayload;
+      if (!res.ok) throw new Error(json.error || 'กู้คืนฐานข้อมูลไม่สำเร็จ');
+      setData(json);
+      setNotice(json.message || 'กู้คืนฐานข้อมูลเรียบร้อยแล้ว กำลังรีโหลดหน้าจอ…');
+      setTimeout(() => {
+        window.location.reload();
+      }, 1200);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'กู้คืนฐานข้อมูลไม่สำเร็จ');
+    } finally {
+      setBusy(null);
+      setRestoringFile('');
+    }
+  }
+
+  async function handleOpenFolder() {
+    setError('');
+    const res = await openFolderInExplorer(targetFolder);
+    if (!res.ok) setError(res.error || 'เปิดโฟลเดอร์ไม่สำเร็จ');
   }
 
   return (
@@ -272,6 +323,28 @@ export function SqliteBackupCard() {
         <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
           <button
             type="button"
+            disabled={busy !== null || !targetFolder.trim()}
+            onClick={() => void handleOpenFolder()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: '1px solid #CBD5E1',
+              background: '#FFFFFF',
+              color: '#334155',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: busy !== null || !targetFolder.trim() ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <FolderOpen size={14} strokeWidth={1.75} />
+            เปิดโฟลเดอร์
+          </button>
+
+          <button
+            type="button"
             disabled={busy !== null}
             onClick={() => void callApi('saveConfig')}
             style={{
@@ -348,10 +421,37 @@ export function SqliteBackupCard() {
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                <span style={{fontWeight: 600, color: '#0F172A'}}>{b.name}</span>
-                <span style={{color: '#64748B'}}>
-                  {formatMb(b.bytes)} · {formatThaiTimestamp(b.modifiedAt)}
-                </span>
+                <span style={{fontWeight: 600, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{b.name}</span>
+                <div style={{display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0}}>
+                  <span style={{color: '#64748B'}}>
+                    {formatMb(b.bytes)} · {formatThaiTimestamp(b.modifiedAt)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void handleRestore(b.name)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '3px 9px',
+                      borderRadius: 6,
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      color: '#0F172A',
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      cursor: busy !== null ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {busy === 'restore' && restoringFile === b.name ? (
+                      <Loader2 size={12} className="spin" />
+                    ) : (
+                      <RotateCcw size={12} strokeWidth={1.75} />
+                    )}
+                    กู้คืน
+                  </button>
+                </div>
               </div>
             ))}
           </div>

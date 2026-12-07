@@ -12,4 +12,5 @@ contextBridge.exposeInMainWorld('desktopApp', {
   },
   confirmExit: () => ipcRenderer.send('app:confirm-exit'),
   cancelExit: () => ipcRenderer.send('app:cancel-exit'),
+  openFolder: dir => ipcRenderer.invoke('app:open-folder', dir),
 });

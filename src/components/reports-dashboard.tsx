@@ -9,6 +9,7 @@ import {today} from '@/lib/document';
 import {template} from '@/lib/templates';
 import {officeKinds} from '@/lib/office';
 import {WorkspaceHeading,DetailNote} from './workspace-ui';
+import {ExecutiveSummaryPanel} from './executive-summary-panel';
 
 export function ReportsDashboard(){
  const [data,setData]=useState<Awaited<ReturnType<typeof getReports>>|null>(null),[month,setMonth]=useState(today().slice(0,7)),[error,setError]=useState('');
@@ -28,6 +29,7 @@ export function ReportsDashboard(){
  return <main className="page-main workspace-page reports-overview"><WorkspaceHeading icon={BarChart3} title="ภาพรวมและรายงานระบบ" description="ภาพรวมจากข้อมูลที่บันทึกไว้" actions={<button className="secondary" onClick={refresh}><RefreshCw size={16}/>โหลดล่าสุด</button>}/>
   <div className="report-controls"><button className="secondary" disabled={!inventory} onClick={()=>setShowInventory(true)}><BarChart3 size={16}/>วิเคราะห์พัสดุและครุภัณฑ์</button><label>ช่วงเวลา<input aria-label="เดือนรายงาน" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>setMonth('')}>ทุกช่วงเวลา</button><button className="secondary report-export" onClick={csv}><Download size={16}/>ส่งออกรายงาน CSV</button></div>
   {error&&<p role="alert">{error}</p>}
+  <ExecutiveSummaryPanel/>
   <div className="report-totals">{cards.map(({icon:Icon,...card})=><a key={card.url} href={`/?view=${card.url}`}><span><Icon size={20} aria-hidden="true"/>{card.label}<ArrowUpRight size={15}/></span><strong>{card.value.toLocaleString('th-TH')}</strong><small>ในช่วงที่เลือก</small></a>)}</div>
   <section className="report-followup"><h2>งานที่ต้องติดตาม</h2><div><a href="/?view=dashboard"><span>หนังสือรอซิงก์</span><strong>{pending}</strong></a><a href="/?view=office"><span>เกินกำหนด · ทุกเดือน</span><strong>{overdue}</strong></a><span>นัดหมายเสร็จสิ้น <strong>{calendar.filter(e=>e.status==='done').length}</strong></span><span>ยกเลิกการจอง <strong>{bookings.filter(b=>b.status==='cancelled').length}</strong></span></div></section>
   <div className="report-charts"><section><h2>หนังสือตามประเภท</h2><p>{docs.length} ฉบับในช่วงที่เลือก</p><Bars rows={docTypes} total={docs.length}/></section><section><h2>คลังกฎหมายและระเบียบ</h2><p>{data.laws.length} รายการ · ทุกช่วงเวลา</p><Bars rows={lawTypes} total={data.laws.length}/></section></div>

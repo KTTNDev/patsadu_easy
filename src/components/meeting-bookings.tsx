@@ -6,6 +6,7 @@ import { clashes,shiftDate,type Room,type RoomInput,type Booking,type BookingInp
 import { getBookings,writeBooking,writeRoom,cancelRoomBooking } from "@/app/booking-actions";
 import {WorkspaceHeading,DetailNote} from "./workspace-ui";
 import s from "./meeting-bookings.module.css";
+import {appConfirm} from "./ui/AppDialogProvider";
 
 function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:ReactNode}){
  const ref=useRef<HTMLDialogElement>(null);
@@ -25,7 +26,7 @@ export function MeetingBookings({initial,documents,onOpenDocument}:Props){
  const conflicts=booking&&selectedRoom?clashes(data.bookings,booking.roomId,booking.date,booking.start,booking.end,selectedRoom.bufferMinutes,editing?.id):[];
  const roomNames=new Map(data.rooms.map(r=>[r.id,r.name]));
  function run(job:()=>Promise<void>){setError("");start(async()=>{try{await job();}catch(e){setError(e instanceof Error?e.message:"ติดต่อระบบไม่สำเร็จ");}});}
- function close(){if(pending)return;if(confirm("ปิดหน้าต่างและละทิ้งข้อมูลที่ยังไม่บันทึกหรือไม่?")){setBooking(null);setRoom(null);setCancelling(null);setError("");}}
+ async function close(){if(pending)return;if(await appConfirm({title:'ปิดหน้าต่างโดยไม่บันทึก?',description:'คุณมีข้อมูลการจองห้องประชุมที่ยังไม่ได้บันทึก',warnings:['ข้อมูลที่พิมพ์ค้างไว้จะถูกละทิ้ง'],variant:'warning',confirmLabel:'ปิดหน้าต่าง',cancelLabel:'อยู่แก้ไขต่อ'})){setBooking(null);setRoom(null);setCancelling(null);setError("");}}
  function refresh(){run(async()=>{setData(await getBookings());setNotice("อัปเดตตารางแล้ว");});}
  function createBooking(roomId?:string){setEditing(null);setError("");setBooking({roomId:roomId||data.rooms.find(r=>r.active)?.id||"",title:"",organizer:"",department:"",contact:"",date,start:"09:00",end:"10:00",attendees:1,documentId:"",notes:""});}
  function update<K extends keyof BookingInput>(key:K,value:BookingInput[K]){setBooking(b=>b?{...b,[key]:value}:null);}

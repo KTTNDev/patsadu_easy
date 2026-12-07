@@ -2,10 +2,13 @@
 import {useEffect, useMemo, useState} from 'react';
 import {
   ArrowUpRight,
+  BellRing,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Loader2,
+  Send,
 } from 'lucide-react';
 import {THAI_PUBLIC_HOLIDAYS} from '@/lib/procurement/holidays';
 import type {HomeTarget} from '@/lib/home-layout';
@@ -71,6 +74,62 @@ export function HomeUnifiedCalendar({
   const [filter, setFilter] = useState<FilterKey>('ALL');
   const [events, setEvents] = useState<UnifiedCalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sendingLine, setSendingLine] = useState(false);
+  const [lineNotice, setLineNotice] = useState('');
+
+  const digestStats = useMemo(() => {
+    const threeDaysMs = new Date(`${todayIso}T00:00:00`).getTime() + 3 * 86_400_000;
+    const threeDaysIso = toIsoLocal(new Date(threeDaysMs));
+    let overdue = 0;
+    let dueToday = 0;
+    let soon = 0;
+    for (const ev of events) {
+      if (ev.date < todayIso && (ev.category === 'deadline' || ev.category === 'task')) {
+        overdue += 1;
+      } else if (ev.date === todayIso) {
+        dueToday += 1;
+      } else if (ev.date > todayIso && ev.date <= threeDaysIso) {
+        soon += 1;
+      }
+    }
+    return {overdue, dueToday, soon, total: overdue + dueToday + soon};
+  }, [events, todayIso]);
+
+  useEffect(() => {
+    if (loading || (digestStats.overdue === 0 && digestStats.dueToday === 0)) return;
+    if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
+    try {
+      const seenKey = 'sarabun:daily-deadline-notif';
+      if (window.localStorage.getItem(seenKey) === todayIso) return;
+      if (Notification.permission === 'granted') {
+        window.localStorage.setItem(seenKey, todayIso);
+        new Notification('สรุปกำหนดการวันนี้ — ทำงาน ทำงาน ทำงาน', {
+          body: `เกินกำหนด ${digestStats.overdue} รายการ · ครบกำหนดวันนี้ ${digestStats.dueToday} รายการ · ภายใน 3 วัน ${digestStats.soon} รายการ`,
+        });
+      }
+    } catch {
+      // ignore notification errors
+    }
+  }, [loading, digestStats, todayIso]);
+
+  async function sendDailyDigestToLine() {
+    setSendingLine(true);
+    setLineNotice('');
+    try {
+      const res = await fetch('/api/procurement/reminders', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mode: 'DAILY_DIGEST'}),
+      });
+      const json = (await res.json()) as {error?: string; sent?: number; message?: string};
+      if (!res.ok) throw new Error(json.error || 'ส่งสรุปเข้า LINE ไม่สำเร็จ');
+      setLineNotice(json.message || 'ส่งสรุปกำหนดการวันนี้เข้า LINE แล้ว');
+    } catch (e) {
+      setLineNotice(e instanceof Error ? e.message : 'ส่งสรุปเข้า LINE ไม่สำเร็จ');
+    } finally {
+      setSendingLine(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -297,6 +356,75 @@ export function HomeUnifiedCalendar({
           </div>
         </div>
       </div>
+
+      {/* Daily Deadline Digest Strip */}
+      {!loading && digestStats.total > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+            padding: '8px 12px',
+            borderRadius: 10,
+            background: '#FFFFFF',
+            border: '1px solid #CBD5E1',
+            fontSize: '0.8rem',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          <div style={{display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap'}}>
+            <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#0F172A'}}>
+              <BellRing size={14} strokeWidth={1.75} style={{color: '#1D4ED8'}} />
+              สรุปเส้นตายประจำวัน
+            </span>
+            {digestStats.overdue > 0 && (
+              <span style={{display: 'inline-flex', alignItems: 'center', gap: 5, color: '#991B1B', fontWeight: 600}}>
+                <span style={{width: 6, height: 6, borderRadius: '50%', background: '#DC2626'}} />
+                เกินกำหนด {digestStats.overdue}
+              </span>
+            )}
+            {digestStats.dueToday > 0 && (
+              <span style={{display: 'inline-flex', alignItems: 'center', gap: 5, color: '#92400E', fontWeight: 600}}>
+                <span style={{width: 6, height: 6, borderRadius: '50%', background: '#D97706'}} />
+                ครบวันนี้ {digestStats.dueToday}
+              </span>
+            )}
+            {digestStats.soon > 0 && (
+              <span style={{display: 'inline-flex', alignItems: 'center', gap: 5, color: '#1E40AF', fontWeight: 600}}>
+                <span style={{width: 6, height: 6, borderRadius: '50%', background: '#2563EB'}} />
+                ภายใน 3 วัน {digestStats.soon}
+              </span>
+            )}
+          </div>
+
+          <div style={{display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'}}>
+            {lineNotice && <span style={{fontSize: '0.76rem', color: '#475569'}}>{lineNotice}</span>}
+            <button
+              type="button"
+              disabled={sendingLine}
+              onClick={() => void sendDailyDigestToLine()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '4px 10px',
+                borderRadius: 7,
+                border: '1px solid #CBD5E1',
+                background: '#F8FAFC',
+                color: '#0F172A',
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                cursor: sendingLine ? 'wait' : 'pointer',
+              }}
+            >
+              {sendingLine ? <Loader2 size={12} className="spin" /> : <Send size={12} strokeWidth={1.75} />}
+              ส่งสรุปเข้า LINE
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main 2-Column Minimal Body */}
       <div

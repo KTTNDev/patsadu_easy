@@ -220,6 +220,18 @@ export function WorkspaceNavigation({
             <nav aria-label="เครื่องมือและระบบ">
               <button
                 type="button"
+                data-workspace-category={workspaceCategories.reports}
+                className={view === "reports" ? "active" : ""}
+                aria-current={view === "reports" ? "page" : undefined}
+                aria-label="รายงานผู้บริหาร"
+                title="รายงานผู้บริหาร"
+                onClick={() => onNavigate("reports")}
+              >
+                <BarChart3 size={16} strokeWidth={1.75} />
+                <span className="nav-label">รายงานผู้บริหาร</span>
+              </button>
+              <button
+                type="button"
                 data-workspace-category={workspaceCategories.laws}
                 className={view === "laws" ? "active" : ""}
                 aria-current={view === "laws" ? "page" : undefined}

@@ -5,11 +5,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   FolderInput,
+  FolderOpen,
   FolderSync,
   Loader2,
   Save,
 } from 'lucide-react';
 import {setLocalOutputFolder} from '@/app/storage-actions';
+import {openFolderInExplorer} from '@/lib/open-folder-client';
 
 const GDRIVE_DOCS_PRESET = 'G:\\My Drive\\เทศบาลตำบลฉลอง\\เอกสารสารบรรณ';
 
@@ -198,6 +200,32 @@ export function LocalOutputFolderCard({
               <Save size={15} strokeWidth={1.75} />
             )}
             {pending ? 'กำลังบันทึกและจัดเรียงไฟล์...' : 'บันทึกโฟลเดอร์ไฟล์เอกสาร'}
+          </button>
+
+          <button
+            type="button"
+            disabled={pending || !folder.trim()}
+            onClick={async () => {
+              setError('');
+              const res = await openFolderInExplorer(folder);
+              if (!res.ok) setError(res.error || 'เปิดโฟลเดอร์ไม่สำเร็จ');
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid #CBD5E1',
+              background: '#FFFFFF',
+              color: '#1E293B',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: pending || !folder.trim() ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <FolderOpen size={15} strokeWidth={1.75} />
+            เปิดโฟลเดอร์ใน Explorer
           </button>
         </div>
       </form>

@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {BellRing,CalendarClock,ChevronDown,ChevronUp,PencilLine,Route,Send,Sparkles,X} from 'lucide-react';
+import {BellRing,CalendarClock,ChevronDown,ChevronUp,PencilLine,PieChart,Route,Send,Sparkles,X} from 'lucide-react';
+import {BudgetSummaryCard} from './BudgetSummaryCard';
 import {defaultCaseTracker,type CaseWorkStatus,type StoredCase} from '@/lib/procurement/workspace/model';
 import {
   CASE_SORT_OPTIONS,
@@ -55,6 +56,7 @@ export function ProcurementCaseList({
   const [statusFilter,setStatusFilter]=useState<'ALL'|CaseWorkStatus>('ALL');
   const [sortMode,setSortMode]=useState<CaseSortMode>('ORDER');
   const [search,setSearch]=useState('');
+  const [showBudgetSummary,setShowBudgetSummary]=useState(false);
   const [editingId,setEditingId]=useState<string|null>(null);
   const [draftStatus,setDraftStatus]=useState<CaseWorkStatus>('PREPARING_APPROVAL');
   const [draftMonth,setDraftMonth]=useState('');
@@ -276,12 +278,17 @@ export function ProcurementCaseList({
             <span>สร้างจากไฟล์ (AI)</span>
           </button>
         )}
+        <button type="button" onClick={()=>setShowBudgetSummary(v=>!v)} style={{display:'inline-flex',alignItems:'center',gap:5}}>
+          <PieChart size={14} strokeWidth={1.75}/>
+          <span>{showBudgetSummary?'ซ่อนสรุปงบประมาณ':'สรุปงบประมาณ'}</span>
+        </button>
         <button onClick={onOpenMaster}>ข้อมูลหลัก</button>
         <button onClick={onOpenArchive}>เอกสารที่จัดเก็บก่อนย้ายระบบ</button>
       </div>
 
       {error&&<p role="alert" className="pw-banner pw-error">{error}</p>}
       {noteMessage&&<p role="status" className="pw-banner pw-info">{noteMessage}</p>}
+      {showBudgetSummary&&<BudgetSummaryCard onClose={()=>setShowBudgetSummary(false)}/>}
 
       {dueReminders.length>0&&(
         <section className="pw-card pw-rem-banner" aria-label="แจ้งเตือนกำหนดออกเลขสมุดคุม">
