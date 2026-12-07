@@ -46,7 +46,7 @@ export function AiProcurementImportModal({master, onCreateCase, onClose}: Props)
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [saveKey, setSaveKey] = useState(true);
-  const [model, setModel] = useState('gemini-2.5-flash');
+  const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [promptHint, setPromptHint] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
@@ -307,7 +307,7 @@ export function AiProcurementImportModal({master, onCreateCase, onClose}: Props)
                         background: '#FFFFFF',
                       }}
                     >
-                      <option value="gemini-2.5-flash">gemini-2.5-flash (เร็ว)</option>
+                      <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (แนะนำ · เร็ว)</option>
                       <option value="gemini-2.5-pro">gemini-2.5-pro (ละเอียด)</option>
                     </select>
                     <button
