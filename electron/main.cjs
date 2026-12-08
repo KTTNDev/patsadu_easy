@@ -268,7 +268,7 @@ function showSplash() {
       nodeIntegration: false,
     },
   });
-  splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'), {query: {v: app.getVersion()}});
 }
 
 function closeSplash() {
@@ -298,7 +298,7 @@ function openWizard() {
       nodeIntegration: false,
     },
   });
-  wizardWindow.loadFile(path.join(__dirname, 'wizard.html'));
+  wizardWindow.loadFile(path.join(__dirname, 'wizard.html'), {query: {v: app.getVersion()}});
   wizardWindow.on('closed', () => {
     wizardWindow = null;
   });

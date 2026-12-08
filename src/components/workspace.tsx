@@ -128,6 +128,7 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
   useEffect(()=>{
     const t=window.setTimeout(()=>{
       fetch('/api/settings/sqlite-backup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'autoCheck'})}).catch(()=>{});
+      fetch('/api/settings/line-reminders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'autoCheck'})}).catch(()=>{});
     },6000);
     return()=>window.clearTimeout(t);
   },[]);

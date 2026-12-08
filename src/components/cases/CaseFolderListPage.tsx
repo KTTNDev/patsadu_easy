@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   FolderPlus,
+  FolderSync,
   Pencil,
   RefreshCw,
   Trash2,
@@ -28,6 +29,7 @@ import {
 import {CaseFolderWorkspace} from './CaseFolderWorkspace';
 import {NewCaseFromBlueprintModal} from './modals/NewCaseFromBlueprintModal';
 import {QuickBlankWordModal} from './modals/QuickBlankWordModal';
+import {CaseFolderMirrorModal} from './modals/CaseFolderMirrorModal';
 import {ChalongLoadingOverlay} from '../inventory/ChalongLoadingOverlay';
 import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import './cases-workspace.css';
@@ -64,6 +66,7 @@ export function CaseFolderListPage({
   const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showMirrorModal, setShowMirrorModal] = useState(false);
   const [newModalParentId, setNewModalParentId] = useState<string | undefined>(undefined);
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [showQuickWord, setShowQuickWord] = useState(false);
@@ -418,6 +421,16 @@ export function CaseFolderListPage({
 
           <button
             type="button"
+            className="cf-btn"
+            disabled={loading || busy}
+            onClick={() => setShowMirrorModal(true)}
+            title="สำรองแฟ้มงานและแฟ้มย่อยทั้งหมดเป็นโฟลเดอร์ Word / PDF"
+          >
+            <FolderSync size={15} />
+            สำรองเป็นโฟลเดอร์ (Word/PDF)
+          </button>
+          <button
+            type="button"
             className="cf-btn cf-btn-primary"
             disabled={loading || busy}
             onClick={() => {
@@ -721,6 +734,7 @@ export function CaseFolderListPage({
         />
       )}
 
+      {showMirrorModal && <CaseFolderMirrorModal onClose={() => setShowMirrorModal(false)} />}
       {showQuickWord && (
         <QuickBlankWordModal
           onSuccess={msg => setNotice(msg)}

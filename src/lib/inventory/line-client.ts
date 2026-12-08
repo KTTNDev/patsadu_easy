@@ -1,5 +1,6 @@
 import 'server-only';
 import {createHmac, timingSafeEqual} from 'node:crypto';
+import {getSetting} from '@/lib/db';
 import type {InventoryDomainState, LineBinding, Requisition} from './types';
 import {toArabicDigits} from './arabic-format';
 
@@ -61,10 +62,29 @@ export interface VerifiedLineProfile {
   email?: string;
 }
 
+export function resolveLineChannelAccessToken(
+  override?: string,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const direct = override?.trim();
+  if (direct) return direct;
+  const fromEnv = env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
+  if (fromEnv) return fromEnv;
+  if (env === process.env) {
+    try {
+      const fromDb = getSetting('line_channel_access_token')?.trim();
+      if (fromDb) return fromDb;
+    } catch {
+      // ignore in pure unit tests without DB
+    }
+  }
+  return '';
+}
+
 export function isLineMessagingConfigured(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return Boolean(env.LINE_CHANNEL_ACCESS_TOKEN?.trim());
+  return Boolean(resolveLineChannelAccessToken(undefined, env));
 }
 
 export function verifyLineWebhookSignature(
@@ -1099,7 +1119,7 @@ export async function replyLineMessage(
   messages: LineMessagePayload[],
   options: {accessToken?: string; fetchImpl?: typeof fetch} = {},
 ): Promise<boolean> {
-  const token = (options.accessToken ?? process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '').trim();
+  const token = resolveLineChannelAccessToken(options.accessToken);
   if (!token || !replyToken || messages.length === 0) return false;
   try {
     const fetchFn = options.fetchImpl ?? fetch;
@@ -1122,7 +1142,7 @@ export async function pushLineMessage(
   messages: LineMessagePayload[],
   options: {accessToken?: string; fetchImpl?: typeof fetch} = {},
 ): Promise<boolean> {
-  const token = (options.accessToken ?? process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '').trim();
+  const token = resolveLineChannelAccessToken(options.accessToken);
   if (!token || !to || messages.length === 0) return false;
   try {
     const fetchFn = options.fetchImpl ?? fetch;
@@ -1161,7 +1181,7 @@ export function triggerLineNotification(input: {
   accessToken?: string;
   fetchImpl?: typeof fetch;
 }): void {
-  const token = (input.accessToken ?? process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '').trim();
+  const token = resolveLineChannelAccessToken(input.accessToken);
   if (!token || !input.bindings?.length || input.messages.length === 0) return;
   const targets = input.bindings.filter(b => {
     if (!b.isActive || !b.lineUserId) return false;

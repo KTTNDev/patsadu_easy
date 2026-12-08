@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="utf-8" />
-  <title>ตั้งค่าเริ่มต้น — ทำงาน ทำงาน ทำงาน v1.0.0</title>
+  <title>ตั้งค่าเริ่มต้น — ทำงาน ทำงาน ทำงาน</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -177,7 +177,17 @@
       <span class="l3">ทำงาน</span>
     </div>
     <div class="head-meta">
-      <h1>ตั้งค่าเริ่มต้นโปรแกรม (v1.0.0)</h1>
+      <h1 id="wizard-heading">ตั้งค่าเริ่มต้นโปรแกรม (v1.4.2)</h1>
+      <script>
+        (function(){
+          var v = new URLSearchParams(window.location.search).get('v');
+          if (v) {
+            document.title = 'ตั้งค่าเริ่มต้น — ทำงาน ทำงาน ทำงาน v' + v;
+            var h = document.getElementById('wizard-heading');
+            if (h) h.textContent = 'ตั้งค่าเริ่มต้นโปรแกรม (v' + v + ')';
+          }
+        })();
+      </script>
       <p>เลือกพื้นที่เก็บไฟล์ ข้อมูลหน่วยงาน และการเชื่อมต่อคลาวด์</p>
     </div>
   </header>

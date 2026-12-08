@@ -1,8 +1,9 @@
 'use client';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {BellRing,CalendarClock,ChevronDown,ChevronUp,PencilLine,PieChart,Route,Send,Sparkles,X} from 'lucide-react';
+import {BellRing,CalendarClock,ChevronDown,ChevronUp,FolderSync,PencilLine,PieChart,Route,Send,Sparkles,X} from 'lucide-react';
 import {BudgetSummaryCard} from './BudgetSummaryCard';
+import {ProcurementMirrorModal} from './modals/ProcurementMirrorModal';
 import {defaultCaseTracker,type CaseWorkStatus,type StoredCase} from '@/lib/procurement/workspace/model';
 import {
   CASE_SORT_OPTIONS,
@@ -57,6 +58,7 @@ export function ProcurementCaseList({
   const [sortMode,setSortMode]=useState<CaseSortMode>('ORDER');
   const [search,setSearch]=useState('');
   const [showBudgetSummary,setShowBudgetSummary]=useState(false);
+  const [showMirrorModal,setShowMirrorModal]=useState(false);
   const [editingId,setEditingId]=useState<string|null>(null);
   const [draftStatus,setDraftStatus]=useState<CaseWorkStatus>('PREPARING_APPROVAL');
   const [draftMonth,setDraftMonth]=useState('');
@@ -278,6 +280,10 @@ export function ProcurementCaseList({
             <span>สร้างจากไฟล์ (AI)</span>
           </button>
         )}
+        <button type="button" onClick={()=>setShowMirrorModal(true)} style={{display:'inline-flex',alignItems:'center',gap:5}}>
+          <FolderSync size={14} strokeWidth={1.75}/>
+          <span>สำรองเป็นโฟลเดอร์ (Word/PDF)</span>
+        </button>
         <button type="button" onClick={()=>setShowBudgetSummary(v=>!v)} style={{display:'inline-flex',alignItems:'center',gap:5}}>
           <PieChart size={14} strokeWidth={1.75}/>
           <span>{showBudgetSummary?'ซ่อนสรุปงบประมาณ':'สรุปงบประมาณ'}</span>
@@ -289,6 +295,7 @@ export function ProcurementCaseList({
       {error&&<p role="alert" className="pw-banner pw-error">{error}</p>}
       {noteMessage&&<p role="status" className="pw-banner pw-info">{noteMessage}</p>}
       {showBudgetSummary&&<BudgetSummaryCard onClose={()=>setShowBudgetSummary(false)}/>}
+      {showMirrorModal&&<ProcurementMirrorModal onClose={()=>setShowMirrorModal(false)}/>}
 
       {dueReminders.length>0&&(
         <section className="pw-card pw-rem-banner" aria-label="แจ้งเตือนกำหนดออกเลขสมุดคุม">

@@ -68,6 +68,12 @@
   </div>
   <div class="sub">กำลังเตรียมเซิร์ฟเวอร์และฐานข้อมูลในเครื่อง…</div>
   <div class="bar"></div>
-  <div class="ver">เวอร์ชัน 1.2.0 · กองสวัสดิการสังคม เทศบาลตำบลฉลอง</div>
+  <div class="ver" id="splash-ver">เวอร์ชัน 1.4.2 · กองสวัสดิการสังคม เทศบาลตำบลฉลอง</div>
+  <script>
+    (function(){
+      var v = new URLSearchParams(window.location.search).get('v');
+      if (v) document.getElementById('splash-ver').textContent = 'เวอร์ชัน ' + v + ' · กองสวัสดิการสังคม เทศบาลตำบลฉลอง';
+    })();
+  </script>
 </body>
 </html>
