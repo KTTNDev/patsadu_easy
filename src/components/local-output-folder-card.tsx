@@ -78,7 +78,7 @@ export function LocalOutputFolderCard({
         <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
           <FolderSync size={18} strokeWidth={1.75} style={{color: '#1D4ED8'}} />
           <h3 style={{margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A'}}>
-            2. โฟลเดอร์เอกสารกลางทั้งระบบ (Word / PDF / แฟ้มงาน / จัดซื้อจัดจ้าง / กฎหมาย)
+            2. โฟลเดอร์เอกสารกลางทั้งระบบ (วางบน Google Drive PC ได้)
           </h3>
         </div>
         <span
@@ -160,7 +160,7 @@ export function LocalOutputFolderCard({
             </button>
           </div>
           <span style={{fontSize: 12, color: '#64748B'}}>
-            ตั้งจุดเดียวควบคุมทั้งระบบ: หนังสือราชการ · แฟ้มงานสารบรรณ · จัดซื้อจัดจ้าง · คลังกฎหมาย (ฐานข้อมูลหลักยังคงอยู่แยกบนไดรฟ์ในเครื่อง)
+            จุดเดียวคุมทั้งระบบ: หนังสือราชการ · แฟ้มงานสารบรรณ · จัดซื้อจัดจ้าง · คลังกฎหมาย (ไม่กระทบฐานข้อมูลหลักในเครื่อง)
           </span>
         </div>
 

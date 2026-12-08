@@ -24,6 +24,7 @@ import "./task-alerts.css";
 import "./settings-sections.css";
 import "./phase21-workspace.css";
 import { AppDialogProvider } from "@/components/ui/AppDialogProvider";
+import { FloatingSyncWidget } from "@/components/FloatingSyncWidget";
 export const metadata: Metadata = {
   title: 'ทำงาน ทำงาน ทำงาน — ระบบงานสารบรรณและคลังพัสดุ',
   description: 'จัดทำ ตรวจทาน จัดเก็บเอกสารราชการ และบริหารคลังพัสดุ',
@@ -47,4 +48,4 @@ const handwritingFont = Mali({
   variable: "--font-handwriting",
   display: "swap",
 });
-export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th" className={handwritingFont.variable}><body>{children}<AppDialogProvider /></body></html>;}
+export default function Layout({children}:{children:React.ReactNode}) {return <html lang="th" className={handwritingFont.variable}><body>{children}<FloatingSyncWidget /><AppDialogProvider /></body></html>;}
