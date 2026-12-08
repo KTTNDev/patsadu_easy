@@ -78,7 +78,7 @@ export function LocalOutputFolderCard({
         <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
           <FolderSync size={18} strokeWidth={1.75} style={{color: '#1D4ED8'}} />
           <h3 style={{margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A'}}>
-            โฟลเดอร์ไฟล์งาน Word / PDF และแฟ้มส่งออก (แยกจากฐานข้อมูล)
+            2. โฟลเดอร์เอกสารกลางทั้งระบบ (Word / PDF / แฟ้มงาน / จัดซื้อจัดจ้าง / กฎหมาย)
           </h3>
         </div>
         <span
@@ -160,7 +160,7 @@ export function LocalOutputFolderCard({
             </button>
           </div>
           <span style={{fontSize: 12, color: '#64748B'}}>
-            ฐานข้อมูลหลักยังคงอยู่ที่ไดรฟ์ในเครื่องตามเดิม มีเพียงไฟล์ Word / PDF และแฟ้มเอกสารที่ชี้ไปยังโฟลเดอร์นี้
+            ตั้งจุดเดียวควบคุมทั้งระบบ: หนังสือราชการ · แฟ้มงานสารบรรณ · จัดซื้อจัดจ้าง · คลังกฎหมาย (ฐานข้อมูลหลักยังคงอยู่แยกบนไดรฟ์ในเครื่อง)
           </span>
         </div>
 

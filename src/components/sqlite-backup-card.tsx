@@ -171,7 +171,7 @@ export function SqliteBackupCard() {
         <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
           <DatabaseBackup size={18} strokeWidth={1.75} color="#05386B" />
           <h3 style={{margin: 0, fontSize: '0.96rem', fontWeight: 700, color: '#0F172A'}}>
-            สำรองฐานข้อมูลอัตโนมัติลง Google Drive PC (Safe Snapshot)
+            1. ฐานข้อมูล SQLite และสำรองอัตโนมัติลง Google Drive PC
           </h3>
         </div>
         {data && (
@@ -220,10 +220,17 @@ export function SqliteBackupCard() {
         <HardDrive size={14} strokeWidth={1.75} color="#05386B" />
         <span>ฐานข้อมูลหลัก (ทำงานบนเครื่อง):</span>
         <code style={{fontSize: '0.78rem', color: '#05386B'}}>{data?.liveDbPath || '...'}</code>
-        <span style={{marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4, color: '#15803D', fontWeight: 600}}>
-          <ShieldCheck size={13} strokeWidth={1.75} />
-          ไม่ติดล็อก Google Drive
-        </span>
+        {data?.liveDbPath && /^(g:\\|.*my drive)/i.test(data.liveDbPath) ? (
+          <span style={{marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4, color: '#B45309', fontWeight: 600}}>
+            <AlertTriangle size={13} strokeWidth={1.75} />
+            แนะนำให้ฐานข้อมูลหลักอยู่บนไดรฟ์ในเครื่อง (F:)
+          </span>
+        ) : (
+          <span style={{marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4, color: '#15803D', fontWeight: 600}}>
+            <ShieldCheck size={13} strokeWidth={1.75} />
+            ไม่ติดล็อก Google Drive
+          </span>
+        )}
       </div>
 
       {notice && (
