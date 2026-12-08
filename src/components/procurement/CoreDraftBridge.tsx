@@ -1,10 +1,10 @@
 'use client';
 import type {CoreDraftController} from './hooks/useCoreDrafts';
-export function CoreDraftBridge({controller:c,disabled}:{controller:CoreDraftController;disabled:boolean}){
+export function CoreDraftBridge({controller:c,disabled,onRequestCreate}:{controller:CoreDraftController;disabled:boolean;onRequestCreate?:()=>void}){
   const busy=disabled||c.busy||c.loading;
   return <section className="pw-card pw-bridge" aria-label="ร่างหนังสือในระบบหลัก">
     <div className="pw-row pw-bridge-bar">
-      <button className="pw-primary" disabled={busy} onClick={()=>void c.saveSet()}>สร้าง/อัปเดตชุดร่างเอกสาร</button>
+      <button className="pw-primary" disabled={busy} onClick={()=>{if(onRequestCreate)onRequestCreate();else void c.saveSet();}}>สร้าง/อัปเดตชุดร่างเอกสาร</button>
       <span className="pw-bridge-count">เชื่อม <b>{c.links.length}/15</b> ฉบับ</span>
       <button disabled={busy} onClick={()=>void c.reload()}>โหลดรายการล่าสุด</button>
     </div>

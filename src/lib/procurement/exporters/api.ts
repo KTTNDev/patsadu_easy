@@ -5,6 +5,7 @@ import {AgencyConfigSchema, ProcurementCaseInputSchema} from '../schema';
 import {computeProcurementCase} from '../calculations';
 import {validateProcurementCase} from '../validator';
 import type {ValidationIssue} from '../types';
+import {fieldLabel} from '../workspace/model';
 
 export const exportRequestFields = {caseInput: ProcurementCaseInputSchema, agency: AgencyConfigSchema, allowExportWithErrors: z.boolean().default(false),density:z.enum(['normal','compact','tight']).optional()};
 export const PRIVATE_HEADERS = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'};
@@ -40,7 +41,17 @@ export function validatedCase(input: z.infer<z.ZodObject<typeof exportRequestFie
   return computed;
 }
 export function exportFailure(error: unknown) {
-  const issues: ValidationIssue[] = error instanceof ExportRequestError ? error.issues : error instanceof z.ZodError ? error.issues.map(issue => ({code: 'INVALID_INPUT', severity: 'ERROR', docIds: [], field: issue.path.join('.'), messageTh: issue.message})) : [{code: 'EXPORT_FAILED', severity: 'ERROR', docIds: [], messageTh: error instanceof Error ? error.message : 'ไม่สามารถส่งออกเอกสารได้'}];
+  const issues: ValidationIssue[] =
+    error instanceof ExportRequestError
+      ? error.issues
+      : error instanceof z.ZodError
+        ? error.issues.map(issue => {
+            const path = issue.path.join('.');
+            const label = path ? fieldLabel(path) : '';
+            const msg = label ? `${label}: ยังกรอกไม่ครบหรือรูปแบบไม่ถูกต้อง` : issue.message;
+            return {code: 'INVALID_INPUT', severity: 'ERROR', docIds: [], field: path, messageTh: msg};
+          })
+        : [{code: 'EXPORT_FAILED', severity: 'ERROR', docIds: [], messageTh: error instanceof Error ? error.message : 'ไม่สามารถส่งออกเอกสารได้'}];
   return Response.json({issues}, {status: error instanceof ExportRequestError ? error.status : 400, headers: PRIVATE_HEADERS});
 }
 export function contentDisposition(filename: string) {

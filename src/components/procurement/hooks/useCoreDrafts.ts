@@ -4,7 +4,7 @@ import type {SavedDraft} from '@/lib/document';
 import type {LinkedCoreDraft} from '@/lib/procurement/core/bindings';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
 import {procurementJson} from '@/lib/procurement/storage/client-request';
-import {appConfirm} from '@/components/ui/AppDialogProvider';
+import {appAlert,appConfirm} from '@/components/ui/AppDialogProvider';
 
 async function api(caseId:string,body?:unknown):Promise<LinkedCoreDraft[]>{
   return procurementJson<LinkedCoreDraft[]>('/api/procurement/core-drafts'+(body?'':`?caseId=${encodeURIComponent(caseId)}`),body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'},'เชื่อมร่างหนังสือไม่สำเร็จ',120000);
@@ -23,7 +23,18 @@ export function useCoreDrafts({caseId,disabled,flush,onBusy,onOpenDocument,onDra
     if(!caseId||disabled||lock.current)return;
     lock.current=true;setBusy(true);onBusy(true);setError('');setMessage('');
     try{const version=await flush();if(!version)throw Error('กรุณาบันทึกข้อมูลหลักของงานก่อนสร้างร่าง');await action(caseId,version);}
-    catch(e){setError(e instanceof Error?e.message:String(e));}
+    catch(e){
+      const msg=e instanceof Error?e.message:String(e);
+      setError(msg);
+      const parts=msg.split(/;\s*/).map(s=>s.trim()).filter(Boolean);
+      void appAlert({
+        title:'ไม่สามารถสร้างหรือเปิดชุดร่างเอกสารได้',
+        description:'ระบบพบปัญหาที่ต้องแก้ไขก่อนสร้างชุดร่างเอกสารดังนี้',
+        warnings:parts.length?parts.map((p,idx)=>`${idx+1}. ${p}`):[msg],
+        variant:'danger',
+        confirmLabel:'รับทราบ',
+      });
+    }
     finally{lock.current=false;setBusy(false);onBusy(false);}
   }
   async function saveSet(){await perform(async(id,version)=>{

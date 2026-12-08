@@ -12,19 +12,26 @@ import type {AgencyConfig, ProcurementCaseInput, ValidationIssue} from '../types
 export const SIGNATORIES = {procurementOfficer:'ผู้เสนอ',divisionDirector:'ผู้อำนวยการกอง',municipalClerk:'ปลัด / ผู้ปฏิบัติราชการแทน',mayor:'นายก / ผู้ปฏิบัติราชการแทน'} as const;
 const blankPerson = (id:string) => ({id,fullName:'',position:''});
 const draftPerson = PersonSchema.extend({fullName:z.string(),position:z.string()});
-const draftEntry = z.object({runningNo:z.string().regex(/^\d*$/).optional(),date:z.string().optional()});
+const cleanDigits = (maxLen?: number) => (v: unknown) => {
+  if (typeof v !== 'string') return v;
+  const normalized = v
+    .replace(/[๐-๙]/g, d => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(d)))
+    .replace(/[\s-]+/g, '');
+  return maxLen ? normalized.slice(0, maxLen) : normalized;
+};
+const draftEntry = z.object({runningNo:z.preprocess(cleanDigits(),z.string().regex(/^\d*$/)).optional(),date:z.string().optional()});
 const blankOrDate = z.string().refine(s=>!s||/^\d{4}-\d{2}-\d{2}$/.test(s));
 export const DraftCaseSchema = ProcurementCaseInputSchema.extend({
   purposeText:z.string(),projectTitleShort:z.string().optional(),
   budgetLine:BudgetLineSchema.extend({planName:z.string(),workName:z.string(),categoryGroup:z.string(),categoryType:z.string()}),
-  vendor:VendorSchema.extend({shopName:z.string(),contactPersonName:z.string(),address:z.string(),phone:z.string(),taxId:z.string().regex(/^\d{0,13}$/),smeExpiryDate:blankOrDate.optional()}),
+  vendor:VendorSchema.extend({shopName:z.string(),contactPersonName:z.string(),address:z.string(),phone:z.string(),taxId:z.preprocess(cleanDigits(13),z.string().regex(/^\d{0,13}$/)),smeExpiryDate:blankOrDate.optional()}),
   items:z.array(z.object({id:z.string().min(1),description:z.string(),quantity:z.number().finite().nonnegative(),unit:z.string(),unitPrice:z.number().finite().nonnegative()})).max(1000),
   inspectors:z.array(z.object({personId:z.string().optional(),fullName:z.string(),position:z.string(),role:z.enum(['INSPECTOR','CHAIRPERSON','MEMBER'])})).max(3),
   signatories:z.object({procurementOfficer:draftPerson,divisionDirector:draftPerson,municipalClerk:draftPerson,mayor:draftPerson}),
   docs:z.object({
     ...Object.fromEntries(MEMO_TRACK.map(k=>[k,draftEntry])) as Record<typeof MEMO_TRACK[number],typeof draftEntry>,
     doc6_2_inspectorOrder:draftEntry.extend({yearBE:z.number().optional()}),
-    doc8_winnerAnnouncement:z.object({registryLogNo:z.string().regex(/^\d*$/).optional(),date:blankOrDate.optional()}),
+    doc8_winnerAnnouncement:z.object({registryLogNo:z.preprocess(cleanDigits(),z.string().regex(/^\d*$/)).optional(),date:blankOrDate.optional()}),
     doc9_contractNotice:draftEntry,doc10_purchaseOrder:draftEntry.extend({fiscalYearBE:z.number().optional()}),
     laasPurchaseReportNo:z.string().optional(),laasContractNo:z.string().optional(),laasDate:blankOrDate.optional(),egpProjectNo:z.string().optional(),inspectionControlNo:z.string().optional(),
   }),
@@ -129,7 +136,13 @@ export const TIMELINE = [
 export type TimelineKey = typeof TIMELINE[number][1];
 export function cleanForExport(input:DraftCase):unknown {
   // Optional blanks are omitted, never replaced with fake dates or numbers.
-  const clean=(v:unknown):unknown=>Array.isArray(v)?v.map(clean):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k,val])=>val!==''||!['date','runningNo','registryLogNo','laasDate','laasPurchaseReportNo','laasContractNo','egpProjectNo','inspectionControlNo','deliveryDate','smeExpiryDate','projectTitleShort','warrantyText'].includes(k)).map(([k,val])=>[k,clean(val)])):v;
+  const normalizeField = (k: string, val: unknown): unknown => {
+    if (typeof val === 'string' && (k === 'taxId' || k === 'runningNo' || k === 'registryLogNo')) {
+      return val.replace(/[๐-๙]/g, d => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(d))).replace(/[\s-]+/g, '');
+    }
+    return val;
+  };
+  const clean=(v:unknown):unknown=>Array.isArray(v)?v.map(clean):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,val])=>[k,normalizeField(k,val)]).filter(([k,val])=>val!==''||!['date','runningNo','registryLogNo','laasDate','laasPurchaseReportNo','laasContractNo','egpProjectNo','inspectionControlNo','deliveryDate','smeExpiryDate','projectTitleShort','warrantyText'].includes(String(k))).map(([k,val])=>[k,clean(val)])):v;
   return clean(input);
 }
 export function evaluateDraft(input:DraftCase){
@@ -141,7 +154,8 @@ export function evaluateDraft(input:DraftCase){
     const generated=new Set(buildBinderManifest(computed).filter(r=>r.source==='GENERATED').map(r=>String(r.docId)));
     for(const [docId,key] of TIMELINE)if(generated.has(docId)||['6.2','10'].includes(docId)){
       const row=input.docs[key],number='registryLogNo' in row?row.registryLogNo:('runningNo' in row?row.runningNo:undefined);
-      for(const [field,value] of [['date',row.date],['runningNo',number]])if(!value)issues.push({code:'MISSING_REFERENCE',severity:'ERROR',docIds:[docId],field:`docs.${key}.${key==='doc8_winnerAnnouncement'&&field==='runningNo'?'registryLogNo':field}`,messageTh:`เอกสาร ${docId} ยังไม่ระบุ${field==='date'?'วันที่':'เลขที่ / เลขทะเบียน'}`});
+      const checks:Array<[string,string|undefined]> = key==='doc8_winnerAnnouncement' ? [['date',row.date]] : [['date',row.date],['runningNo',number]];
+      for(const [field,value] of checks)if(!value)issues.push({code:'MISSING_REFERENCE',severity:'ERROR',docIds:[docId],field:`docs.${key}.${field}`,messageTh:`เอกสาร ${docId} ยังไม่ระบุ${field==='date'?'วันที่':'เลขที่ / เลขทะเบียน'}`});
     }
     if(!input.docs.doc6_2_inspectorOrder.yearBE)issues.push({code:'MISSING_REFERENCE',severity:'ERROR',docIds:['6.2'],field:'docs.doc6_2_inspectorOrder.yearBE',messageTh:'กรอกปี พ.ศ. ของคำสั่งแต่งตั้งผู้ตรวจรับ'});
     if(!input.docs.doc10_purchaseOrder.fiscalYearBE)issues.push({code:'MISSING_REFERENCE',severity:'ERROR',docIds:['10'],field:'docs.doc10_purchaseOrder.fiscalYearBE',messageTh:'กรอกปีงบประมาณของใบสั่งซื้อ / จ้าง'});
