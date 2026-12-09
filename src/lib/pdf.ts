@@ -10,7 +10,7 @@ import { appendixSources, validateAppendixImages } from "./appendix";
 import {PDFDocument} from 'pdf-lib';
 import {normalizeThaiCMaps} from './procurement/exporters/pdf/thai-cmap';
 import {resolveDraftTokensWithLiveCase} from './cases/server-context';
-async function renderDraftWithBrowser(browser: Browser, rawDraft: Draft, options: {minutesPart?: MinutesPartFilter} = {}) {
+export async function renderDraftWithBrowser(browser: Browser, rawDraft: Draft, options: {minutesPart?: MinutesPartFilter} = {}) {
   const draft = rawDraft.caseFolderSource ? resolveDraftTokensWithLiveCase(rawDraft) : rawDraft;
   validateAppendixImages(draft);
   const sources=appendixSources(draft);

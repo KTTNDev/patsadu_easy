@@ -169,7 +169,7 @@ async function attachedPages(page: Page, draft: Draft): Promise<WordPage[]> {
   return result;
 }
 
-async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options: {highlightBlanks?: boolean; minutesPart?: MinutesPartFilter} = {}): Promise<Buffer> {
+export async function renderWordWithBrowser(browser: Browser, rawDraft: Draft, options: {highlightBlanks?: boolean; minutesPart?: MinutesPartFilter} = {}): Promise<Buffer> {
   const draft = rawDraft.caseFolderSource ? resolveDraftTokensWithLiveCase(rawDraft, options) : rawDraft;
   validateAppendixImages(draft);validateAttachments(draft);
   const assets=documentAssets();

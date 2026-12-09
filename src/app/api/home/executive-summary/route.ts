@@ -163,25 +163,52 @@ export async function GET() {
     // non-fatal
   }
 
-  // 5. Inventory
+  // 5. Inventory (prefer live inventory_domain_state, fallback to legacy inventory_items)
   let invTotal = 0;
   let invLow = 0;
   try {
-    const hasInv = !!c
-      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_items'")
+    const hasDomainInv = !!c
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_domain_state'")
       .get();
-    if (hasInv) {
-      const rows = c.prepare('SELECT data FROM inventory_items').all() as Array<{data: string}>;
-      invTotal = rows.length;
-      for (const r of rows) {
-        const item = JSON.parse(String(r.data)) as {
-          quantity?: number;
-          minStock?: number;
-          reorderPoint?: number;
+    if (hasDomainInv) {
+      const row = c.prepare('SELECT data FROM inventory_domain_state LIMIT 1').get() as
+        | {data?: string}
+        | undefined;
+      if (row?.data) {
+        const state = JSON.parse(String(row.data)) as {
+          materials?: Array<{id: string; minStock?: number; reorderPoint?: number; active?: boolean}>;
+          batches?: Array<{materialId: string; remainingQty?: number}>;
         };
-        const qty = Number(item.quantity ?? 0);
-        const min = Number(item.minStock ?? item.reorderPoint ?? 0);
-        if (min > 0 && qty <= min) invLow += 1;
+        const mats = (state.materials ?? []).filter(m => m.active !== false);
+        const qtyByMat = new Map<string, number>();
+        for (const b of state.batches ?? []) {
+          qtyByMat.set(b.materialId, (qtyByMat.get(b.materialId) ?? 0) + (Number(b.remainingQty) || 0));
+        }
+        invTotal = mats.length;
+        for (const m of mats) {
+          const qty = qtyByMat.get(m.id) ?? 0;
+          const min = Number(m.minStock ?? m.reorderPoint ?? 0);
+          if (qty <= 0 || (min > 0 && qty <= min)) invLow += 1;
+        }
+      }
+    }
+    if (invTotal === 0) {
+      const hasInv = !!c
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_items'")
+        .get();
+      if (hasInv) {
+        const rows = c.prepare('SELECT data FROM inventory_items').all() as Array<{data: string}>;
+        invTotal = rows.length;
+        for (const r of rows) {
+          const item = JSON.parse(String(r.data)) as {
+            quantity?: number;
+            minStock?: number;
+            reorderPoint?: number;
+          };
+          const qty = Number(item.quantity ?? 0);
+          const min = Number(item.minStock ?? item.reorderPoint ?? 0);
+          if (min > 0 && qty <= min) invLow += 1;
+        }
       }
     }
   } catch {

@@ -4,8 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {readAttachment} from '../attachments';
 import {db, readDraft} from '../db';
-import {renderPdf} from '../pdf';
-import {renderWord} from '../word';
+import {createSharedMirrorRenderer, runWithConcurrency} from '../shared-mirror-renderer';
 import {sqliteCaseRepository} from './server-context';
 import type {CaseFolder, CaseItem} from './types';
 
@@ -167,6 +166,8 @@ export async function mirrorCaseFoldersToDisk(
   const folderPaths: string[] = [];
   const c = db();
 
+  const shared = createSharedMirrorRenderer();
+  try {
   for (const folder of targets) {
     const {fiscalYearBE, segments} = buildHierarchySegments(folder, folderMap);
     const folderDir = path.join(baseDir, `ปีงบประมาณ ${fiscalYearBE}`, ...segments);
@@ -183,6 +184,7 @@ export async function mirrorCaseFoldersToDisk(
       '------------------------------------------------------------',
     ];
 
+    const pendingCoreJobs: Array<() => Promise<void>> = [];
     for (let idx = 0; idx < orderedItems.length; idx++) {
       const item = orderedItems[idx]!;
       const numPrefix = String(idx + 1).padStart(2, '0');
@@ -210,54 +212,77 @@ export async function mirrorCaseFoldersToDisk(
 
           tocLines.push(`${numPrefix}. ${draft.subject || 'เอกสารราชการ'} [เอกสาร Core v${draft.version}]`);
 
-          if (options.includeWord) {
-            const wordPath = path.join(folderDir, wordFile);
-            if (sameVersion && prev.wordFile === wordFile && fs.existsSync(wordPath)) {
-              filesSkipped += 1;
-            } else {
-              const bytes = await renderWord(draft);
-              atomicWrite(wordPath, Buffer.from(bytes));
-              filesWritten += 1;
-              if (prev.wordFile && prev.wordFile !== wordFile) {
-                const oldWord = path.join(folderDir, prev.wordFile);
-                if (fs.existsSync(oldWord)) {
-                  try {
-                    fs.unlinkSync(oldWord);
-                  } catch {
-                    // ignore
-                  }
-                }
-              }
-            }
-          }
+          const needWord =
+            options.includeWord &&
+            !(sameVersion && prev.wordFile === wordFile && fs.existsSync(path.join(folderDir, wordFile)));
+          const needPdf =
+            options.includePdf &&
+            !(sameVersion && prev.pdfFile === pdfFile && fs.existsSync(path.join(folderDir, pdfFile)));
 
-          if (options.includePdf) {
-            const pdfPath = path.join(folderDir, pdfFile);
-            if (sameVersion && prev.pdfFile === pdfFile && fs.existsSync(pdfPath)) {
-              filesSkipped += 1;
-            } else {
-              const bytes = await renderPdf(draft);
-              atomicWrite(pdfPath, Buffer.from(bytes));
-              filesWritten += 1;
-              if (prev.pdfFile && prev.pdfFile !== pdfFile) {
-                const oldPdf = path.join(folderDir, prev.pdfFile);
-                if (fs.existsSync(oldPdf)) {
-                  try {
-                    fs.unlinkSync(oldPdf);
-                  } catch {
-                    // ignore
-                  }
-                }
-              }
-            }
-          }
+          if (options.includeWord && !needWord) filesSkipped += 1;
+          if (options.includePdf && !needPdf) filesSkipped += 1;
 
-          meta.items[item.id] = {
-            version: draft.version,
-            updatedAt: draft.updatedAt,
-            wordFile: options.includeWord ? wordFile : prev.wordFile,
-            pdfFile: options.includePdf ? pdfFile : prev.pdfFile,
-          };
+          if (needWord || needPdf) {
+            pendingCoreJobs.push(async () => {
+              try {
+                await Promise.all([
+                  needWord
+                    ? shared.renderWord(draft).then(bytes => {
+                        const wordPath = path.join(folderDir, wordFile);
+                        atomicWrite(wordPath, Buffer.from(bytes));
+                        filesWritten += 1;
+                        if (prev.wordFile && prev.wordFile !== wordFile) {
+                          const oldWord = path.join(folderDir, prev.wordFile);
+                          if (fs.existsSync(oldWord)) {
+                            try {
+                              fs.unlinkSync(oldWord);
+                            } catch {
+                              // ignore
+                            }
+                          }
+                        }
+                      })
+                    : Promise.resolve(),
+                  needPdf
+                    ? shared.renderPdf(draft).then(bytes => {
+                        const pdfPath = path.join(folderDir, pdfFile);
+                        atomicWrite(pdfPath, Buffer.from(bytes));
+                        filesWritten += 1;
+                        if (prev.pdfFile && prev.pdfFile !== pdfFile) {
+                          const oldPdf = path.join(folderDir, prev.pdfFile);
+                          if (fs.existsSync(oldPdf)) {
+                            try {
+                              fs.unlinkSync(oldPdf);
+                            } catch {
+                              // ignore
+                            }
+                          }
+                        }
+                      })
+                    : Promise.resolve(),
+                ]);
+                meta.items[item.id] = {
+                  version: draft.version,
+                  updatedAt: draft.updatedAt,
+                  wordFile: options.includeWord ? wordFile : prev.wordFile,
+                  pdfFile: options.includePdf ? pdfFile : prev.pdfFile,
+                };
+              } catch (err) {
+                errors.push({
+                  folder: folder.title,
+                  item: `#${numPrefix} ${draft.subject || ''}`.trim(),
+                  message: err instanceof Error ? err.message : 'ส่งออกเอกสารไม่สำเร็จ',
+                });
+              }
+            });
+          } else {
+            meta.items[item.id] = {
+              version: draft.version,
+              updatedAt: draft.updatedAt,
+              wordFile: options.includeWord ? wordFile : prev.wordFile,
+              pdfFile: options.includePdf ? pdfFile : prev.pdfFile,
+            };
+          }
         } else if (item.kind === 'EXTERNAL_FILE_SLOT' && options.includeExternal) {
           tocLines.push(`${numPrefix}. ${item.title} [ไฟล์แนบภายนอก]`);
           if (!item.attachmentId) continue;
@@ -315,8 +340,12 @@ export async function mirrorCaseFoldersToDisk(
       }
     }
 
+    await runWithConcurrency(pendingCoreJobs, 3, job => job());
     atomicWrite(path.join(folderDir, '00_สารบัญแฟ้มงาน.txt'), tocLines.join('\r\n') + '\r\n');
     writeMeta(folderDir, meta);
+  }
+  } finally {
+    await shared.close();
   }
 
   return {

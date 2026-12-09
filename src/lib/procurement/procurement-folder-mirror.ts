@@ -3,8 +3,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {readAttachment} from '../attachments';
-import {renderPdf} from '../pdf';
-import {renderWord} from '../word';
+import {createSharedMirrorRenderer, runWithConcurrency} from '../shared-mirror-renderer';
 import {listCoreDraftBindings} from './core/bindings';
 import {sqliteRepository} from './storage/sqlite';
 import {
@@ -125,6 +124,8 @@ export async function mirrorProcurementCasesToDisk(
   const errors: ProcurementMirrorResult['errors'] = [];
   const folderPaths: string[] = [];
 
+  const shared = createSharedMirrorRenderer();
+  try {
   for (const rec of targets) {
     const ci = rec.caseInput;
     const fy = deriveCaseFiscalYear(rec);
@@ -167,6 +168,7 @@ export async function mirrorProcurementCasesToDisk(
       tocLines.push('(ยังไม่ได้กดสร้างร่างเอกสาร Core ในงานนี้)');
     }
 
+    const pendingCoreJobs: Array<() => Promise<void>> = [];
     for (const link of links) {
       if (!link.draft) continue;
       const draft = link.draft;
@@ -180,63 +182,79 @@ export async function mirrorProcurementCasesToDisk(
 
       tocLines.push(`${link.doc_id}. ${draft.subject || 'เอกสาร'} [v${draft.version}]`);
 
-      try {
-        if (options.includeWord) {
-          const wordPath = path.join(caseDir, wordFile);
-          if (sameVersion && prev.wordFile === wordFile && fs.existsSync(wordPath)) {
-            filesSkipped += 1;
-          } else {
-            const bytes = await renderWord(draft);
-            atomicWrite(wordPath, Buffer.from(bytes));
-            filesWritten += 1;
-            if (prev.wordFile && prev.wordFile !== wordFile) {
-              const oldWord = path.join(caseDir, prev.wordFile);
-              if (fs.existsSync(oldWord)) {
-                try {
-                  fs.unlinkSync(oldWord);
-                } catch {
-                  // ignore
-                }
-              }
-            }
-          }
-        }
+      const needWord =
+        options.includeWord &&
+        !(sameVersion && prev.wordFile === wordFile && fs.existsSync(path.join(caseDir, wordFile)));
+      const needPdf =
+        options.includePdf &&
+        !(sameVersion && prev.pdfFile === pdfFile && fs.existsSync(path.join(caseDir, pdfFile)));
 
-        if (options.includePdf) {
-          const pdfPath = path.join(caseDir, pdfFile);
-          if (sameVersion && prev.pdfFile === pdfFile && fs.existsSync(pdfPath)) {
-            filesSkipped += 1;
-          } else {
-            const bytes = await renderPdf(draft);
-            atomicWrite(pdfPath, Buffer.from(bytes));
-            filesWritten += 1;
-            if (prev.pdfFile && prev.pdfFile !== pdfFile) {
-              const oldPdf = path.join(caseDir, prev.pdfFile);
-              if (fs.existsSync(oldPdf)) {
-                try {
-                  fs.unlinkSync(oldPdf);
-                } catch {
-                  // ignore
-                }
-              }
-            }
-          }
-        }
+      if (options.includeWord && !needWord) filesSkipped += 1;
+      if (options.includePdf && !needPdf) filesSkipped += 1;
 
+      if (needWord || needPdf) {
+        pendingCoreJobs.push(async () => {
+          try {
+            await Promise.all([
+              needWord
+                ? shared.renderWord(draft).then(bytes => {
+                    const wordPath = path.join(caseDir, wordFile);
+                    atomicWrite(wordPath, Buffer.from(bytes));
+                    filesWritten += 1;
+                    if (prev.wordFile && prev.wordFile !== wordFile) {
+                      const oldWord = path.join(caseDir, prev.wordFile);
+                      if (fs.existsSync(oldWord)) {
+                        try {
+                          fs.unlinkSync(oldWord);
+                        } catch {
+                          // ignore
+                        }
+                      }
+                    }
+                  })
+                : Promise.resolve(),
+              needPdf
+                ? shared.renderPdf(draft).then(bytes => {
+                    const pdfPath = path.join(caseDir, pdfFile);
+                    atomicWrite(pdfPath, Buffer.from(bytes));
+                    filesWritten += 1;
+                    if (prev.pdfFile && prev.pdfFile !== pdfFile) {
+                      const oldPdf = path.join(caseDir, prev.pdfFile);
+                      if (fs.existsSync(oldPdf)) {
+                        try {
+                          fs.unlinkSync(oldPdf);
+                        } catch {
+                          // ignore
+                        }
+                      }
+                    }
+                  })
+                : Promise.resolve(),
+            ]);
+            meta.items[key] = {
+              version: draft.version,
+              updatedAt: draft.updatedAt,
+              wordFile: options.includeWord ? wordFile : prev.wordFile,
+              pdfFile: options.includePdf ? pdfFile : prev.pdfFile,
+            };
+          } catch (err) {
+            errors.push({
+              caseTitle: title,
+              item: `เอกสาร ${link.doc_id}`,
+              message: err instanceof Error ? err.message : 'ส่งออกเอกสารไม่สำเร็จ',
+            });
+          }
+        });
+      } else {
         meta.items[key] = {
           version: draft.version,
           updatedAt: draft.updatedAt,
           wordFile: options.includeWord ? wordFile : prev.wordFile,
           pdfFile: options.includePdf ? pdfFile : prev.pdfFile,
         };
-      } catch (err) {
-        errors.push({
-          caseTitle: title,
-          item: `เอกสาร ${link.doc_id}`,
-          message: err instanceof Error ? err.message : 'ส่งออกเอกสารไม่สำเร็จ',
-        });
       }
     }
+    await runWithConcurrency(pendingCoreJobs, 3, job => job());
 
     // 2. Uploaded External Files (quotations, invoices, SME certs, e-LAAS PDFs)
     if (options.includeExternal && rec.externalFiles.length > 0) {
@@ -278,6 +296,9 @@ export async function mirrorProcurementCasesToDisk(
 
     atomicWrite(path.join(caseDir, '00_สารบัญงานจัดซื้อจัดจ้าง.txt'), tocLines.join('\r\n') + '\r\n');
     writeMeta(caseDir, meta);
+  }
+  } finally {
+    await shared.close();
   }
 
   return {

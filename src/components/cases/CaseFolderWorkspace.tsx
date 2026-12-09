@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
+import {useGlobalSyncStatus} from '@/lib/sync-status-store';
 import {appConfirm} from '@/components/ui/AppDialogProvider';
 import {statusLabels, type SavedDraft} from '@/lib/document';
 import {template, type DocumentType} from '@/lib/templates';
@@ -138,6 +139,7 @@ export function CaseFolderWorkspace({
   onOpenDocument,
   onDirtyChange,
 }: Props) {
+  const syncStatus = useGlobalSyncStatus();
   const [folder, setFolder] = useState<CaseFolder>(initialFolder);
   const [baseline, setBaseline] = useState<string>(() => JSON.stringify(initialFolder));
   const [selectedItemId, setSelectedItemId] = useState<string | null>(
@@ -844,11 +846,12 @@ export function CaseFolderWorkspace({
           <button
             type="button"
             className="cf-btn cf-btn-primary cf-btn-xs"
-            disabled={isBusy}
+            disabled={isBusy || syncStatus.syncing}
+            title={syncStatus.syncing ? 'กำลังซิงก์โฟลเดอร์อยู่ รอซิงก์เสร็จก่อนบันทึก' : undefined}
             onClick={() => void handleSave()}
           >
             <Save size={13} />
-            {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+            {syncStatus.syncing ? 'รอซิงก์เสร็จ…' : busy ? 'กำลังบันทึก…' : 'บันทึก'}
           </button>
         </div>
       </header>

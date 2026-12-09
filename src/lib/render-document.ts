@@ -506,7 +506,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .document-table.plan-table{margin:4pt 0 6pt;font-size:13.5pt;line-height:1.12;border-color:#111}.document-table.plan-table th,.document-table.plan-table td{border:1px solid #111;padding:3pt 4pt;vertical-align:top}.document-table.plan-table th{background:#ffffff;font-weight:700;text-align:center;vertical-align:middle}
   .plan-table .plan-no{text-align:center;vertical-align:top}.plan-table .plan-money{text-align:right;white-space:nowrap}.plan-table .plan-agency{text-align:center}.plan-table .plan-banner{font-weight:400;padding:2.5pt 5pt}.plan-table .plan-banner-tag{font-weight:700;text-decoration:underline;text-underline-offset:2pt}
   .plan-table .plan-summary-row td{font-weight:700}.plan-table .plan-summary-label{text-align:center}
-  .plan-note{margin:4pt 0 0;font-size:14.5pt;line-height:1.2;text-indent:0}
+  .plan-note{margin:8pt 0 0;font-size:14pt;line-height:1.25;text-indent:0;display:block;clear:both;padding-bottom:2pt}
   ${torFooterReserveMm?`.tor-document .content{height:${240-torFooterReserveMm}mm}.tor-document .page:first-child .content,.tor-document .counterpart-first-page .content{height:${(d.firstPageTop==='25'?240:250)-torFooterReserveMm}mm}`:''}
   ${procurement?procurementLayoutStyles:''}
   ${procurement&&d.layout==='procurement-po'?`.procurement-po:not(.procurement-multipage) .page:first-child .content,.procurement-po:not(.procurement-multipage) .counterpart-first-page .content{height:${d.firstPageTop==='25'?252:262}mm}`:''}
