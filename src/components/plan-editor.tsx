@@ -1,5 +1,6 @@
 'use client';
 
+import {useState} from 'react';
 import {Copy, Plus, Trash2} from 'lucide-react';
 import type {Draft} from '@/lib/document';
 import {
@@ -13,6 +14,20 @@ import {
   type PlanItem,
   type PlanRowData,
 } from '@/lib/plan-defaults';
+import {
+  ALL_WORK_PLANS,
+  CHALONG_STRATEGIES,
+  NATIONAL_STRATEGIES,
+  NESDP13_MILESTONES,
+  PHUKET_LOCAL_STRATEGIES,
+  PHUKET_PROVINCE_STRATEGIES,
+  SDG_GOALS,
+  matchChalongStrategy,
+  matchLocalProvinceId,
+  matchNationalId,
+  matchNesdpId,
+  matchProvinceId,
+} from '@/lib/plan-strategies';
 
 type PatchFn = (patch: Partial<Draft>) => void;
 
@@ -30,7 +45,121 @@ const pillStyle = (active: boolean): React.CSSProperties => ({
 export function PlanHeaderEditor({draft, onChange}: {draft: Draft; onChange: PatchFn}) {
   const pd = draft.planDoc;
   const isP03 = pd.formKind === 'p03';
+  const [showAllOptions, setShowAllOptions] = useState(false);
   const patchPlan = (patch: Partial<PlanDoc>) => onChange({planDoc: {...pd, ...patch}});
+
+  const natId = matchNationalId(pd.nationalStrategy);
+  const nesdpId = matchNesdpId(pd.nesdpMilestone);
+  const provId = matchProvinceId(pd.provinceStrategy);
+  const localProvId = matchLocalProvinceId(pd.localProvinceStrategy);
+  const chalongMatch = matchChalongStrategy(pd.municipalityStrategy);
+
+  const filteredNesdp = !showAllOptions && natId
+    ? NESDP13_MILESTONES.filter(m => m.nationalIds.includes(natId))
+    : NESDP13_MILESTONES;
+
+  const filteredSdgs = !showAllOptions && (nesdpId || natId)
+    ? SDG_GOALS.filter(g => {
+        if (nesdpId) return g.nesdpIds.includes(nesdpId);
+        return natId ? g.nationalIds.includes(natId) : true;
+      })
+    : SDG_GOALS;
+
+  const filteredProvince = !showAllOptions && natId
+    ? PHUKET_PROVINCE_STRATEGIES.filter(p => p.nationalIds.includes(natId))
+    : PHUKET_PROVINCE_STRATEGIES;
+
+  const filteredLocalProvince = !showAllOptions && (provId || natId)
+    ? PHUKET_LOCAL_STRATEGIES.filter(lp => {
+        const matchNat = !natId || lp.nationalIds.includes(natId);
+        const matchProv = !provId || lp.provinceIds.includes(provId);
+        return matchNat && matchProv;
+      })
+    : PHUKET_LOCAL_STRATEGIES;
+
+  const filteredChalong = !showAllOptions && (localProvId || natId)
+    ? CHALONG_STRATEGIES.filter(cs => {
+        const matchLocal = !localProvId || cs.localProvinceIds.includes(localProvId);
+        const matchNat = !natId || cs.nationalIds.includes(natId);
+        return matchLocal && matchNat;
+      })
+    : CHALONG_STRATEGIES;
+
+  const filteredSubStrategies = !showAllOptions && chalongMatch
+    ? chalongMatch.subStrategies
+    : Array.from(new Set(CHALONG_STRATEGIES.flatMap(s => s.subStrategies)));
+
+  const filteredWorkPlans = !showAllOptions && chalongMatch
+    ? chalongMatch.workPlans
+    : ALL_WORK_PLANS;
+
+  function handleSelectNational(val: string) {
+    const nextNat = matchNationalId(val);
+    const patch: Partial<PlanDoc> = {nationalStrategy: val};
+    if (nextNat && !showAllOptions) {
+      const validNesdp = NESDP13_MILESTONES.filter(m => m.nationalIds.includes(nextNat));
+      if (pd.nesdpMilestone && !validNesdp.some(m => m.label === pd.nesdpMilestone)) {
+        patch.nesdpMilestone = '';
+      }
+      const validSdgs = SDG_GOALS.filter(g => g.nationalIds.includes(nextNat));
+      if (pd.sdgGoal && !validSdgs.some(g => g.label === pd.sdgGoal)) {
+        patch.sdgGoal = '';
+      }
+      const validProv = PHUKET_PROVINCE_STRATEGIES.filter(p => p.nationalIds.includes(nextNat));
+      if (pd.provinceStrategy && !validProv.some(p => p.label === pd.provinceStrategy)) {
+        patch.provinceStrategy = '';
+      }
+      const validLocal = PHUKET_LOCAL_STRATEGIES.filter(lp => lp.nationalIds.includes(nextNat));
+      if (pd.localProvinceStrategy && !validLocal.some(lp => lp.label === pd.localProvinceStrategy)) {
+        patch.localProvinceStrategy = '';
+      }
+      const validChalong = CHALONG_STRATEGIES.filter(cs => cs.nationalIds.includes(nextNat));
+      if (pd.municipalityStrategy && !validChalong.some(cs => cs.label === pd.municipalityStrategy)) {
+        patch.municipalityStrategy = '';
+        patch.strategySub = '';
+        patch.workPlan = '';
+      }
+    }
+    patchPlan(patch);
+  }
+
+  function handleSelectNesdp(val: string) {
+    const nextNesdp = matchNesdpId(val);
+    const patch: Partial<PlanDoc> = {nesdpMilestone: val};
+    if (nextNesdp && !showAllOptions) {
+      const validSdgs = SDG_GOALS.filter(g => g.nesdpIds.includes(nextNesdp));
+      if (pd.sdgGoal && !validSdgs.some(g => g.label === pd.sdgGoal)) {
+        patch.sdgGoal = '';
+      }
+    }
+    patchPlan(patch);
+  }
+
+  function handleSelectProvince(val: string) {
+    const nextProv = matchProvinceId(val);
+    const patch: Partial<PlanDoc> = {provinceStrategy: val};
+    if (nextProv && !showAllOptions) {
+      const validLocal = PHUKET_LOCAL_STRATEGIES.filter(lp => lp.provinceIds.includes(nextProv));
+      if (pd.localProvinceStrategy && !validLocal.some(lp => lp.label === pd.localProvinceStrategy)) {
+        patch.localProvinceStrategy = '';
+      }
+    }
+    patchPlan(patch);
+  }
+
+  function handleSelectChalong(val: string) {
+    const nextChalong = matchChalongStrategy(val);
+    const patch: Partial<PlanDoc> = {municipalityStrategy: val};
+    if (nextChalong && !showAllOptions) {
+      if (pd.strategySub && !nextChalong.subStrategies.includes(pd.strategySub)) {
+        patch.strategySub = nextChalong.subStrategies[0] || '';
+      }
+      if (pd.workPlan && !nextChalong.workPlans.includes(pd.workPlan)) {
+        patch.workPlan = nextChalong.workPlans[0] || '';
+      }
+    }
+    patchPlan(patch);
+  }
 
   function switchFormKind(kind: PlanFormKind) {
     if (kind === pd.formKind) return;
@@ -134,57 +263,196 @@ export function PlanHeaderEditor({draft, onChange}: {draft: Draft; onChange: Pat
 
       {!isP03 ? (
         <>
+          <div
+            className="wide"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
+              padding: '6px 10px',
+              borderRadius: 8,
+              background: '#EEF2F6',
+              border: '1px solid #CBD5E1',
+              fontSize: 12.5,
+              color: '#334155',
+            }}
+          >
+            <strong>ความเชื่อมโยงยุทธศาสตร์ ก. – จ. (กรองรายการที่สอดคล้องอัตโนมัติ)</strong>
+            <label style={{display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0, cursor: 'pointer', fontSize: 12}}>
+              <input
+                type="checkbox"
+                checked={showAllOptions}
+                onChange={e => setShowAllOptions(e.target.checked)}
+                style={{width: 14, height: 14, margin: 0}}
+              />
+              แสดงตัวเลือกทั้งหมด (ไม่กรอง)
+            </label>
+          </div>
+
           <label className="wide">
             ก. ยุทธศาสตร์ชาติ 20 ปี ยุทธศาสตร์ที่
+            <select
+              value={NATIONAL_STRATEGIES.some(o => o.label === pd.nationalStrategy) ? pd.nationalStrategy : ''}
+              onChange={e => {
+                if (e.target.value) handleSelectNational(e.target.value);
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกยุทธศาสตร์ชาติ 20 ปี (6 ด้าน) --</option>
+              {NATIONAL_STRATEGIES.map(o => (
+                <option key={o.id} value={o.label}>{o.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.nationalStrategy}
-              onChange={e => patchPlan({nationalStrategy: e.target.value})}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
+              onChange={e => handleSelectNational(e.target.value)}
             />
           </label>
+
           <label className="wide">
-            ข. แผนพัฒนาเศรษฐกิจและสังคมแห่งชาติ ฉบับที่ 13 หมุดหมายที่
+            ข. แผนพัฒนาเศรษฐกิจและสังคมแห่งชาติ ฉบับที่ 13 หมุดหมายที่{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredNesdp.length}/{NESDP13_MILESTONES.length} หมุดหมายที่เกี่ยวข้อง)
+            </span>
+            <select
+              value={filteredNesdp.some(o => o.label === pd.nesdpMilestone) ? pd.nesdpMilestone : ''}
+              onChange={e => {
+                if (e.target.value) handleSelectNesdp(e.target.value);
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกหมุดหมายแผนฯ 13 ที่สอดคล้อง --</option>
+              {filteredNesdp.map(o => (
+                <option key={o.id} value={o.label}>{o.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.nesdpMilestone}
-              onChange={e => patchPlan({nesdpMilestone: e.target.value})}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
+              onChange={e => handleSelectNesdp(e.target.value)}
             />
           </label>
+
           <label className="wide">
-            ค. Sustainable Development Goals : SDGs เป้าหมายที่
+            ค. Sustainable Development Goals : SDGs เป้าหมายที่{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredSdgs.length}/{SDG_GOALS.length} เป้าหมายที่เกี่ยวข้อง)
+            </span>
+            <select
+              value={filteredSdgs.some(o => o.label === pd.sdgGoal) ? pd.sdgGoal : ''}
+              onChange={e => {
+                if (e.target.value) patchPlan({sdgGoal: e.target.value});
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกเป้าหมาย SDGs ที่สอดคล้อง --</option>
+              {filteredSdgs.map(o => (
+                <option key={o.id} value={o.label}>{o.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.sdgGoal}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
               onChange={e => patchPlan({sdgGoal: e.target.value})}
             />
           </label>
+
           <label className="wide">
-            ง. ยุทธศาสตร์จังหวัดภูเก็ต ยุทธศาสตร์ที่
+            ง. ยุทธศาสตร์จังหวัดภูเก็ต ยุทธศาสตร์ที่{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredProvince.length}/{PHUKET_PROVINCE_STRATEGIES.length} ประเด็นที่เกี่ยวข้อง)
+            </span>
+            <select
+              value={filteredProvince.some(o => o.label === pd.provinceStrategy) ? pd.provinceStrategy : ''}
+              onChange={e => {
+                if (e.target.value) handleSelectProvince(e.target.value);
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกยุทธศาสตร์จังหวัดภูเก็ตที่สอดคล้อง --</option>
+              {filteredProvince.map(o => (
+                <option key={o.id} value={o.label}>{o.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.provinceStrategy}
-              onChange={e => patchPlan({provinceStrategy: e.target.value})}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
+              onChange={e => handleSelectProvince(e.target.value)}
             />
           </label>
+
           <label className="wide">
-            จ. ยุทธศาสตร์การพัฒนาของ อปท.ในเขตจังหวัดภูเก็ต ยุทธศาสตร์ที่
+            จ. ยุทธศาสตร์การพัฒนาของ อปท.ในเขตจังหวัดภูเก็ต ยุทธศาสตร์ที่{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredLocalProvince.length}/{PHUKET_LOCAL_STRATEGIES.length} ด้านที่เกี่ยวข้อง)
+            </span>
+            <select
+              value={filteredLocalProvince.some(o => o.label === pd.localProvinceStrategy) ? pd.localProvinceStrategy : ''}
+              onChange={e => {
+                if (e.target.value) patchPlan({localProvinceStrategy: e.target.value});
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกยุทธศาสตร์ อปท. จังหวัดภูเก็ตที่สอดคล้อง --</option>
+              {filteredLocalProvince.map(o => (
+                <option key={o.id} value={o.label}>{o.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.localProvinceStrategy}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
               onChange={e => patchPlan({localProvinceStrategy: e.target.value})}
             />
           </label>
+
           <label className="wide">
-            {pd.actionMode === 'edit' ? '(ของเดิม) ยุทธศาสตร์เทศบาลที่' : 'ยุทธศาสตร์เทศบาลที่'}
+            {pd.actionMode === 'edit' ? '(ของเดิม) ยุทธศาสตร์เทศบาลที่' : 'ยุทธศาสตร์เทศบาลที่'}{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredChalong.length}/{CHALONG_STRATEGIES.length} ด้านที่เกี่ยวข้อง)
+            </span>
+            <select
+              value={filteredChalong.some(o => o.label === pd.municipalityStrategy) ? pd.municipalityStrategy : ''}
+              onChange={e => {
+                if (e.target.value) handleSelectChalong(e.target.value);
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกยุทธศาสตร์เทศบาลตำบลฉลอง --</option>
+              {filteredChalong.map(o => (
+                <option key={o.id} value={o.label}>{o.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.municipalityStrategy}
-              onChange={e => patchPlan({municipalityStrategy: e.target.value})}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
+              onChange={e => handleSelectChalong(e.target.value)}
             />
           </label>
+
           {pd.actionMode === 'edit' && (
             <label className="wide">
               (ขอแก้ไขเป็น) ยุทธศาสตร์เทศบาลที่
+              <select
+                value={CHALONG_STRATEGIES.some(o => o.label === pd.municipalityStrategyNew) ? pd.municipalityStrategyNew : ''}
+                onChange={e => {
+                  if (e.target.value) patchPlan({municipalityStrategyNew: e.target.value});
+                }}
+                style={{marginBottom: 4}}
+              >
+                <option value="">-- เลือกยุทธศาสตร์เทศบาลใหม่ --</option>
+                {CHALONG_STRATEGIES.map(o => (
+                  <option key={o.id} value={o.label}>{o.label}</option>
+                ))}
+              </select>
               <input
                 maxLength={500}
                 value={pd.municipalityStrategyNew}
@@ -192,19 +460,47 @@ export function PlanHeaderEditor({draft, onChange}: {draft: Draft; onChange: Pat
               />
             </label>
           )}
+
           <label className="wide">
             1.1 กลยุทธ์
+            <select
+              value={filteredSubStrategies.includes(pd.strategySub) ? pd.strategySub : ''}
+              onChange={e => {
+                if (e.target.value) patchPlan({strategySub: e.target.value});
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกกลยุทธ์ที่สอดคล้อง --</option>
+              {filteredSubStrategies.map((sub, i) => (
+                <option key={i} value={sub}>{sub}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.strategySub}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
               onChange={e => patchPlan({strategySub: e.target.value})}
             />
           </label>
+
           <label className="wide">
             (1) แผนงาน
+            <select
+              value={filteredWorkPlans.includes(pd.workPlan) ? pd.workPlan : ''}
+              onChange={e => {
+                if (e.target.value) patchPlan({workPlan: e.target.value});
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกแผนงานที่สอดคล้อง --</option>
+              {filteredWorkPlans.map((wp, i) => (
+                <option key={i} value={wp}>{wp}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.workPlan}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
               onChange={e => patchPlan({workPlan: e.target.value})}
             />
           </label>
@@ -230,6 +526,18 @@ export function PlanHeaderEditor({draft, onChange}: {draft: Draft; onChange: Pat
           </label>
           <label className="wide">
             (1) แผนงาน
+            <select
+              value={ALL_WORK_PLANS.includes(pd.assetWorkPlan) ? pd.assetWorkPlan : ''}
+              onChange={e => {
+                if (e.target.value) patchPlan({assetWorkPlan: e.target.value});
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกแผนงานมาตรฐาน อปท. --</option>
+              {ALL_WORK_PLANS.map((wp, i) => (
+                <option key={i} value={wp}>{wp}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.assetWorkPlan}
