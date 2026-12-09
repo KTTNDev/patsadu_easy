@@ -1,6 +1,7 @@
 "use client";
 import {notifyCoreDraftSaved} from '@/lib/core-draft-events';
 import {isBackgroundSyncRunning} from '@/lib/sync-status-store';
+import {useSaveShortcut} from '@/lib/save-shortcut';
 
 import {DocumentSourcePanel} from './document-source-panel';
 const WordImportDialog=dynamic(()=>import('./word-import-dialog').then(m=>m.WordImportDialog));
@@ -136,15 +137,9 @@ export function Workspace({initialHomeLayout,initialDirectory,initialCalendar,in
   const closeMobileNav=useCallback(()=>setMobileNav(false),[]);
   function toggleSidebar(){setSidebarCollapsed(value=>{const next=!value;try{localStorage.setItem("sarabun:sidebar-collapsed",String(next))}catch{}return next})}
   const saveRef=useRef<()=>void>(()=>{});
+  useSaveShortcut(()=>{saveRef.current();}, view==="editor");
   useEffect(()=>{
     const onGlobalKey=(e:KeyboardEvent)=>{
-      if((e.ctrlKey||e.metaKey)&&(e.code==="KeyS"||e.key.toLowerCase()==="s"||e.key==="ห")){
-        if(view==="editor"){
-          e.preventDefault();
-          saveRef.current();
-        }
-        return;
-      }
       if((e.ctrlKey||e.metaKey)&&(e.code==="KeyK"||e.key.toLowerCase()==="k"||e.key==="า")){
         e.preventDefault();
         setCommandOpen(v=>!v);

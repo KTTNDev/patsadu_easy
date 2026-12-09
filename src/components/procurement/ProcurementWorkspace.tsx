@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {useSaveShortcut} from '@/lib/save-shortcut';
 import type {SavedDraft} from '@/lib/document';
 import {CoreDraftBridge} from './CoreDraftBridge';
 import {useCoreDrafts} from './hooks/useCoreDrafts';
@@ -132,6 +133,7 @@ export function ProcurementWorkspace({requestedCase,onRequestedCaseHandled,onDir
    void core.saveSet();
  }
  async function clone(){if(!record)return;const next=cloneCaseSafely(record);if(await open(next))setMessage('คัดลอกโครงสร้างงานเดิมแล้ว และล้างเลขที่หนังสือ วันที่ และรูปภาพเก่าออกทั้งหมดเพื่อป้องกันข้อมูลค้าง · กรุณากรอกยอดเบิกแล้วก่อนรายการนี้ใหม่');}
+ useSaveShortcut(async()=>{if(!record)return;await state.flush();setMessage('บันทึกข้อมูลงานจัดซื้อจัดจ้างเรียบร้อยแล้ว (Ctrl+S)');},Boolean(record));
  const masterModal=masterTab!==null&&<MasterDataDrawer record={state.master} initialTab={masterTab} onSave={state.setMaster} onClose={()=>setMasterTab(null)}/>;
  if(!state.ready)return <div className="pw-workspace" style={{position:'relative',minHeight:'calc(100vh - 80px)'}}>{state.error?<><p role="alert">{state.error}</p><button onClick={()=>location.reload()}>ลองใหม่</button></>:<ChalongLoadingOverlay visible inline label="กำลังโหลดระบบจัดซื้อจัดจ้าง…"/>}</div>;
  if(!record){

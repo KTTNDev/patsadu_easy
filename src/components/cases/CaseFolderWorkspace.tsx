@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
 import {useGlobalSyncStatus} from '@/lib/sync-status-store';
+import {useSaveShortcut} from '@/lib/save-shortcut';
 import {appConfirm} from '@/components/ui/AppDialogProvider';
 import {statusLabels, type SavedDraft} from '@/lib/document';
 import {template, type DocumentType} from '@/lib/templates';
@@ -318,6 +319,9 @@ export function CaseFolderWorkspace({
       setError(e instanceof Error ? e.message : 'บันทึกแฟ้มงานไม่สำเร็จ');
     }
   }, [folder, onSaveFolder]);
+  useSaveShortcut(() => {
+    if (!busy && !syncStatus.syncing) void handleSave();
+  }, true);
 
   const ensureSaved = useCallback(async () => {
     if (dirty) {
