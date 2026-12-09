@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {torDetailSections} from "./minutes-presets";
 import {createDefaultTorDoc, formatTorBudgetText, formatTorDeliveryText, formatTorEvaluationText, formatTorPenaltyText} from "./tor-defaults";
+import {createDefaultPlanDoc} from "./plan-defaults";
 import { templates, type DocumentType } from "./templates";
 import {CORE_DOC_IDS} from './procurement/core/document-ids';
 const text = z.string().max(2000).default("");
@@ -163,6 +164,67 @@ export const documentSchema = z.object({
       position: z.string().max(400).default(''),
     })).max(12).default([]),
   }).default(createDefaultTorDoc),
+  planDoc: z.object({
+    formKind: z.enum(['p02', 'p03']).default('p02'),
+    actionMode: z.enum(['add', 'change', 'edit']).default('add'),
+    planPeriod: z.string().max(100).default('2566 - 2570'),
+    roundNo: z.string().max(100).default('1/2570'),
+    years: z.tuple([
+      z.string().max(20),
+      z.string().max(20),
+      z.string().max(20),
+      z.string().max(20),
+      z.string().max(20),
+    ]).default(['2566', '2567', '2568', '2569', '2570']),
+    nationalStrategy: z.string().max(500).default(''),
+    nesdpMilestone: z.string().max(500).default(''),
+    sdgGoal: z.string().max(500).default(''),
+    provinceStrategy: z.string().max(500).default(''),
+    localProvinceStrategy: z.string().max(500).default(''),
+    municipalityStrategy: z.string().max(500).default(''),
+    municipalityStrategyNew: z.string().max(500).default(''),
+    strategySub: z.string().max(500).default(''),
+    workPlan: z.string().max(500).default(''),
+    assetCategory: z.string().max(500).default(''),
+    assetStrategy: z.string().max(500).default('การพัฒนาและปรับปรุงเครื่องมือ เครื่องใช้ สิ่งอำนวยความสะดวกและอาคารสถานที่'),
+    assetWorkPlan: z.string().max(500).default(''),
+    items: z.array(z.object({
+      id: z.string().max(80).default(''),
+      oldRefPage: z.string().max(40).default(''),
+      oldRefOrder: z.string().max(40).default(''),
+      oldRefEdition: z.string().max(200).default(''),
+      oldData: z.object({
+        name: z.string().max(1000).default(''),
+        objective: z.string().max(3000).default(''),
+        target: z.string().max(4000).default(''),
+        y1: z.string().max(60).default('-'),
+        y2: z.string().max(60).default('-'),
+        y3: z.string().max(60).default('-'),
+        y4: z.string().max(60).default('-'),
+        y5: z.string().max(60).default(''),
+        kpi: z.string().max(2000).default(''),
+        outcome: z.string().max(3000).default(''),
+        agency: z.string().max(300).default(''),
+      }),
+      newRefPage: z.string().max(40).default(''),
+      newRefOrder: z.string().max(40).default(''),
+      newRefEdition: z.string().max(200).default(''),
+      current: z.object({
+        name: z.string().max(1000).default(''),
+        objective: z.string().max(3000).default(''),
+        target: z.string().max(4000).default(''),
+        y1: z.string().max(60).default('-'),
+        y2: z.string().max(60).default('-'),
+        y3: z.string().max(60).default('-'),
+        y4: z.string().max(60).default('-'),
+        y5: z.string().max(60).default(''),
+        kpi: z.string().max(2000).default(''),
+        outcome: z.string().max(3000).default(''),
+        agency: z.string().max(300).default(''),
+      }),
+    })).max(80).default([]),
+    note: z.string().max(3000).default(''),
+  }).default(createDefaultPlanDoc),
 });
 export type Draft = z.infer<typeof documentSchema>;
 export type SavedDraft = Draft & { id: string; version: number; createdAt: string; updatedAt: string; driveFileId: string | null; syncedVersion: number | null; signedScanCount: number };
@@ -211,6 +273,12 @@ export function documentChecks(d:Draft):DocumentCheck[]{
  if(d.type==='tor'){
   check('header','ระบุชื่องาน / พัสดุและวิธีจัดซื้อจัดจ้าง',d.subject.trim());
   check('body','ระบุข้อ 1 ความเป็นมา หรือข้อ 4 รายละเอียดคุณลักษณะ',d.torDoc.background.trim()||d.torDoc.specDetail.trim());
+  if(d.confidentiality!=='ปกติ')check('header','เลขที่ชุดต้องไม่เกินจำนวนชุดทั้งหมด',d.secretSetNumber<=d.secretSetTotal);
+  return checks;
+ }
+ if(d.type==='plan'){
+  check('header','ระบุชื่อร่างแผนพัฒนาท้องถิ่น',d.subject.trim());
+  check('body','ระบุรายการโครงการหรือครุภัณฑ์อย่างน้อย 1 รายการ',d.planDoc.items.some(it=>it.current.name.trim()||it.current.target.trim()));
   if(d.confidentiality!=='ปกติ')check('header','เลขที่ชุดต้องไม่เกินจำนวนชุดทั้งหมด',d.secretSetNumber<=d.secretSetTotal);
   return checks;
  }

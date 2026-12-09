@@ -1,6 +1,7 @@
 import type { Draft } from './document';
 import { organizations, type DocumentType } from './templates';
 import { createDefaultTorDoc } from './tor-defaults';
+import { createDefaultPlanDoc, createEmptyPlanRow } from './plan-defaults';
 
 // Demonstrations only: never invent registration numbers or legal authorities.
 const examples: Record<DocumentType, Pick<Draft,'subject'|'body'> & Partial<Draft>> = {
@@ -19,6 +20,7 @@ const examples: Record<DocumentType, Pick<Draft,'subject'|'body'> & Partial<Draf
  other:{subject:'บันทึกการส่งมอบเอกสาร (ตัวอย่าง)',body:'บันทึกฉบับนี้จัดทำขึ้นเพื่อเป็นหลักฐานการส่งมอบเอกสาร โดยให้ปรับรูปแบบตามลักษณะงาน\n| ลำดับ | รายการเอกสาร | จำนวน |\n| --- | --- | --- |\n| ๑ | รายการเอกสาร (ตัวอย่าง) | ๑ ชุด |\nผู้ส่งมอบและผู้รับมอบตรวจสอบรายการ จำนวน และความครบถ้วนก่อนลงนามรับมอบ'},
  blank:{subject:'เอกสารเปล่า (ตัวอย่าง)',headerSubtitle:'หัวข้อเอกสาร (กำหนดเองได้)',body:'พิมพ์เนื้อหาอิสระบนหน้ากระดาษ A4 หรือปล่อยว่างแล้วเพิ่มกล่องข้อความ (Text Box) และรูปภาพจัดวางได้ตามต้องการ'},
  tor:{subject:'พัสดุสำหรับงานจัดจ้างเหมาปรับปรุงพื้นที่ปฏิบัติงาน โดยวิธีเฉพาะเจาะจง (ตัวอย่าง)',body:'',torDoc:{...createDefaultTorDoc(),background:'เนื่องจากหน่วยงานมีความประสงค์ปรับปรุงพื้นที่ปฏิบัติงานให้มีความเหมาะสมและเป็นสัดส่วนสำหรับรองรับการให้บริการประชาชน',objectives:'2.1 เพื่อปรับปรุงพื้นที่ปฏิบัติงานให้สะอาดและเหมาะสมต่อการใช้งาน\n2.2 เพื่อรองรับการจัดกิจกรรมและการให้บริการประชาชนอย่างมีประสิทธิภาพ',specDetail:'4.1.1 งานจ้างเหมาปรับปรุงพื้นที่ปฏิบัติงาน จำนวน 1 งาน รายละเอียดตามแบบแสดงปริมาณงานและราคาแนบท้าย',specialConditions:'4.2.1 ผู้รับจ้างต้องตรวจสอบรายละเอียดวัสดุอุปกรณ์และสำรวจสถานที่ก่อนดำเนินการ\n4.2.2 ผู้รับจ้างต้องเก็บกวาดเศษวัสดุและทำความสะอาดพื้นที่หลังปฏิบัติงานทุกวัน',budgetAmount:'129,845.00',budgetAmountText:'หนึ่งแสนสองหมื่นเก้าพันแปดร้อยสี่สิบห้าบาทถ้วน',signers:[{name:'นายตัวอย่าง ประธาน',role:'ประธานกรรมการ',position:'ผู้อำนวยการกองช่าง'},{name:'นายตัวอย่าง กรรมการ',role:'กรรมการ',position:''},{name:'นายตัวอย่าง เลขานุการ',role:'กรรมการและเลขานุการ',position:''}]}},
+ plan:{subject:'แบบ ผ.03 เพิ่มเติมครุภัณฑ์เครื่องขยายเสียง ครั้งที่ 1/2570 (ตัวอย่าง)',body:'',planDoc:{...createDefaultPlanDoc(),formKind:'p03',actionMode:'add',planPeriod:'2566 - 2570',roundNo:'1/2570',assetCategory:'ครุภัณฑ์โฆษณาและเผยแพร่',assetWorkPlan:'แผนงานสังคมสงเคราะห์',items:[{id:'sample-plan-1',oldRefPage:'',oldRefOrder:'',oldRefEdition:'',oldData:createEmptyPlanRow('p03','กองสวัสดิการสังคม'),newRefPage:'',newRefOrder:'',newRefEdition:'',current:{...createEmptyPlanRow('p03','กองสวัสดิการสังคม'),name:'ชุดเครื่องขยายเสียงเคลื่อนที่พร้อมไมโครโฟนไร้สาย',target:'- จัดซื้อชุดเครื่องขยายเสียงเคลื่อนที่พร้อมไมโครโฟนไร้สาย จำนวน 1 ชุด (เป็นไปตามที่เทศบาลตำบลฉลองกำหนด)',y5:'25,000',outcome:'- ช่วยเพิ่มประสิทธิภาพในการปฏิบัติงาน และเพิ่มความคล่องตัวอำนวยความสะดวกในการปฏิบัติงานมากขึ้น',agency:'กองสวัสดิการสังคม'}}]}},
 };
 
 export function documentSample(draft: Draft): Draft {

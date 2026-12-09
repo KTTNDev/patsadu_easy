@@ -12,6 +12,7 @@ import { BodyEditor } from "./body-editor";
 import { ConclusionPicker } from "./writing-assistants";
 import { CoreDocumentCasePanel } from "./cases/CoreDocumentCasePanel";
 import { CoreTemplatePuller } from "./core-template-puller";
+import { PlanHeaderEditor, PlanItemsEditor } from "./plan-editor";
 
 const DEFAULT_RECIPIENT_PRESETS = [
   "นายกเทศมนตรีตำบลฉลอง",
@@ -174,10 +175,10 @@ type Props={
 };
 
 export function DocumentForm({draft:d,savedId,allDocuments,organization,directory,onManageOrganizations,onChange:change,onBusy,sources,onSources,pages,onPlaceSignature,memoAnchorMm,onOpenCaseFolder,onOpenSiblingDraft,onCaseFolderLoaded}:Props){
-  const external=d.type==="external",memo=["internal","memorandum"].includes(d.type),minutes=d.type==="minutes",blank=d.type==="blank",tor=d.type==="tor";
+  const external=d.type==="external",memo=["internal","memorandum"].includes(d.type),minutes=d.type==="minutes",blank=d.type==="blank",tor=d.type==="tor",plan=d.type==="plan";
   const correspondence=external||memo,directed=correspondence||d.type==="stamped";
   const issued=["order","regulation","rule","announcement","statement","news","certificate","stamped"].includes(d.type);
-  const signed=(!d.procurementSource||["internal","memorandum","external","order","announcement"].includes(d.type)||d.layout==='procurement-tor'||d.layout==='procurement-po'||d.layout==='procurement-inspection'||d.layout==='procurement-photos')&&(!["minutes","stamped","other","blank","tor","news","statement"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures));
+  const signed=(!d.procurementSource||["internal","memorandum","external","order","announcement"].includes(d.type)||d.layout==='procurement-tor'||d.layout==='procurement-po'||d.layout==='procurement-inspection'||d.layout==='procurement-photos')&&(!["minutes","stamped","other","blank","tor","plan","news","statement"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures));
   const field=(key:keyof Draft,label:string,options:{wide?:boolean;required?:boolean;textarea?:boolean;type?:string;placeholder?:string}={})=><label className={options.wide?"wide":undefined} key={key}>{label}{options.required&&<span className="required"> *</span>}{options.textarea?<textarea rows={3} required={options.required} value={String(d[key])} maxLength={key==="attendees"||key==="absentees"||key==="participants"?10000:2000} placeholder={options.placeholder} onChange={e=>change({[key]:e.target.value})}/>:<input type={options.type||"text"} value={String(d[key])} required={options.required} maxLength={key==="subject"?300:2000} placeholder={options.placeholder} onChange={e=>change({[key]:options.type==="number"?Number(e.target.value):e.target.value})}/>}</label>;
   const date=field("date",minutes?"วันที่ประชุม":"วันที่หนังสือ",{type:"date"});
   const subject=field("subject",minutes?"ชื่อการประชุม":"เรื่อง / ชื่อร่าง",{required:true,wide:true,placeholder:"ระบุเรื่องของหนังสือ"});
@@ -212,16 +213,17 @@ export function DocumentForm({draft:d,savedId,allDocuments,organization,director
   return <>
     <CoreDocumentCasePanel draft={d} savedId={savedId} allDocuments={safeDocs} onChange={change} onOpenCaseFolder={onOpenCaseFolder} onOpenSiblingDraft={onOpenSiblingDraft} onCaseFolderLoaded={onCaseFolderLoaded}/>
     <CoreTemplatePuller currentDraft={d} currentSavedId={savedId} allDocuments={safeDocs} onApplyPatch={change}/>
-    <Section id="header" title={minutes?"ข้อมูลการประชุม":tor?"หัวเรื่องร่าง TOR":blank?"ชื่อร่างและหัวข้อหน้ากระดาษ":"ส่วนหัวหนังสือ"} icon={<Building2 size={19}/>}>
+    <Section id="header" title={minutes?"ข้อมูลการประชุม":tor?"หัวเรื่องร่าง TOR":plan?"ข้อมูลแบบฟอร์มแผนพัฒนาท้องถิ่น (ผ.02 / ผ.03)":blank?"ชื่อร่างและหัวข้อหน้ากระดาษ":"ส่วนหัวหนังสือ"} icon={<Building2 size={19}/>}>
       {["stamped","certificate","blank"].includes(d.type)&&field("subject","ชื่อร่างในรายการเอกสาร",{wide:true,required:true,placeholder:blank?"ใช้สำหรับจัดเก็บและค้นหา (ไม่พิมพ์ลงกระดาษ)":undefined})}
       {blank&&<label className="wide">หัวข้อกลางหน้ากระดาษ (เว้นว่างได้)<textarea rows={2} maxLength={1000} value={d.headerSubtitle} placeholder="พิมพ์หัวข้อที่ต้องการให้อยู่ด้านบนกระดาษ หรือเว้นว่างเพื่อใช้กระดาษเปล่า 100%" onChange={e=>change({headerSubtitle:e.target.value})}/></label>}
       {tor&&<>
         <label className="wide">หัวเรื่องบรรทัดแรก<input maxLength={400} value={d.torDoc.headingPrefix} onChange={e=>change({torDoc:{...d.torDoc,headingPrefix:e.target.value}})}/></label>
         <label className="wide">ชื่องาน / พัสดุและวิธีจัดซื้อจัดจ้าง<span className="required"> *</span><textarea rows={2} required maxLength={300} value={d.subject} placeholder="เช่น พัสดุสำหรับงานจัดจ้างเหมากั้นห้องเก็บของกองสวัสดิการ โดยวิธีเฉพาะเจาะจง" onChange={e=>change({subject:e.target.value})}/></label>
       </>}
-      {!minutes&&!blank&&!tor&&<div className="agency-fill wide"><label>กรอกข้อมูลหน่วยงานอัตโนมัติ<select value="" onChange={e=>{const org=directory.find(o=>o.id===e.target.value);if(org)change({organization:org.name,department:org.department,address:org.address,phone:org.phone})}}><option value="">เลือกหน่วยงาน หรือพิมพ์เอง</option>{directory.map(org=><option key={org.id} value={org.id}>{org.name}{org.department?' · '+org.department:''}</option>)}</select></label><button type="button" className="agency-manage-button" onClick={onManageOrganizations}><Settings2 size={15}/>จัดการรายชื่อหน่วยงาน</button></div>}
+      {plan&&<PlanHeaderEditor draft={d} onChange={change}/>}
+      {!minutes&&!blank&&!tor&&!plan&&<div className="agency-fill wide"><label>กรอกข้อมูลหน่วยงานอัตโนมัติ<select value="" onChange={e=>{const org=directory.find(o=>o.id===e.target.value);if(org)change({organization:org.name,department:org.department,address:org.address,phone:org.phone})}}><option value="">เลือกหน่วยงาน หรือพิมพ์เอง</option>{directory.map(org=><option key={org.id} value={org.id}>{org.name}{org.department?' · '+org.department:''}</option>)}</select></label><button type="button" className="agency-manage-button" onClick={onManageOrganizations}><Settings2 size={15}/>จัดการรายชื่อหน่วยงาน</button></div>}
       {<details className="header-marks wide" open={d.urgency!=="ปกติ"||d.confidentiality!=="ปกติ"}><summary>ชั้นความเร็ว / ชั้นความลับ <span>{[d.urgency,d.confidentiality].filter(v=>v!=="ปกติ").join(" · ")||"ปกติ"}</span></summary><div className="field-grid"><label>ชั้นความเร็ว<select aria-label="ชั้นความเร็ว" value={d.urgency} onChange={e=>change({urgency:e.target.value as Draft["urgency"]})}>{["ปกติ","ด่วน","ด่วนมาก","ด่วนที่สุด"].map(v=><option key={v}>{v}</option>)}</select></label><label>ชั้นความลับ<select aria-label="ชั้นความลับ" value={d.confidentiality} onChange={e=>change({confidentiality:e.target.value as Draft["confidentiality"]})}>{["ปกติ","ลับ","ลับมาก","ลับที่สุด"].map(v=><option key={v}>{v}</option>)}</select></label>{d.confidentiality!=="ปกติ"&&<>{field("secretSetNumber","เลขที่ชุด",{type:"number"})}{field("secretSetTotal","จำนวนชุดทั้งหมด",{type:"number"})}</>}</div></details>}
-      {blank||tor?null:minutes?<><MinutesPackConfig draft={d} onChange={change}/><MinutesPresetPicker draft={d} onChange={change}/>{subject}{field("meetingNo","ครั้งที่",{required:true})}{date}{field("location","สถานที่",{required:true,wide:true})}<details className="header-marks wide" open={!d.organization}><summary>หน่วยงานเจ้าของรายงาน</summary>{agency}</details></>:memo?<>{agency}{contact}{field("number","เลขที่หนังสือ")}{date}{subject}</>:external||d.type==="certificate"?<>{field("number","เลขที่หนังสือ")}{agency}{field("address","ที่อยู่ส่วนราชการ",{textarea:true,wide:true})}{external&&<>{date}{subject}</>}</>:<>
+      {blank||tor||plan?null:minutes?<><MinutesPackConfig draft={d} onChange={change}/><MinutesPresetPicker draft={d} onChange={change}/>{subject}{field("meetingNo","ครั้งที่",{required:true})}{date}{field("location","สถานที่",{required:true,wide:true})}<details className="header-marks wide" open={!d.organization}><summary>หน่วยงานเจ้าของรายงาน</summary>{agency}</details></>:memo?<>{agency}{contact}{field("number","เลขที่หนังสือ")}{date}{subject}</>:external||d.type==="certificate"?<>{field("number","เลขที่หนังสือ")}{agency}{field("address","ที่อยู่ส่วนราชการ",{textarea:true,wide:true})}{external&&<>{date}{subject}</>}</>:<>
         {d.type!=="stamped"&&agency}
         {!["news","other","announcement"].includes(d.type)&&field("number",["regulation","rule","statement"].includes(d.type)?"ฉบับที่ (ถ้ามี)":"เลขที่หนังสือ")}
         {d.type!=="stamped"&&subject}
@@ -263,11 +265,12 @@ export function DocumentForm({draft:d,savedId,allDocuments,organization,director
     </Section>
     {external&&attachments}
     {minutes&&<Section id="attendees" title="ผู้เข้าประชุม" icon={<Users size={19}/>}>{<MinutesMembersEditor draft={d} onChange={change}/>}{field("attendees",d.minutesAttendanceMode==="table"?"รายชื่อผู้มาประชุมเพิ่มเติม (ข้อความ)":"ผู้มาประชุม",{textarea:true,wide:true,required:d.minutesAttendanceMode==="text"})}{field("absentees","ผู้ไม่มาประชุม พร้อมเหตุผล",{textarea:true,wide:true})}{field("participants","ผู้เข้าร่วมประชุม",{textarea:true,wide:true})}{field("startTime","เริ่มประชุมเวลา",{type:"time",required:true})}</Section>}
-    <Section id="body" title={minutes?"เนื้อหาการประชุม":tor?"เนื้อหาร่าง TOR (10 หัวข้อ)":blank?"เนื้อหาบนหน้ากระดาษ (ไม่บังคับ)":"เนื้อหาหนังสือ"} icon={<FileText size={19}/>} tone="blue">
+    <Section id="body" title={minutes?"เนื้อหาการประชุม":tor?"เนื้อหาร่าง TOR (10 หัวข้อ)":plan?"รายการในตาราง ผ.02 / ผ.03":blank?"เนื้อหาบนหน้ากระดาษ (ไม่บังคับ)":"เนื้อหาหนังสือ"} icon={<FileText size={19}/>} tone="blue">
       {procurementFields}
       {minutes&&<MinutesEditor draft={d} onChange={change}/>}
       {tor&&<TorSectionsEditor draft={d} onChange={change}/>}
-      {!(minutes&&d.minutesMode==="agenda")&&!tor&&<>{!blank&&<StructuredBody draft={d} onChange={change}/>}{d.bodyMode==="free"&&<div className="wide"><label htmlFor="document-body">{minutes?"ระเบียบวาระ ความคิดเห็น และมติที่ประชุม":blank?"ข้อความหรือตาราง (เว้นว่างได้หากจัดวางด้วยกล่องข้อความ Text Box ด้านล่าง)":"ข้อความ"}{!blank&&<span className="required"> *</span>}</label><BodyEditor id="document-body" value={d.body} required={!blank} onChange={body=>change({body})}/>{!blank&&<ConclusionPicker draft={d} onChange={change}/>}</div>}</>}
+      {plan&&<PlanItemsEditor draft={d} onChange={change}/>}
+      {!(minutes&&d.minutesMode==="agenda")&&!tor&&!plan&&<>{!blank&&<StructuredBody draft={d} onChange={change}/>}{d.bodyMode==="free"&&<div className="wide"><label htmlFor="document-body">{minutes?"ระเบียบวาระ ความคิดเห็น และมติที่ประชุม":blank?"ข้อความหรือตาราง (เว้นว่างได้หากจัดวางด้วยกล่องข้อความ Text Box ด้านล่าง)":"ข้อความ"}{!blank&&<span className="required"> *</span>}</label><BodyEditor id="document-body" value={d.body} required={!blank} onChange={body=>change({body})}/>{!blank&&<ConclusionPicker draft={d} onChange={change}/>}</div>}</>}
       {["order","regulation","rule"].includes(d.type)&&field("effectiveDate","ข้อกำหนดวันมีผลใช้บังคับ",{wide:true,textarea:true,placeholder:"เช่น ทั้งนี้ ตั้งแต่วันที่ … เป็นต้นไป"})}
       <div className="wide"><FormHelp>ขึ้นบรรทัดใหม่เพื่อเริ่มย่อหน้า ระบบย่อหน้า 2.5 ซม. ให้อัตโนมัติ เลือกข้อความแล้วกดตัวหนา หรือแทรกตารางจากแถบเครื่องมือได้</FormHelp></div>
     </Section>

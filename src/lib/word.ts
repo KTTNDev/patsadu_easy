@@ -4,7 +4,7 @@ import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
-import { Document, Packer, Paragraph, TextRun, Tab, Table, TableRow, TableCell, ImageRun, AlignmentType, BorderStyle, WidthType, TableLayoutType, SectionType, LineRuleType, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, type IParagraphOptions, type ISectionOptions } from 'docx';
+import { Document, Packer, Paragraph, TextRun, Tab, Table, TableRow, TableCell, ImageRun, AlignmentType, BorderStyle, WidthType, TableLayoutType, SectionType, LineRuleType, PageOrientation, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, type IParagraphOptions, type ISectionOptions } from 'docx';
 import { ShapeRun } from 'docx/shapes';
 import pdfjsPackage from 'pdfjs-dist/package.json';
 const pdfjsVersion=pdfjsPackage.version;
@@ -125,7 +125,8 @@ function section(page: WordPage,restartNumbering=false,highlightBlanks=false): I
     }
     bottom=block.y+block.height;
   }
-  return {properties:{type:SectionType.NEXT_PAGE,page:{...(restartNumbering?{pageNumbers:{start:1}}:{}),size:{width:twip(page.width),height:twip(page.height)},margin:{top:twip(page.top),bottom:twip(20*96/25.4),left:twip(page.left),right:twip(page.right),header:0,footer:0}}},children};
+  const isLandscape = page.width > page.height;
+  return {properties:{type:SectionType.NEXT_PAGE,page:{...(restartNumbering?{pageNumbers:{start:1}}:{}),size:{width:twip(page.width),height:twip(page.height),...(isLandscape?{orientation:PageOrientation.LANDSCAPE}:{})},margin:{top:twip(page.top),bottom:twip((isLandscape?14:20)*96/25.4),left:twip(page.left),right:twip(page.right),header:0,footer:0}}},children};
 }
 
 async function attachedPages(page: Page, draft: Draft): Promise<WordPage[]> {

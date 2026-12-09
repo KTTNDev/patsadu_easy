@@ -5,6 +5,7 @@ import {parseCustomTableToken} from './custom-table';
 import {previewOverlayScript} from "./preview-overlays";
 import { type Draft, type SavedDraft, type MinutesPartFilter, thaiDate, thaiDateWithWeekday, formatMeetingTime, documentYear, numerals, bodySections } from "./document";
 import { template } from "./templates";
+import { formatBudgetCell, parseBudgetCell, planActionLabel, planChangeBannerPrefix } from "./plan-defaults";
 import {procurementLayoutStyles} from './procurement/core/layout-styles';
 import { resolveCaseTokensForDraft } from "./cases/resolver";
 import type { CaseFolder, LinkedModuleSummary } from "./cases/types";
@@ -288,6 +289,119 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       }
       break;
     }
+    case "plan": {
+      const pd=d.planDoc;
+      const isP03=pd.formKind==='p03';
+      const isCompare=pd.actionMode==='change'||pd.actionMode==='edit';
+      const actionLabel=planActionLabel(pd.actionMode);
+      const badgeLabel=isP03?'แบบ ผ.03':'แบบ ผ.02';
+      const orgName=d.organization.trim()||'เทศบาลตำบลฉลอง';
+      const periodText=pd.planPeriod.trim()||'2566 - 2570';
+      const roundText=pd.roundNo.trim();
+      const yrs=pd.years;
+      const dot=(val:string,fallback='................................................................')=>val.trim()?e(val.trim()):fallback;
+
+      // Top-right form badge + centered official title block
+      blocks.push(`<div class="plan-top-bar"><span class="plan-badge">${e(badgeLabel)}</span></div>`);
+      if(isP03){
+        p(e('บัญชีครุภัณฑ์'),'center title plan-title-line');
+        p(e('สำหรับที่ไม่ได้ดำเนินการจัดทำเป็นโครงการพัฒนาท้องถิ่น'),'center title plan-title-line');
+      }else{
+        p(e('รายละเอียดโครงการพัฒนา'),'center title plan-title-line');
+      }
+      p(e(`แผนพัฒนาท้องถิ่น (พ.ศ. ${periodText}) ${actionLabel}${roundText?` ครั้งที่ ${roundText}`:''}`),'center title plan-title-line');
+      p(e(orgName),'center title plan-title-line plan-title-last');
+
+      // Strategic / Category header block
+      if(isP03){
+        p(e('ประเภทครุภัณฑ์'),'title plan-meta-line');
+        p(`${e('1. ประเภทครุภัณฑ์')} ${dot(pd.assetCategory,'....................................')}`,'title plan-meta-line plan-meta-indent1');
+        p(`${e('1.1 กลยุทธ์')}${dot(pd.assetStrategy,'การพัฒนาและปรับปรุงเครื่องมือ เครื่องใช้ สิ่งอำนวยความสะดวกและอาคารสถานที่')}`,'title plan-meta-line plan-meta-indent2');
+        p(`${e('(1) แผนงาน')} ${dot(pd.assetWorkPlan,'.....................................................')}`,'title plan-meta-line plan-meta-indent3 plan-meta-last');
+      }else{
+        p(`${e('ก. ยุทธศาสตร์ชาติ 20 ปี ยุทธศาสตร์ที่')} ${dot(pd.nationalStrategy)}`,'title plan-meta-line');
+        p(`${e('ข. แผนพัฒนาเศรษฐกิจและสังคมแห่งชาติ ฉบับที่ 13 หมุดหมายที่')} ${dot(pd.nesdpMilestone)}`,'title plan-meta-line');
+        p(`${e('ค. Sustainable Development Goals : SDGs เป้าหมายที่')} ${dot(pd.sdgGoal)}`,'title plan-meta-line');
+        p(`${e('ง. ยุทธศาสตร์จังหวัดภูเก็ต ยุทธศาสตร์ที่')} ${dot(pd.provinceStrategy)}`,'title plan-meta-line');
+        p(`${e('จ. ยุทธศาสตร์การพัฒนาของ อปท.ในเขตจังหวัดภูเก็ต ยุทธศาสตร์ที่')} ${dot(pd.localProvinceStrategy)}`,'title plan-meta-line');
+        if(pd.actionMode==='edit'){
+          p(`${e('(ของเดิม) ยุทธศาสตร์')}${e(orgName)}${e('ที่')} ${dot(pd.municipalityStrategy)}`,'title plan-meta-line plan-meta-indent1');
+          p(`${e('(ขอแก้ไขเป็น) ยุทธศาสตร์')}${e(orgName)}${e('ที่')} ${dot(pd.municipalityStrategyNew)}`,'title plan-meta-line plan-meta-indent1');
+        }else{
+          p(`${e('ยุทธศาสตร์')}${e(orgName)}${e('ที่')} ${dot(pd.municipalityStrategy)}`,'title plan-meta-line plan-meta-indent1');
+        }
+        p(`${e('1.1 กลยุทธ์')} ${dot(pd.strategySub)}`,'title plan-meta-line plan-meta-indent2');
+        p(`${e('(1) แผนงาน')} ${dot(pd.workPlan)}`,'title plan-meta-line plan-meta-indent3 plan-meta-last');
+      }
+
+      // Table colgroup & 2-row thead
+      const colgroup=isP03
+        ?'<colgroup><col style="width:4%"><col style="width:15%"><col style="width:24%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:17%"><col style="width:9%"></colgroup>'
+        :'<colgroup><col style="width:4%"><col style="width:13%"><col style="width:12%"><col style="width:14%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:7%"></colgroup>';
+      const yearHeaders=yrs.map(yr=>`<th>${e(yr)}<br>${e('(บาท)')}</th>`).join('');
+      const thead=isP03
+        ?`<thead><tr><th rowspan="2">${e('ที่')}</th><th rowspan="2">${e('ครุภัณฑ์')}</th><th rowspan="2">${e('เป้าหมาย')}<br>${e('(ผลผลิตของครุภัณฑ์)')}</th><th colspan="5">${e('งบประมาณ')}</th><th rowspan="2">${e('ผลที่คาดว่าจะได้รับ')}</th><th rowspan="2">${e('หน่วยงานรับผิดชอบหลัก')}</th></tr><tr>${yearHeaders}</tr></thead>`
+        :`<thead><tr><th rowspan="2">${e('ลำดับที่')}</th><th rowspan="2">${e('โครงการ')}</th><th rowspan="2">${e('วัตถุประสงค์')}</th><th rowspan="2">${e('เป้าหมาย')}<br>${e('(ผลผลิตของโครงการ)')}</th><th colspan="5">${e('งบประมาณ')}</th><th rowspan="2">${e('ตัวชี้วัด')}<br>${e('(KPI)')}</th><th rowspan="2">${e('ผลที่คาดว่าจะได้รับ')}</th><th rowspan="2">${e('หน่วยงานรับผิดชอบหลัก')}</th></tr><tr>${yearHeaders}</tr></thead>`;
+
+      const fmtCell=(v:string)=>v.trim()?inline(v.trim()):'&nbsp;';
+      const fmtMoney=(v:string)=>{
+        const trimmed=v.trim();
+        if(!trimmed||trimmed==='-')return '-';
+        const n=parseBudgetCell(trimmed);
+        return n>0?e(formatBudgetCell(n)):e(trimmed);
+      };
+      const renderDataCells=(row:typeof pd.items[number]['current'])=>{
+        const budgets=[row.y1,row.y2,row.y3,row.y4,row.y5].map(v=>`<td class="plan-money">${fmtMoney(v)}</td>`).join('');
+        if(isP03){
+          return `<td>${fmtCell(row.name)}</td><td>${fmtCell(row.target)}</td>${budgets}<td>${fmtCell(row.outcome)}</td><td class="plan-agency">${fmtCell(row.agency)}</td>`;
+        }
+        return `<td>${fmtCell(row.name)}</td><td>${fmtCell(row.objective)}</td><td>${fmtCell(row.target)}</td>${budgets}<td>${fmtCell(row.kpi)}</td><td>${fmtCell(row.outcome)}</td><td class="plan-agency">${fmtCell(row.agency)}</td>`;
+      };
+
+      const bodyRows:string[]=[];
+      const items=pd.items;
+      if(!isCompare){
+        const yearCounts=[0,0,0,0,0];
+        const yearTotals=[0,0,0,0,0];
+        items.forEach((it,idx)=>{
+          const vals=[it.current.y1,it.current.y2,it.current.y3,it.current.y4,it.current.y5];
+          vals.forEach((v,yi)=>{
+            const n=parseBudgetCell(v);
+            if(n>0){yearCounts[yi]++;yearTotals[yi]+=n;}
+          });
+          bodyRows.push(`<tr><td class="plan-no">${e(String(idx+1))}</td>${renderDataCells(it.current)}</tr>`);
+        });
+        const leadSpan=isP03?3:4;
+        const tailSpan=isP03?2:3;
+        const countLabel=isP03?'รวมรายการ':'รวมโครงการ';
+        bodyRows.push(`<tr class="plan-summary-row" data-procurement-footer="true"><td colspan="${leadSpan}" class="plan-summary-label">${e(countLabel)}</td>${yearCounts.map(c=>`<td class="plan-money">${c?e(String(c)):'-'}</td>`).join('')}<td colspan="${tailSpan}">&nbsp;</td></tr>`);
+        bodyRows.push(`<tr class="plan-summary-row" data-procurement-footer="true"><td colspan="${leadSpan}" class="plan-summary-label">${e('รวมงบประมาณ')}</td>${yearTotals.map(t=>`<td class="plan-money">${t?e(formatBudgetCell(t)):'-'}</td>`).join('')}<td colspan="${tailSpan}">&nbsp;</td></tr>`);
+      }else{
+        const spanCols=isP03?9:11;
+        const changePrefix=planChangeBannerPrefix(pd.actionMode);
+        items.forEach((it,idx)=>{
+          const oldPage=it.oldRefPage.trim()?e(it.oldRefPage.trim()):'........';
+          const oldOrd=it.oldRefOrder.trim()?e(it.oldRefOrder.trim()):'.........';
+          const oldEd=it.oldRefEdition.trim()?e(it.oldRefEdition.trim()):'........................';
+          const newPage=it.newRefPage.trim()?e(it.newRefPage.trim()):'........';
+          const newOrd=it.newRefOrder.trim()?e(it.newRefOrder.trim()):'.........';
+          const newEd=it.newRefEdition.trim()?e(it.newRefEdition.trim()):(roundText?e(roundText):'....../25...');
+          bodyRows.push(`<tr data-row-group="4"><td rowspan="4" class="plan-no">${e(String(idx+1))}</td><td colspan="${spanCols}" class="plan-banner"><span class="plan-banner-tag">${e('ของเดิม')}</span> ${e('หน้าที่')} ${oldPage} ${e('ลำดับที่')} ${oldOrd} ${e(`แผนพัฒนาท้องถิ่น (พ.ศ. ${periodText})`)} ${oldEd}</td></tr>`);
+          bodyRows.push(`<tr>${renderDataCells(it.oldData)}</tr>`);
+          bodyRows.push(`<tr><td colspan="${spanCols}" class="plan-banner"><span class="plan-banner-tag">${e(changePrefix)}</span> ${e('หน้าที่')} ${newPage} ${e('ลำดับที่')} ${newOrd} ${e(`แผนพัฒนาท้องถิ่น (พ.ศ. ${periodText}) ครั้งที่`)} ${newEd}</td></tr>`);
+          bodyRows.push(`<tr>${renderDataCells(it.current)}</tr>`);
+        });
+      }
+
+      blocks.push(`<table class="document-table plan-table">${colgroup}${thead}<tbody>${bodyRows.join('')}</tbody></table>`);
+      if(pd.note.trim()||isCompare){
+        const noteText=pd.note.trim()||(pd.actionMode==='edit'
+          ?'........................................................................................................................'
+          :'........................................................................................................................');
+        p(`<strong>${e('หมายเหตุ :')}</strong> ${inline(noteText)}`,'plan-note');
+      }
+      break;
+    }
     case "other": {
       if(!procurement){if(d.subject.trim())p(e(d.subject),"center title");if(d.organization.trim())p(e(d.organization),"center");if(date.trim())p(e(date),"center");body();if(d.otherShowSignatures)signature();break;}
       const heading=()=>`<header class="procurement-heading">${d.layout==='procurement-po'?`<div class="center-emblem">${emblem}</div>`:''}<h1>${e(d.subject)}</h1>${(d.procurementForm?.headingLines??[]).filter(line=>!photos).map(line=>`<p>${e(line)}</p>`).join('')}</header>`;
@@ -328,6 +442,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   }
   const overlayData=JSON.stringify(d.floatingItems.map(item=>item.kind==="image"?{...item,source:appendixImages[item.image.id]||""}:item)).replaceAll("<","\\u003c");const freeAppendixData=JSON.stringify(freeAppendix.map(({item,index})=>({id:item.id,page:item.page??1,xMm:item.xMm!,yMm:item.yMm!,widthMm:item.widthMm,alt:`ภาพที่ ${numerals(String(index+1),d.numeralStyle)}`,caption:`ภาพที่ ${numerals(String(index+1),d.numeralStyle)}${item.caption?` ${numerals(item.caption,d.numeralStyle)}`:''}`,source:appendixImages[item.id]||""}))).replaceAll("<","\\u003c");
   const compact=d.type==="internal"||d.type==="memorandum";
+  const isLandscape=d.type==="plan";
   const torSigners=d.type==="tor"?d.torDoc.signers.filter(s=>s.name.trim()||s.role.trim()||s.position.trim()):[];
   const torFooterRows=torSigners.length?Math.ceil(torSigners.length/3):0;
   const torFooterReserveMm=torFooterRows?torFooterRows*27+8:0;
@@ -340,9 +455,9 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   ${assets.italic?`@font-face{font-family:DocumentThai;src:url('${assets.italic}') format('truetype');font-style:italic;font-weight:400;font-display:block}`:''}
   ${assets.boldItalic?`@font-face{font-family:DocumentThai;src:url('${assets.boldItalic}') format('truetype');font-style:italic;font-weight:700;font-display:block}`:''}
   *{box-sizing:border-box}html,body{margin:0;padding:0}body{background:#e8edec;color:#111;font-family:DocumentThai,serif;font-size:16pt;line-height:normal}
-  .page{--center-inset:10mm;position:relative;width:210mm;height:297mm;background:white;margin:0 auto 7mm;padding:25mm 20mm 20mm 30mm;break-after:page;overflow:hidden}
-  .page:first-child,.counterpart-first-page{padding-top:${d.firstPageTop==='25'?25:15}mm}.page:last-child{margin-bottom:0;break-after:auto}
-  .content{height:240mm;display:flow-root}.page:first-child .content,.counterpart-first-page .content{height:${d.firstPageTop==='25'?240:250}mm}
+  .page{--center-inset:${isLandscape?'4mm':'10mm'};position:relative;width:${isLandscape?'297mm':'210mm'};height:${isLandscape?'210mm':'297mm'};background:white;margin:0 auto 7mm;padding:${isLandscape?'14mm 14mm 14mm 18mm':'25mm 20mm 20mm 30mm'};break-after:page;overflow:hidden}
+  .page:first-child,.counterpart-first-page{padding-top:${isLandscape?14:d.firstPageTop==='25'?25:15}mm}.page:last-child{margin-bottom:0;break-after:auto}
+  .content{height:${isLandscape?'182mm':'240mm'};display:flow-root}.page:first-child .content,.counterpart-first-page .content{height:${isLandscape?182:d.firstPageTop==='25'?240:250}mm}
   p{margin:0 0 6pt;white-space:pre-wrap;overflow-wrap:anywhere;orphans:2;widows:2}.body-text{text-indent:25mm;margin-top:0;margin-bottom:0}
   .body-text,.appendix-text{text-align:justify;text-justify:inter-character;text-align-last:start;white-space:normal;word-break:normal;line-break:auto;overflow-wrap:break-word;hyphens:none}
   .body-subheading{text-indent:0;margin-top:6pt;margin-bottom:0;break-after:avoid}.memo-document .body-subheading{text-indent:25mm}.body-text.paragraph-continues,.appendix-text.paragraph-continues{text-align-last:justify}
@@ -377,7 +492,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .appendix-sheet{height:100%;min-height:100%;display:flex;flex-direction:column;gap:6mm;break-inside:avoid;overflow:hidden}.appendix-heading{flex:none;margin:0 0 1mm;text-align:center;font-size:20pt;font-weight:700;text-decoration:underline}.appendix-figures{flex:1;min-height:0;display:grid;grid-template-columns:1fr;align-content:center;gap:9mm}.appendix-figure{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;margin:0;text-align:center}.appendix-image{display:block;max-width:100%;height:auto;object-fit:contain}.appendix-figure figcaption{font-size:16pt;line-height:1.1}.appendix-image-missing{width:100%;height:50mm;display:grid;place-items:center;background:#f1f4f2;color:#66766d}.appendix-sheet.landscape-pair .appendix-figure img{max-height:98mm}.appendix-sheet.portrait-pair .appendix-figures{grid-template-columns:repeat(2,minmax(0,1fr));gap:8mm}.appendix-sheet.portrait-pair .appendix-figure img{max-height:145mm}.appendix-sheet.mixed-pair .appendix-figures{grid-template-columns:repeat(2,minmax(0,1fr));gap:5mm 8mm}.appendix-sheet.mixed-pair .appendix-figure.landscape{grid-column:1/-1}.appendix-sheet.mixed-pair .appendix-figure.landscape img{max-height:78mm}.appendix-sheet.mixed-pair .appendix-figure.portrait{grid-column:1/-1;width:80mm;justify-self:center}.appendix-sheet.mixed-pair .appendix-figure.portrait img{max-height:112mm}.appendix-sheet.single-image .appendix-figure img{max-height:190mm}
   .floating-item{position:absolute;z-index:24;background:transparent;border:0;padding:0;margin:0;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.15;cursor:move;touch-action:none}.floating-item img{display:block;width:100%;height:auto;pointer-events:none}.floating-item:focus-visible{outline:1px dashed #17685b}@media print{.floating-item{cursor:auto;outline:0!important}}
   .floating-item.overlay-selected{outline:1px dashed #176fa8}.overlay-resize{display:none;position:absolute;right:-6px;bottom:-6px;width:14px;height:14px;padding:0;border:2px solid white;background:#176fa8;box-shadow:0 0 0 1px #176fa8;cursor:nwse-resize;touch-action:none;z-index:26}.overlay-selected .overlay-resize{display:block}.placing-overlay .page,.placing-overlay .page *{cursor:crosshair!important}.appendix-img-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:100%;max-height:100%}.appendix-img-wrap img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;pointer-events:none}.floating-appendix{margin:0;display:flex;flex-direction:column;align-items:center;gap:1.5mm;text-align:center}.floating-appendix figcaption{font-size:16pt;line-height:1.1;white-space:normal;overflow-wrap:anywhere}.appendix-draggable{cursor:move;touch-action:none}.appendix-draggable:focus{outline:none}.appendix-draggable:hover .appendix-img-wrap,.floating-item:hover{outline:1px dashed rgba(23,111,168,.55)}.appendix-draggable.overlay-selected .appendix-img-wrap{outline:1.5px dashed #176fa8}@media print{.overlay-resize{display:none!important}.floating-item.overlay-selected,.floating-item:hover,.appendix-draggable .appendix-img-wrap{outline:0!important}.appendix-draggable{cursor:auto}}
-  #source{display:none}.thai-keep{white-space:nowrap;word-break:keep-all;overflow-wrap:normal}@media print{@page{size:A4;margin:0}body{background:white}.page{margin:0;box-shadow:none}}
+  #source{display:none}.thai-keep{white-space:nowrap;word-break:keep-all;overflow-wrap:normal}@media print{@page{size:${isLandscape?'A4 landscape':'A4'};margin:0}body{background:white}.page{margin:0;box-shadow:none}}
   .security-control{position:absolute;bottom:13mm;left:30mm;right:20mm;font-size:12pt;line-height:1;display:flex;justify-content:space-between;gap:5mm}.security-control span:first-child{max-width:100mm;overflow-wrap:anywhere}
   .procurement-opinion{margin-top:6mm}.procurement-opinion .opinion-line{height:6mm}.procurement-opinion .opinion-sign{margin-top:16mm}.procurement-opinion .opinion-sign p{line-height:1.05}.external-footer-motto{position:absolute;left:30mm;right:20mm;bottom:14mm;text-align:center;font-size:20pt;font-weight:700;font-style:italic;line-height:1.15;margin:0}
   .continuation-note{position:absolute;left:30mm;right:20mm;bottom:5mm;font-size:14pt;line-height:1.08}.continuation-note p{margin:0;text-indent:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
@@ -385,6 +500,13 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .tor-doc-head{margin-bottom:0;line-height:1.22}.tor-doc-divider{margin-top:2pt;margin-bottom:8pt;line-height:1}.tor-doc-heading{margin:8pt 0 2pt;text-indent:0;break-after:avoid}.tor-doc-subheading{margin:4pt 0 2pt;padding-left:14mm;text-indent:0;break-after:avoid}.tor-doc-body{text-indent:25mm;margin-bottom:2pt}
   .tor-page-footer{position:absolute;left:24mm;right:18mm;bottom:10mm;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6mm 4mm;font-size:13.5pt;line-height:1.15;z-index:12}.tor-page-footer.tor-cols-1{grid-template-columns:minmax(0,1fr);justify-items:end}.tor-page-footer.tor-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tor-page-signer{text-align:center;min-width:0}.tor-page-signer p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.tor-page-signer .tor-sign-line{white-space:nowrap}
+  .plan-top-bar{display:flex;justify-content:flex-end;margin:0 0 2pt}.plan-badge{display:inline-block;border:1px solid #111;padding:1pt 10pt;font-size:15pt;font-weight:700;line-height:1.15}
+  .plan-title-line{margin:0;line-height:1.15;font-size:16pt}.plan-title-last{margin-bottom:5pt}
+  .plan-meta-line{margin:0;line-height:1.18;font-size:15pt;text-indent:0}.plan-meta-indent1{padding-left:6mm}.plan-meta-indent2{padding-left:12mm}.plan-meta-indent3{padding-left:18mm}.plan-meta-last{margin-bottom:4pt}
+  .document-table.plan-table{margin:4pt 0 6pt;font-size:13.5pt;line-height:1.12;border-color:#111}.document-table.plan-table th,.document-table.plan-table td{border:1px solid #111;padding:3pt 4pt;vertical-align:top}.document-table.plan-table th{background:#ffffff;font-weight:700;text-align:center;vertical-align:middle}
+  .plan-table .plan-no{text-align:center;vertical-align:top}.plan-table .plan-money{text-align:right;white-space:nowrap}.plan-table .plan-agency{text-align:center}.plan-table .plan-banner{font-weight:400;padding:2.5pt 5pt}.plan-table .plan-banner-tag{font-weight:700;text-decoration:underline;text-underline-offset:2pt}
+  .plan-table .plan-summary-row td{font-weight:700}.plan-table .plan-summary-label{text-align:center}
+  .plan-note{margin:4pt 0 0;font-size:14.5pt;line-height:1.2;text-indent:0}
   ${torFooterReserveMm?`.tor-document .content{height:${240-torFooterReserveMm}mm}.tor-document .page:first-child .content,.tor-document .counterpart-first-page .content{height:${(d.firstPageTop==='25'?240:250)-torFooterReserveMm}mm}`:''}
   ${procurement?procurementLayoutStyles:''}
   ${procurement&&d.layout==='procurement-po'?`.procurement-po:not(.procurement-multipage) .page:first-child .content,.procurement-po:not(.procurement-multipage) .counterpart-first-page .content{height:${d.firstPageTop==='25'?252:262}mm}`:''}
@@ -430,7 +552,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       let tablePartNumber=0;
       const createTablePart=()=>{const part=node.cloneNode(false),head=node.querySelector('thead'),cols=node.querySelector('colgroup');if(cols)part.append(cols.cloneNode(true));if(head){const repeated=head.cloneNode(true);if(tablePartNumber++>0&&${JSON.stringify(procurement)}){const row=document.createElement('tr'),cell=document.createElement('th');cell.colSpan=head.rows[0]?.cells.length||1;cell.textContent='ตารางรายการ (ต่อ)';row.append(cell);repeated.prepend(row)}part.append(repeated)}const body=document.createElement('tbody');part.append(body);content.append(part);return {part,body}};
       let part=createTablePart();
-      for(let index=0;index<tableRows.length;){const row=tableRows[index],group=row.hasAttribute('data-procurement-footer')?tableRows.slice(index):[row];index+=group.length;part.body.append(...group);if(fits())continue;group.forEach(row=>row.remove());if(!part.body.children.length)part.part.remove();next(copy);part=createTablePart();part.body.append(...group);if(!fits())overflow=true}
+      for(let index=0;index<tableRows.length;){const row=tableRows[index],grpSize=Number(row.getAttribute('data-row-group'))||1,group=row.hasAttribute('data-procurement-footer')?tableRows.slice(index):tableRows.slice(index,index+grpSize);index+=group.length;part.body.append(...group);if(fits())continue;group.forEach(row=>row.remove());if(!part.body.children.length)part.part.remove();next(copy);part=createTablePart();part.body.append(...group);if(!fits())overflow=true}
       continue;
     }
     if(node.tagName!=='P'){content.append(node);overflow=true;continue}

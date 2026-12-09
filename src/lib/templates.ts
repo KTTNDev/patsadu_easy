@@ -14,6 +14,7 @@ export const templates = [
   { id: "other", name: "หนังสืออื่น", group: "หลักฐานในราชการ", description: "เอกสารหลักฐานตามลักษณะงาน ต้องกำหนดแบบเฉพาะเพิ่มเติม", source: "CUSTOM", mark: false },
   { id: "blank", name: "หนังสือเปล่า (อิสระ)", group: "หลักฐานในราชการ", description: "กระดาษ A4 เปล่าไม่มีเนื้อหาตั้งต้น เพิ่มกล่องข้อความ หัวข้อ หรือตารางได้เองทั้งหมด", source: "CUSTOM", mark: false },
   { id: "tor", name: "ร่าง TOR (ขอบเขตของงาน)", group: "หลักฐานในราชการ", description: "ขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะ 10 หัวข้อ พร้อมลายเซ็นรับรองทุกหน้า", source: "CUSTOM", mark: false },
+  { id: "plan", name: "แผนพัฒนาท้องถิ่น (แบบ ผ.02 / ผ.03)", group: "หลักฐานในราชการ", description: "แบบฟอร์มตาราง A4 แนวนอน สำหรับเพิ่มเติม เปลี่ยนแปลง และแก้ไขโครงการ (ผ.02) หรือครุภัณฑ์ (ผ.03)", source: "CUSTOM", mark: false },
 ] as const;
 export type DocumentType = typeof templates[number]["id"];
 export const template = (id: DocumentType) => templates.find(t => t.id === id)!;
