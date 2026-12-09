@@ -49,6 +49,7 @@ const DocumentTypeSchema = z.enum([
   'other',
   'blank',
   'tor',
+  'plan',
 ]);
 
 function buildDomainPayload() {

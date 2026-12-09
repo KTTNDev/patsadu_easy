@@ -279,7 +279,7 @@ export function DocumentDashboard({
           </div>
 
           <div className={styles.quickCreateBar} aria-label="สร้างเอกสารที่ใช้บ่อย">
-            {templates.filter((item)=>["external","internal","order","announcement","tor","blank"].includes(item.id)).map(item=>(
+            {templates.filter((item)=>["external","internal","order","announcement","tor","plan","blank"].includes(item.id)).map(item=>(
               <button key={item.id} type="button" onClick={()=>onCreate(item.id)}><FilePlus2 size={13} aria-hidden="true"/>{item.name}</button>
             ))}
           </div>

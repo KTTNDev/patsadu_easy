@@ -29,6 +29,7 @@ const CoreTemplateSchema = z.enum([
   'internal',
   'memorandum',
   'stamp',
+  'stamped',
   'order',
   'regulation',
   'rule',
@@ -38,6 +39,9 @@ const CoreTemplateSchema = z.enum([
   'certificate',
   'minutes',
   'other',
+  'blank',
+  'tor',
+  'plan',
 ]);
 
 const BlankWordRequestSchema = z.discriminatedUnion('mode', [

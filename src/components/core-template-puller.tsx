@@ -81,6 +81,7 @@ export function CoreTemplatePuller({
           body: clone.body,
           closing: clone.closing,
           ...(clone.type === 'tor' ? {torDoc: clone.torDoc} : {}),
+          ...(clone.type === 'plan' ? {planDoc: clone.planDoc} : {}),
         }
       : {
           subject: clone.subject,
@@ -102,6 +103,7 @@ export function CoreTemplatePuller({
           copies: clone.copies,
           footerMotto: clone.footerMotto,
           ...(clone.type === 'tor' ? {torDoc: clone.torDoc} : {}),
+          ...(clone.type === 'plan' ? {planDoc: clone.planDoc} : {}),
           ...(clearNumberAndDate ? {number: '', date: today()} : {number: clone.number, date: clone.date}),
         };
 
