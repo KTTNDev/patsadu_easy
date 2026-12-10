@@ -176,18 +176,18 @@ export async function GET() {
         | undefined;
       if (row?.data) {
         const state = JSON.parse(String(row.data)) as {
-          materials?: Array<{id: string; minStock?: number; reorderPoint?: number; active?: boolean}>;
-          batches?: Array<{materialId: string; remainingQty?: number}>;
+          materials?: Array<{id: string; minStockQty?: number; minStock?: number; isArchived?: boolean}>;
+          lots?: Array<{materialId: string; remainingQty?: number}>;
         };
-        const mats = (state.materials ?? []).filter(m => m.active !== false);
+        const mats = (state.materials ?? []).filter(m => !m.isArchived);
         const qtyByMat = new Map<string, number>();
-        for (const b of state.batches ?? []) {
-          qtyByMat.set(b.materialId, (qtyByMat.get(b.materialId) ?? 0) + (Number(b.remainingQty) || 0));
+        for (const lot of state.lots ?? []) {
+          qtyByMat.set(lot.materialId, (qtyByMat.get(lot.materialId) ?? 0) + (Number(lot.remainingQty) || 0));
         }
         invTotal = mats.length;
         for (const m of mats) {
           const qty = qtyByMat.get(m.id) ?? 0;
-          const min = Number(m.minStock ?? m.reorderPoint ?? 0);
+          const min = Number(m.minStockQty ?? m.minStock ?? 0);
           if (qty <= 0 || (min > 0 && qty <= min)) invLow += 1;
         }
       }
