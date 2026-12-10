@@ -132,3 +132,189 @@ export function buildDraftAuditDigest(d: Draft, maxChars = 4500): string {
   const joined = parts.join('\n');
   return joined.length > maxChars ? `${joined.slice(0, maxChars)}\n...(ตัดทอนข้อความส่วนที่ยาวเกิน)` : joined;
 }
+
+const TOP_LEVEL_TEXT_FIELDS: Array<{key: keyof Draft; label: string}> = [
+  {key: 'subject', label: 'เรื่อง'},
+  {key: 'headerSubtitle', label: 'หัวข้อย่อย'},
+  {key: 'recipient', label: 'ผู้รับหนังสือ'},
+  {key: 'reference', label: 'อ้างถึง'},
+  {key: 'attachments', label: 'สิ่งที่ส่งมาด้วย'},
+  {key: 'body', label: 'เนื้อหาหนังสือ'},
+  {key: 'background', label: 'เรื่องเดิม'},
+  {key: 'facts', label: 'ข้อเท็จจริง'},
+  {key: 'legalBasis', label: 'ข้อระเบียบ/กฎหมาย'},
+  {key: 'consideration', label: 'ข้อพิจารณา'},
+  {key: 'proposal', label: 'ข้อเสนอ'},
+  {key: 'closing', label: 'คำลงท้าย'},
+  {key: 'signer', label: 'ชื่อผู้ลงนาม'},
+  {key: 'position', label: 'ตำแหน่งผู้ลงนาม'},
+];
+
+const TOR_TEXT_FIELDS: Array<{key: keyof Draft['torDoc']; label: string}> = [
+  {key: 'headingPrefix', label: 'หัวเรื่อง TOR'},
+  {key: 'background', label: 'TOR ข้อ 1 ความเป็นมา'},
+  {key: 'objectives', label: 'TOR ข้อ 2 วัตถุประสงค์'},
+  {key: 'qualifications', label: 'TOR ข้อ 3 คุณสมบัติ'},
+  {key: 'specDetail', label: 'TOR ข้อ 4.1 คุณลักษณะเฉพาะ'},
+  {key: 'specialConditions', label: 'TOR ข้อ 4.2 เงื่อนไขเฉพาะ'},
+  {key: 'deliveryCustomText', label: 'TOR ข้อ 5 กำหนดส่งมอบ'},
+  {key: 'evaluationCustomText', label: 'TOR ข้อ 6 หลักเกณฑ์'},
+  {key: 'budgetCustomText', label: 'TOR ข้อ 7 วงเงิน'},
+  {key: 'paymentTerms', label: 'TOR ข้อ 8 การจ่ายเงิน'},
+  {key: 'penaltyCustomText', label: 'TOR ข้อ 9 ค่าปรับ'},
+  {key: 'warrantyTerms', label: 'TOR ข้อ 10 การรับประกัน'},
+];
+
+function replaceAllExact(source: string, findText: string, replaceText: string): {next: string; count: number} {
+  if (!findText || !source.includes(findText)) return {next: source, count: 0};
+  const parts = source.split(findText);
+  return {next: parts.join(replaceText), count: parts.length - 1};
+}
+
+/**
+ * Deterministically replaces every exact occurrence of `findText` with `replaceText`
+ * across all editable fields of a Core Draft (correspondence, TOR, Plan ผ.02/ผ.03, minutes).
+ */
+export function applyTextReplacementToDraft(
+  draft: Draft,
+  findText: string,
+  replaceText: string,
+): {patch: Partial<Draft>; replacedCount: number; fieldLabels: string[]} {
+  if (!findText || findText === replaceText) {
+    return {patch: {}, replacedCount: 0, fieldLabels: []};
+  }
+
+  const patch: Partial<Draft> = {};
+  let replacedCount = 0;
+  const fieldLabels: string[] = [];
+
+  for (const {key, label} of TOP_LEVEL_TEXT_FIELDS) {
+    const val = draft[key];
+    if (typeof val === 'string' && val.includes(findText)) {
+      const r = replaceAllExact(val, findText, replaceText);
+      if (r.count > 0) {
+        (patch as Record<string, unknown>)[key] = r.next;
+        replacedCount += r.count;
+        fieldLabels.push(label);
+      }
+    }
+  }
+
+  if (draft.type === 'tor') {
+    let torChanged = false;
+    const nextTor = {...draft.torDoc};
+    for (const {key, label} of TOR_TEXT_FIELDS) {
+      const val = nextTor[key];
+      if (typeof val === 'string' && val.includes(findText)) {
+        const r = replaceAllExact(val, findText, replaceText);
+        if (r.count > 0) {
+          (nextTor as Record<string, unknown>)[key] = r.next;
+          torChanged = true;
+          replacedCount += r.count;
+          fieldLabels.push(label);
+        }
+      }
+    }
+    if (torChanged) patch.torDoc = nextTor;
+  }
+
+  if (draft.type === 'plan') {
+    let planChanged = false;
+    const nextPlan = {...draft.planDoc};
+    const planStringKeys = [
+      'nationalStrategy',
+      'nesdpMilestone',
+      'sdgGoal',
+      'provinceStrategy',
+      'localProvinceStrategy',
+      'municipalityStrategy',
+      'municipalityStrategyNew',
+      'strategySub',
+      'workPlan',
+      'assetCategory',
+      'assetStrategy',
+      'assetWorkPlan',
+      'note',
+    ] as const;
+    for (const k of planStringKeys) {
+      const val = nextPlan[k];
+      if (typeof val === 'string' && val.includes(findText)) {
+        const r = replaceAllExact(val, findText, replaceText);
+        if (r.count > 0) {
+          nextPlan[k] = r.next;
+          planChanged = true;
+          replacedCount += r.count;
+          if (!fieldLabels.includes('ข้อมูลแผนพัฒนาท้องถิ่น')) fieldLabels.push('ข้อมูลแผนพัฒนาท้องถิ่น');
+        }
+      }
+    }
+    const rowStringKeys = ['name', 'objective', 'target', 'kpi', 'outcome', 'agency'] as const;
+    const nextItems = nextPlan.items.map(it => {
+      let itemChanged = false;
+      const nextCur = {...it.current};
+      const nextOld = {...it.oldData};
+      for (const rk of rowStringKeys) {
+        if (nextCur[rk].includes(findText)) {
+          const r = replaceAllExact(nextCur[rk], findText, replaceText);
+          if (r.count > 0) {
+            nextCur[rk] = r.next;
+            itemChanged = true;
+            replacedCount += r.count;
+          }
+        }
+        if (nextOld[rk].includes(findText)) {
+          const r = replaceAllExact(nextOld[rk], findText, replaceText);
+          if (r.count > 0) {
+            nextOld[rk] = r.next;
+            itemChanged = true;
+            replacedCount += r.count;
+          }
+        }
+      }
+      if (itemChanged) {
+        planChanged = true;
+        if (!fieldLabels.includes('ตารางรายการ ผ.02/ผ.03')) fieldLabels.push('ตารางรายการ ผ.02/ผ.03');
+        return {...it, current: nextCur, oldData: nextOld};
+      }
+      return it;
+    });
+    if (planChanged) {
+      nextPlan.items = nextItems;
+      patch.planDoc = nextPlan;
+    }
+  }
+
+  if (draft.type === 'minutes' && draft.meetingAgenda.length > 0) {
+    let agendaChanged = false;
+    const nextAgenda = draft.meetingAgenda.map(ag => {
+      let changed = false;
+      const next = {...ag};
+      for (const k of ['title', 'discussion', 'resolution'] as const) {
+        if (next[k].includes(findText)) {
+          const r = replaceAllExact(next[k], findText, replaceText);
+          if (r.count > 0) {
+            next[k] = r.next;
+            changed = true;
+            replacedCount += r.count;
+          }
+        }
+      }
+      if (changed) {
+        agendaChanged = true;
+        return next;
+      }
+      return ag;
+    });
+    if (agendaChanged) {
+      patch.meetingAgenda = nextAgenda;
+      fieldLabels.push('ระเบียบวาระการประชุม');
+    }
+  }
+
+  return {patch, replacedCount, fieldLabels};
+}
+
+export function canReplaceInDraft(draft: Draft, findText?: string): boolean {
+  if (!findText || !findText.trim()) return false;
+  return applyTextReplacementToDraft(draft, findText, `${findText}_`).replacedCount > 0;
+}

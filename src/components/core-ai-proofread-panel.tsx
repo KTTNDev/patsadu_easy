@@ -3,14 +3,21 @@
 import {useState} from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Info,
   Loader2,
+  RotateCcw,
   ShieldAlert,
   Sparkles,
+  Wand2,
 } from 'lucide-react';
 import type {Draft} from '@/lib/document';
-import {buildDraftAuditDigest} from '@/lib/document-audit-text';
+import {
+  applyTextReplacementToDraft,
+  buildDraftAuditDigest,
+  canReplaceInDraft,
+} from '@/lib/document-audit-text';
 
 interface ProofreadFinding {
   severity: 'error' | 'warning' | 'suggestion';
@@ -18,6 +25,8 @@ interface ProofreadFinding {
   excerpt?: string;
   issue: string;
   suggestion: string;
+  findText?: string;
+  replaceText?: string;
 }
 
 interface ProofreadResponse {
@@ -31,20 +40,37 @@ interface ProofreadResponse {
   error?: string;
 }
 
+interface AppliedFixRecord {
+  findText: string;
+  replaceText: string;
+  replacedCount: number;
+  fieldLabels: string[];
+}
+
 const SEVERITY_STYLE = {
   error: {bg: '#FEF2F2', border: '#FECACA', fg: '#991B1B', label: 'ต้องแก้ไข', Icon: ShieldAlert},
   warning: {bg: '#FFFBEB', border: '#FDE68A', fg: '#92400E', label: 'ควรตรวจ', Icon: AlertTriangle},
   suggestion: {bg: '#EFF6FF', border: '#BFDBFE', fg: '#1E40AF', label: 'ข้อเสนอแนะ', Icon: Info},
 } as const;
 
-export function CoreAiProofreadPanel({draft}: {draft: Draft}) {
+export function CoreAiProofreadPanel({
+  draft,
+  onApplyPatch,
+}: {
+  draft: Draft;
+  onApplyPatch?: (patch: Partial<Draft>) => void;
+}) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ProofreadResponse | null>(null);
   const [error, setError] = useState('');
+  const [appliedByIdx, setAppliedByIdx] = useState<Record<number, AppliedFixRecord>>({});
+  const [batchNotice, setBatchNotice] = useState('');
 
   async function runProofread() {
     setLoading(true);
     setError('');
+    setBatchNotice('');
+    setAppliedByIdx({});
     try {
       const res = await fetch('/api/documents/ai-proofread', {
         method: 'POST',
@@ -80,6 +106,79 @@ export function CoreAiProofreadPanel({draft}: {draft: Draft}) {
     }
   }
 
+  function applySingleFix(idx: number, f: ProofreadFinding) {
+    if (!onApplyPatch || !f.findText || !f.replaceText) return;
+    const {patch, replacedCount, fieldLabels} = applyTextReplacementToDraft(
+      draft,
+      f.findText,
+      f.replaceText,
+    );
+    if (replacedCount === 0) return;
+    onApplyPatch(patch);
+    setAppliedByIdx(prev => ({
+      ...prev,
+      [idx]: {findText: f.findText!, replaceText: f.replaceText!, replacedCount, fieldLabels},
+    }));
+    setBatchNotice('');
+  }
+
+  function undoSingleFix(idx: number) {
+    const rec = appliedByIdx[idx];
+    if (!onApplyPatch || !rec) return;
+    const {patch, replacedCount} = applyTextReplacementToDraft(draft, rec.replaceText, rec.findText);
+    if (replacedCount > 0) onApplyPatch(patch);
+    setAppliedByIdx(prev => {
+      const next = {...prev};
+      delete next[idx];
+      return next;
+    });
+  }
+
+  function applyAllFixes() {
+    if (!onApplyPatch || !result) return;
+    let workingDraft: Draft = draft;
+    const combinedPatch: Partial<Draft> = {};
+    const newlyApplied: Record<number, AppliedFixRecord> = {...appliedByIdx};
+    let totalFixes = 0;
+
+    result.findings.forEach((f, idx) => {
+      if (newlyApplied[idx]) return;
+      if (!f.findText || !f.replaceText) return;
+      const {patch, replacedCount, fieldLabels} = applyTextReplacementToDraft(
+        workingDraft,
+        f.findText,
+        f.replaceText,
+      );
+      if (replacedCount > 0) {
+        workingDraft = {...workingDraft, ...patch};
+        Object.assign(combinedPatch, patch);
+        newlyApplied[idx] = {
+          findText: f.findText,
+          replaceText: f.replaceText,
+          replacedCount,
+          fieldLabels,
+        };
+        totalFixes += replacedCount;
+      }
+    });
+
+    if (totalFixes > 0) {
+      onApplyPatch(combinedPatch);
+      setAppliedByIdx(newlyApplied);
+      setBatchNotice(`แก้คำผิดอัตโนมัติเรียบร้อยแล้ว ${totalFixes} จุด (กด Ctrl+S เพื่อบันทึกร่าง)`);
+    }
+  }
+
+  const fixableCount =
+    onApplyPatch && result
+      ? result.findings.filter(
+          (f, idx) =>
+            !appliedByIdx[idx] &&
+            Boolean(f.findText && f.replaceText && f.findText !== f.replaceText) &&
+            canReplaceInDraft(draft, f.findText),
+        ).length
+      : 0;
+
   const readinessMeta =
     result?.readiness === 'ready'
       ? {label: 'พร้อมเสนอเซ็น', bg: '#DCFCE7', fg: '#166534', dot: '#16A34A'}
@@ -103,30 +202,75 @@ export function CoreAiProofreadPanel({draft}: {draft: Draft}) {
       <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
         <div style={{display: 'flex', alignItems: 'center', gap: 7}}>
           <Sparkles size={16} strokeWidth={1.75} style={{color: '#1D4ED8'}} />
-          <strong style={{fontSize: 13.5, color: '#0F172A'}}>ตรวจทานภาษาราชการและตัวเลขด้วย AI</strong>
+          <strong style={{fontSize: 13.5, color: '#0F172A'}}>ตรวจทานภาษาราชการและแก้คำผิดด้วย AI</strong>
         </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void runProofread()}
+        <div style={{display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap'}}>
+          {fixableCount >= 2 && (
+            <button
+              type="button"
+              onClick={applyAllFixes}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '6px 11px',
+                borderRadius: 8,
+                border: '1px solid #15803D',
+                background: '#15803D',
+                color: '#FFFFFF',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Wand2 size={13} strokeWidth={1.75} />
+              แก้คำผิดทั้งหมด ({fixableCount} จุด)
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void runProofread()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid #1E3A8A',
+              background: '#1E3A8A',
+              color: '#FFFFFF',
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: loading ? 'wait' : 'pointer',
+            }}
+          >
+            {loading ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} strokeWidth={1.75} />}
+            {loading ? 'กำลังตรวจทาน…' : result ? 'ตรวจทานอีกครั้ง' : 'ตรวจทานด้วย AI'}
+          </button>
+        </div>
+      </div>
+
+      {batchNotice && (
+        <div
+          role="status"
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '6px 12px',
+            padding: '7px 10px',
             borderRadius: 8,
-            border: '1px solid #1E3A8A',
-            background: '#1E3A8A',
-            color: '#FFFFFF',
+            background: '#DCFCE7',
+            border: '1px solid #86EFAC',
+            color: '#166534',
             fontSize: 12.5,
             fontWeight: 600,
-            cursor: loading ? 'wait' : 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
           }}
         >
-          {loading ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} strokeWidth={1.75} />}
-          {loading ? 'กำลังตรวจทาน…' : result ? 'ตรวจทานอีกครั้ง' : 'ตรวจทานด้วย AI'}
-        </button>
-      </div>
+          <CheckCircle2 size={14} strokeWidth={1.75} style={{flexShrink: 0}} />
+          <span>{batchNotice}</span>
+        </div>
+      )}
 
       {error && (
         <div
@@ -212,33 +356,119 @@ export function CoreAiProofreadPanel({draft}: {draft: Draft}) {
               {result.findings.map((f, idx) => {
                 const st = SEVERITY_STYLE[f.severity] || SEVERITY_STYLE.suggestion;
                 const Icon = st.Icon;
+                const applied = appliedByIdx[idx];
+                const canAutoFix =
+                  Boolean(onApplyPatch) &&
+                  !applied &&
+                  Boolean(f.findText && f.replaceText && f.findText !== f.replaceText) &&
+                  canReplaceInDraft(draft, f.findText);
+
                 return (
                   <div
                     key={idx}
                     style={{
                       padding: '8px 10px',
                       borderRadius: 8,
-                      background: st.bg,
-                      border: `1px solid ${st.border}`,
-                      color: st.fg,
+                      background: applied ? '#F0FDF4' : st.bg,
+                      border: `1px solid ${applied ? '#86EFAC' : st.border}`,
+                      color: applied ? '#166534' : st.fg,
                       fontSize: 12.5,
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 4,
+                      gap: 5,
                     }}
                   >
                     <div style={{display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700}}>
-                      <Icon size={14} strokeWidth={1.75} style={{flexShrink: 0}} />
+                      {applied ? (
+                        <Check size={14} strokeWidth={2} style={{flexShrink: 0, color: '#16A34A'}} />
+                      ) : (
+                        <Icon size={14} strokeWidth={1.75} style={{flexShrink: 0}} />
+                      )}
                       <span>[{f.category}] {f.issue}</span>
                     </div>
+
                     {f.excerpt && (
                       <div style={{fontSize: 12, opacity: 0.9, fontStyle: 'italic'}}>
                         ข้อความที่พบ: “{f.excerpt}”
                       </div>
                     )}
+
                     <div style={{fontSize: 12, color: '#0F172A'}}>
                       <strong>คำแนะนำ:</strong> {f.suggestion}
                     </div>
+
+                    {f.findText && f.replaceText && (canAutoFix || applied) && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                          paddingTop: 4,
+                          borderTop: `1px dashed ${applied ? '#86EFAC' : st.border}`,
+                        }}
+                      >
+                        <div style={{fontSize: 12, color: '#1E293B', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap'}}>
+                          <span style={{textDecoration: 'line-through', color: '#B91C1C', background: '#FEE2E2', padding: '1px 6px', borderRadius: 4}}>
+                            {f.findText}
+                          </span>
+                          <span>→</span>
+                          <span style={{fontWeight: 700, color: '#15803D', background: '#DCFCE7', padding: '1px 6px', borderRadius: 4}}>
+                            {f.replaceText}
+                          </span>
+                        </div>
+
+                        {applied ? (
+                          <div style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
+                            <span style={{fontSize: 11.5, fontWeight: 700, color: '#15803D'}}>
+                              แก้ไขแล้ว ({applied.fieldLabels.join(', ')})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => undoSingleFix(idx)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                border: '1px solid #CBD5E1',
+                                background: '#FFFFFF',
+                                color: '#334155',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <RotateCcw size={11} strokeWidth={1.75} />
+                              ย้อนกลับ
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => applySingleFix(idx, f)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '4px 10px',
+                              borderRadius: 7,
+                              border: '1px solid #05386B',
+                              background: '#05386B',
+                              color: '#FFFFFF',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Wand2 size={12} strokeWidth={1.75} />
+                            แก้คำนี้ทันที
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

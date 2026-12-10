@@ -33,6 +33,8 @@ const FindingSchema = z.object({
   excerpt: z.string().optional(),
   issue: z.string(),
   suggestion: z.string(),
+  findText: z.string().optional(),
+  replaceText: z.string().optional(),
 });
 
 const AiResultSchema = z.object({
@@ -94,12 +96,16 @@ function runOfflinePreChecks(d: z.infer<typeof DraftPayloadSchema>): ProofreadFi
       suggestion: 'เติมข้อมูลจริงให้ครบทุกช่องก่อนส่งออกเอกสาร',
     });
   }
-  if (/\s{3,}/.test(fullText)) {
+  const tripleSpaceMatch = fullText.match(/[^\s]\s{3,}[^\s]/);
+  if (tripleSpaceMatch) {
     findings.push({
       severity: 'suggestion',
       category: 'รูปแบบการพิมพ์',
+      excerpt: tripleSpaceMatch[0],
       issue: 'พบการเคาะเว้นวรรคติดกันหลายครั้งในเนื้อหา',
-      suggestion: 'ลดช่องว่างเกินจำเป็นให้เหลือ 1–2 เคาะเพื่อให้การจัดหน้า A4 สวยงาม',
+      suggestion: 'ลดช่องว่างเกินจำเป็นให้เหลือ 1 เคาะเพื่อให้การจัดหน้า A4 สวยงาม',
+      findText: tripleSpaceMatch[0],
+      replaceText: tripleSpaceMatch[0].replace(/\s{3,}/g, ' '),
     });
   }
   if (/(ครับ|ค่ะ|นะคะ|นะครับ|จ้า|ฮะ)/.test(fullText)) {
@@ -192,10 +198,15 @@ export async function POST(request: Request) {
       "category": "คำสะกด" | "ภาษาราชการ" | "วันที่/เลขที่" | "ตัวเลข/ยอดเงิน" | "ความครบถ้วน",
       "excerpt": "ข้อความสั้นๆ ที่พบปัญหา (ถ้ามี)",
       "issue": "อธิบายปัญหาที่พบ",
-      "suggestion": "คำแนะนำหรือข้อความที่ควรแก้เป็น"
+      "suggestion": "คำแนะนำหรือข้อความที่ควรแก้เป็น",
+      "findText": "คำหรือวลีที่ผิดแบบคัดลอกตรงตัวอักษรจากร่างเอกสาร (ใส่เฉพาะกรณีแก้แทนที่ได้ทันที)",
+      "replaceText": "คำหรือวลีที่ถูกต้องสำหรับแทนที่ findText แบบตรงจุด (ต้องไม่เป็นค่าว่างหากใส่ findText)"
     }
   ]
 }
+ข้อสำคัญสำหรับ findText และ replaceText:
+- หากพบคำสะกดผิด พิมพ์ตกหล่น คำซ้ำ เว้นวรรคเกิน หรือภาษาราชการที่แก้แทนที่ได้ทันที ให้ระบุ findText แบบตรงตัวอักษรทุกตัวจากข้อมูลร่างเอกสาร เพื่อให้ผู้ใช้กดปุ่มแก้ไขอัตโนมัติใน 1 คลิกได้
+- หากเป็นข้อเสนอแนะเชิงข้อมูลที่ขาดหาย (เช่น ยังไม่ระบุวันที่/ผู้ลงนาม) ไม่ต้องใส่ findText และ replaceText
 หากเอกสารดีครบถ้วนแล้วให้ findings เป็น [] และ overallScore 95-100
 
 ข้อมูลร่างหนังสือที่ต้องตรวจทาน:
