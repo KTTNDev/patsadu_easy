@@ -2,7 +2,7 @@
 
 import {useSyncExternalStore} from 'react';
 
-export type BackgroundSyncMode = 'all' | 'cases' | 'procurement' | 'db';
+export type BackgroundSyncMode = 'all' | 'cases' | 'procurement' | 'plan-packs' | 'db';
 
 export interface GlobalSyncState {
   syncing: boolean;
@@ -75,6 +75,17 @@ async function syncProcurementApi(): Promise<string> {
   return `จัดซื้อจัดจ้าง: ${json.message || json.config?.lastSummary || 'สำเร็จ'}`;
 }
 
+async function syncPlanPacksApi(): Promise<string> {
+  const res = await fetch('/api/plan-packs/mirror-backup', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'syncNow'}),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'ซิงก์งานแผนพัฒนาท้องถิ่นไม่สำเร็จ');
+  return `งานแผนพัฒนาท้องถิ่น: ${json.message || 'สำเร็จ'}`;
+}
+
 async function backupDbApi(): Promise<string> {
   const res = await fetch('/api/settings/sqlite-backup', {
     method: 'POST',
@@ -99,6 +110,9 @@ export async function runBackgroundSync(mode: BackgroundSyncMode): Promise<void>
   }
   if (mode === 'procurement' || mode === 'all') {
     steps.push({label: 'จัดซื้อจัดจ้าง', run: syncProcurementApi});
+  }
+  if (mode === 'plan-packs' || mode === 'all') {
+    steps.push({label: 'งานแผนพัฒนาท้องถิ่น', run: syncPlanPacksApi});
   }
   if (mode === 'db' || mode === 'all') {
     steps.push({label: 'สำรองฐานข้อมูล', run: backupDbApi});

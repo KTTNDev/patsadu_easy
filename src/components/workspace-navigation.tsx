@@ -6,6 +6,7 @@ import {
   BookOpen,
   BriefcaseBusiness,
   CalendarDays,
+  ClipboardList,
   DoorOpen,
   Files,
   FolderOpen,
@@ -42,6 +43,7 @@ const primaryGroups = [
     label: "ระบบงานหลัก",
     items: [
       {view: "procurement" as const, label: "จัดซื้อจัดจ้าง", icon: BriefcaseBusiness},
+      {view: "plan-packs" as const, label: "งานแผนพัฒนาท้องถิ่น", icon: ClipboardList},
       {view: "inventory" as const, label: "คลังพัสดุ", icon: Package},
     ],
   },

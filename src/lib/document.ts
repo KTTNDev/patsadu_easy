@@ -11,6 +11,7 @@ export const documentSchema = z.object({
   headerSubtitle: z.string().max(1000).default(""),
   procurementSource:z.object({caseId:z.string().min(1).max(200),docId:z.enum(CORE_DOC_IDS)}).optional(),
   circularSource:z.object({caseId:z.string().min(1).max(200),docId:z.string().min(1).max(40)}).optional(),
+  planPackSource:z.object({packId:z.string().min(1).max(200),docRole:z.enum(['memo','form'])}).optional(),
   caseFolderSource:z.preprocess(val=>{
     if(!val||typeof val!=='object')return val;
     const obj=val as Record<string,unknown>;
