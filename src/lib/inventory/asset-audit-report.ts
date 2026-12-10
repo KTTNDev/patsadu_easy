@@ -1,0 +1,326 @@
+import {z} from 'zod';
+import {documentSchema, type Draft} from '../document';
+import {formatThaiDate, toThaiDigits} from '../procurement/formatting';
+import {addWorkingDays} from '../procurement/circulars/schema';
+import type {AssetCondition, AssetItem} from './types';
+import {effectiveAssetLocation} from './asset-service';
+
+export const AuditCommitteeMemberSchema = z.object({
+  fullName: z.string().trim().min(1).max(200),
+  position: z.string().trim().min(1).max(200),
+});
+
+export const AnnualAssetAuditConfigSchema = z.object({
+  fiscalYearBE: z.number().int().min(2500).max(2700).default(2569),
+  memoNo: z.string().trim().max(100).default(''),
+  memoDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default('2026-10-29'),
+  orderNo: z.string().trim().max(80).default('1848/2569'),
+  orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default('2026-09-21'),
+  deadlineDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default('2026-11-02'),
+  organizationName: z.string().trim().max(200).default('เทศบาลตำบลฉลอง'),
+  divisionName: z.string().trim().max(200).default('กองสวัสดิการสังคม'),
+  provinceAddress: z.string().trim().max(250).default('อำเภอเมืองภูเก็ต จังหวัดภูเก็ต'),
+  chairperson: AuditCommitteeMemberSchema.default({
+    fullName: 'นางอรวรรณ สุขเลี้ยง',
+    position: 'หัวหน้าฝ่ายพัฒนาชุมชน',
+  }),
+  member1: AuditCommitteeMemberSchema.default({
+    fullName: 'นางสาวยุวพา ไชยสวัสดิ์',
+    position: 'นักพัฒนาชุมชนปฏิบัติการ',
+  }),
+  member2: AuditCommitteeMemberSchema.default({
+    fullName: 'นายปฐมพงษ์ ไกรสันติ',
+    position: 'นักพัฒนาชุมชนปฏิบัติการ',
+  }),
+});
+
+export type AnnualAssetAuditConfig = z.infer<typeof AnnualAssetAuditConfigSchema>;
+
+export interface AssetCategoryAuditBreakdown {
+  category: string;
+  goodCount: number;
+  goodValue: number;
+  damagedCount: number;
+  damagedValue: number;
+  missingCount: number;
+  missingValue: number;
+  totalCount: number;
+  totalValue: number;
+}
+
+export interface AnnualAssetAuditSummary {
+  allActive: AssetItem[];
+  goodAssets: AssetItem[];
+  repairableAssets: AssetItem[];
+  unserviceableAssets: AssetItem[];
+  damagedAssets: AssetItem[]; // repairable + unserviceable
+  missingAssets: AssetItem[];
+  totalCount: number;
+  totalValue: number;
+  goodCount: number;
+  goodValue: number;
+  damagedCount: number;
+  damagedValue: number;
+  missingCount: number;
+  missingValue: number;
+  byCategory: AssetCategoryAuditBreakdown[];
+  byLocation: Array<{location: string; goodCount: number; damagedCount: number; totalCount: number; totalValue: number}>;
+}
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const assetPrice = (a: AssetItem) => Number(a.acquisitionPrice || a.acquisitionCost || 0);
+const fmtMoneyThai = (n: number) =>
+  toThaiDigits(n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+
+export function assetConditionLabelTh(condition: AssetCondition): string {
+  switch (condition) {
+    case 'GOOD':
+      return 'สภาพดี ใช้งานได้';
+    case 'DAMAGED_REPAIRABLE':
+      return 'ชำรุด (ซ่อมได้)';
+    case 'UNSERVICEABLE_DISPOSE':
+      return 'ชำรุด เสื่อมสภาพ (รอจำหน่าย)';
+    case 'MISSING':
+      return 'สูญหาย';
+  }
+}
+
+export function defaultAuditDeadlineISO(fiscalYearBE: number): string {
+  const startNextFy = `${fiscalYearBE - 543}-10-01`;
+  try {
+    return addWorkingDays(startNextFy, 22); // ~30 calendar / standard early Nov working day
+  } catch {
+    return `${fiscalYearBE - 543}-11-02`;
+  }
+}
+
+export function summarizeAssetsForAnnualAudit(assets: readonly AssetItem[]): AnnualAssetAuditSummary {
+  const allActive = assets.filter(a => !a.isArchived);
+  const goodAssets: AssetItem[] = [];
+  const repairableAssets: AssetItem[] = [];
+  const unserviceableAssets: AssetItem[] = [];
+  const missingAssets: AssetItem[] = [];
+
+  const catMap = new Map<string, AssetCategoryAuditBreakdown>();
+  const locMap = new Map<string, {location: string; goodCount: number; damagedCount: number; totalCount: number; totalValue: number}>();
+
+  for (const a of allActive) {
+    const val = assetPrice(a);
+    const cat = (a.categoryCode || 'ครุภัณฑ์อื่น').trim() || 'ครุภัณฑ์อื่น';
+    const loc = effectiveAssetLocation(a) || 'กองสวัสดิการสังคม';
+
+    const catRow = catMap.get(cat) ?? {
+      category: cat,
+      goodCount: 0,
+      goodValue: 0,
+      damagedCount: 0,
+      damagedValue: 0,
+      missingCount: 0,
+      missingValue: 0,
+      totalCount: 0,
+      totalValue: 0,
+    };
+    const locRow = locMap.get(loc) ?? {
+      location: loc,
+      goodCount: 0,
+      damagedCount: 0,
+      totalCount: 0,
+      totalValue: 0,
+    };
+
+    if (a.condition === 'GOOD') {
+      goodAssets.push(a);
+      catRow.goodCount += 1;
+      catRow.goodValue = round2(catRow.goodValue + val);
+      locRow.goodCount += 1;
+    } else if (a.condition === 'DAMAGED_REPAIRABLE') {
+      repairableAssets.push(a);
+      catRow.damagedCount += 1;
+      catRow.damagedValue = round2(catRow.damagedValue + val);
+      locRow.damagedCount += 1;
+    } else if (a.condition === 'UNSERVICEABLE_DISPOSE') {
+      unserviceableAssets.push(a);
+      catRow.damagedCount += 1;
+      catRow.damagedValue = round2(catRow.damagedValue + val);
+      locRow.damagedCount += 1;
+    } else {
+      missingAssets.push(a);
+      catRow.missingCount += 1;
+      catRow.missingValue = round2(catRow.missingValue + val);
+    }
+
+    catRow.totalCount += 1;
+    catRow.totalValue = round2(catRow.totalValue + val);
+    catMap.set(cat, catRow);
+
+    locRow.totalCount += 1;
+    locRow.totalValue = round2(locRow.totalValue + val);
+    locMap.set(loc, locRow);
+  }
+
+  const damagedAssets = [...unserviceableAssets, ...repairableAssets];
+  const sumVal = (list: AssetItem[]) => round2(list.reduce((s, a) => s + assetPrice(a), 0));
+
+  return {
+    allActive,
+    goodAssets,
+    repairableAssets,
+    unserviceableAssets,
+    damagedAssets,
+    missingAssets,
+    totalCount: allActive.length,
+    totalValue: sumVal(allActive),
+    goodCount: goodAssets.length,
+    goodValue: sumVal(goodAssets),
+    damagedCount: damagedAssets.length,
+    damagedValue: sumVal(damagedAssets),
+    missingCount: missingAssets.length,
+    missingValue: sumVal(missingAssets),
+    byCategory: [...catMap.values()].sort((a, b) => b.totalCount - a.totalCount),
+    byLocation: [...locMap.values()].sort((a, b) => b.totalCount - a.totalCount),
+  };
+}
+
+function formatAssetThaiShortDate(iso?: string): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '-';
+  const [y, m, d] = iso.split('-').map(Number);
+  const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  return toThaiDigits(`${String(d).padStart(2, '0')} ${months[m - 1]} ${String((y + 543) % 100).padStart(2, '0')}`);
+}
+
+/**
+ * Builds the official Core `Draft` matching the municipality's uploaded Annual Inventory Audit Memo
+ * (บันทึกข้อความ การตรวจสอบพัสดุ ประจำปีงบประมาณ พ.ศ. ...) with 3-committee signatures.
+ */
+export function buildAnnualAssetAuditMemoDraft(
+  assets: readonly AssetItem[],
+  rawCfg: Partial<AnnualAssetAuditConfig>,
+): Draft {
+  const cfg = AnnualAssetAuditConfigSchema.parse(rawCfg);
+  const summary = summarizeAssetsForAnnualAudit(assets);
+  const fyTh = toThaiDigits(cfg.fiscalYearBE);
+
+  const summaryTable = [
+    '| สถานะครุภัณฑ์ | จำนวน (รายการ) | มูลค่ารวม (บาท) |',
+    '| --- | --- | --- |',
+    `| ครุภัณฑ์คงเหลือสภาพดี ใช้งานได้ (บัญชี ob ให้คลัง) | ${toThaiDigits(summary.goodCount)} | ${fmtMoneyThai(summary.goodValue)} |`,
+    `| ครุภัณฑ์ชำรุด / เสื่อมสภาพ รอจำหน่าย (บัญชีชำรุด) | ${toThaiDigits(summary.damagedCount)} | ${fmtMoneyThai(summary.damagedValue)} |`,
+    ...(summary.missingCount > 0
+      ? [`| ครุภัณฑ์สูญหาย | ${toThaiDigits(summary.missingCount)} | ${fmtMoneyThai(summary.missingValue)} |`]
+      : []),
+    `| **รวมครุภัณฑ์ตามทะเบียนทั้งสิ้น** | **${toThaiDigits(summary.totalCount)}** | **${fmtMoneyThai(summary.totalValue)}** |`,
+  ].join('\n');
+
+  const categoryTable = [
+    '| ประเภทครุภัณฑ์ | สภาพดี | ชำรุด | รวม (รายการ) | มูลค่ารวม (บาท) |',
+    '| --- | --- | --- | --- | --- |',
+    ...summary.byCategory.map(
+      row =>
+        `| ${row.category} | ${toThaiDigits(row.goodCount)} | ${toThaiDigits(row.damagedCount)} | ${toThaiDigits(row.totalCount)} | ${fmtMoneyThai(row.totalValue)} |`,
+    ),
+  ].join('\n');
+
+  const body = [
+    `## เรื่องเดิม`,
+    `ตามคำสั่ง${cfg.organizationName} ที่ ${toThaiDigits(cfg.orderNo)} เรื่อง แต่งตั้งคณะกรรมการตรวจสอบพัสดุประจำปีงบประมาณ พ.ศ. ${fyTh} ลงวันที่ ${formatThaiDate(cfg.orderDate)} เพื่อตรวจสอบการรับจ่ายพัสดุในงวด ๑ ปี ที่ผ่านมา และตรวจนับพัสดุประเภทที่คงเหลืออยู่เพียงวันสิ้นงวด โดยให้เริ่มดำเนินการตรวจสอบพัสดุในวันเปิดทำการวันแรกของปีงบประมาณเป็นต้นไป ว่าการรับจ่ายถูกต้องหรือไม่ พัสดุคงเหลือมีตัวอยู่ตรงตามบัญชีหรือทะเบียนหรือไม่ มีพัสดุใดชำรุด เสื่อมคุณภาพ หรือสูญไปเพราะเหตุใด หรือพัสดุใดไม่จำเป็นต้องใช้ในหน่วยงานของรัฐต่อไป แล้วให้เสนอรายงานผลการตรวจสอบดังกล่าวต่อผู้แต่งตั้งภายใน ๓๐ วันทำการ (ภายในวันที่ ${formatThaiDate(cfg.deadlineDate)}) นับแต่วันเริ่มดำเนินการตรวจสอบพัสดุนั้น`,
+    `## ข้อเท็จจริง`,
+    `ในการนี้ คณะกรรมการตรวจสอบพัสดุ ประจำปีงบประมาณ พ.ศ. ${fyTh} ของ${cfg.divisionName} ได้ดำเนินการตรวจสอบพัสดุและตรวจนับครุภัณฑ์ประจำปีเรียบร้อยแล้ว สรุปยอดได้ดังนี้`,
+    summaryTable,
+    `## สรุปจำแนกตามประเภทครุภัณฑ์`,
+    categoryTable,
+    `รายละเอียดรายการครุภัณฑ์คงเหลือใช้งานได้และบัญชีรายการครุภัณฑ์ชำรุด ปรากฏตามเอกสารที่แนบมาพร้อมนี้`,
+    `จึงเรียนมาเพื่อทราบ และดำเนินการในส่วนที่เกี่ยวข้องต่อไป`,
+  ].join('\n\n');
+
+  return documentSchema.parse({
+    type: 'internal',
+    subject: toThaiDigits(`การตรวจสอบพัสดุ ประจำปีงบประมาณ พ.ศ. ${cfg.fiscalYearBE}`),
+    number: cfg.memoNo ? toThaiDigits(cfg.memoNo) : '',
+    date: cfg.memoDate,
+    organization: cfg.organizationName,
+    department: `${cfg.divisionName} ${cfg.organizationName}`,
+    salutation: 'เรียน',
+    recipient: `นายก${cfg.organizationName}`,
+    attachments: toThaiDigits(
+      `1. รายงานทะเบียนสังหาริมทรัพย์คงเหลือใช้งานได้ (จำนวน ${summary.goodCount} รายการ)\n2. บัญชีรายการครุภัณฑ์ชำรุด (จำนวน ${summary.damagedCount} รายการ)`,
+    ),
+    body: toThaiDigits(body),
+    bodyMode: 'free',
+    numeralStyle: 'thai',
+    firstPageTop: '15',
+    signer: cfg.chairperson.fullName,
+    position: `ประธานกรรมการ\n${cfg.chairperson.position}`,
+    proposers: [
+      {name: cfg.member1.fullName, position: `กรรมการ\n${cfg.member1.position}`},
+      {name: cfg.member2.fullName, position: `กรรมการ\n${cfg.member2.position}`},
+    ],
+  });
+}
+
+/**
+ * Builds a Core `Draft` containing the official Asset Register table matching either:
+ * - `GOOD`: รายงานทะเบียนสังหาริมทรัพย์ ประจำปีงบประมาณ (แบบ ob ให้คลัง)
+ * - `DAMAGED`: รายงานทะเบียนสังหาริมทรัพย์ชำรุด (แบบชีต ชำรุด)
+ */
+export function buildAssetRegisterCoreDraft(
+  assets: readonly AssetItem[],
+  rawCfg: Partial<AnnualAssetAuditConfig>,
+  mode: 'GOOD' | 'DAMAGED',
+): Draft {
+  const cfg = AnnualAssetAuditConfigSchema.parse(rawCfg);
+  const summary = summarizeAssetsForAnnualAudit(assets);
+  const list = mode === 'DAMAGED' ? summary.damagedAssets : summary.goodAssets;
+  const totalVal = mode === 'DAMAGED' ? summary.damagedValue : summary.goodValue;
+  const fyTh = toThaiDigits(cfg.fiscalYearBE);
+
+  const title =
+    mode === 'DAMAGED'
+      ? `รายงานทะเบียนสังหาริมทรัพย์ชำรุด ประจำปีงบประมาณ พ.ศ. ${cfg.fiscalYearBE}`
+      : `รายงานทะเบียนสังหาริมทรัพย์คงเหลือ ประจำปีงบประมาณ พ.ศ. ${cfg.fiscalYearBE}`;
+
+  const clean = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+
+  const header =
+    mode === 'DAMAGED'
+      ? '| ลำดับ | เลขรหัสครุภัณฑ์ | ยี่ห้อ ชนิด แบบ ขนาดและลักษณะ | จำนวน | วันเดือนปีที่ได้มา | ราคา/หน่วย (บาท) | สำนัก/กอง | หมายเหตุ |'
+      : '| ลำดับ | เลขที่รหัส | ยี่ห้อ ชนิด แบบ ขนาดและลักษณะ | จำนวน | วันที่ได้มา | ราคา/หน่วย (บาท) | ใช้ประจำที่ | หมายเหตุ |';
+
+  const sep = '| --- | --- | --- | --- | --- | --- | --- | --- |';
+
+  const rows = list.map((a, idx) => {
+    const price = assetPrice(a);
+    const priceText = price > 0 ? fmtMoneyThai(price) : 'บริจาค/-';
+    const col7 = mode === 'DAMAGED' ? cfg.divisionName.replace(/^กอง/, '') : effectiveAssetLocation(a) || cfg.divisionName;
+    const col8 = mode === 'DAMAGED' ? 'ชำรุด' : a.custodianName || '-';
+    return `| ${toThaiDigits(idx + 1)} | ${toThaiDigits(clean(a.assetCode))} | ${toThaiDigits(clean(a.name))} | ๑ | ${formatAssetThaiShortDate(a.acquisitionDate || a.acquiredDate)} | ${priceText} | ${clean(col7)} | ${clean(col8)} |`;
+  });
+
+  rows.push(
+    `| | **รวมทั้งสิ้น ${toThaiDigits(list.length)} รายการ** | | **${toThaiDigits(list.length)}** | | **${fmtMoneyThai(totalVal)}** | | |`,
+  );
+
+  const body = [
+    `${cfg.divisionName} ${cfg.organizationName} ${cfg.provinceAddress}`,
+    [header, sep, ...rows].join('\n'),
+  ].join('\n\n');
+
+  return documentSchema.parse({
+    type: 'other',
+    subject: toThaiDigits(title),
+    headerSubtitle: toThaiDigits(`${cfg.divisionName} ${cfg.organizationName} ${cfg.provinceAddress}`),
+    date: cfg.memoDate,
+    organization: cfg.organizationName,
+    department: cfg.divisionName,
+    body: toThaiDigits(body),
+    bodyMode: 'free',
+    numeralStyle: 'thai',
+    firstPageTop: '15',
+    otherShowSignatures: true,
+    signer: cfg.chairperson.fullName,
+    position: `ประธานกรรมการ\n${cfg.chairperson.position}`,
+    proposers: [
+      {name: cfg.member1.fullName, position: `กรรมการ\n${cfg.member1.position}`},
+      {name: cfg.member2.fullName, position: `กรรมการ\n${cfg.member2.position}`},
+    ],
+  });
+}

@@ -9,16 +9,23 @@ import {
   resolveThaiFiscalPeriod,
   type ReportPeriodMode,
 } from '@/lib/inventory/fiscal-period';
-import type {InventoryDomainState} from '@/lib/inventory/types';
+import type {SavedDraft} from '@/lib/document';
+import type {AssetCondition, InventoryDomainState} from '@/lib/inventory/types';
+import {AssetAnnualAuditPanel} from './AssetAnnualAuditPanel';
 import {currentThaiFiscalYear, formatBaht} from '../client-api';
 
 interface Props {
   state: InventoryDomainState;
+  organization?: string;
+  department?: string;
   busy: boolean;
   onExport: (format: 'pdf' | 'docx', payload: Record<string, unknown>, filename: string) => Promise<void>;
   onCarryForward: (fromFiscalYearBE: number, toFiscalYearBE: number) => Promise<void>;
   onArchiveLocalYear: (fiscalYearBE: number, landscapeStockCard: boolean) => Promise<void>;
   onOpenSettings?: () => void;
+  onBatchUpdateAssetCondition?: (assetIds: string[], condition: AssetCondition, noteText?: string) => Promise<void>;
+  onOpenDocument?: (draft: SavedDraft) => boolean | void;
+  onDraftsChanged?: (drafts: SavedDraft[]) => void;
   onSubmitCycleCount?: (
     items: Array<{
       materialId: string;
@@ -32,13 +39,19 @@ interface Props {
 
 export function AnnualAuditTab({
   state,
+  organization,
+  department,
   busy,
   onExport,
   onCarryForward,
   onArchiveLocalYear,
   onOpenSettings,
+  onBatchUpdateAssetCondition,
+  onOpenDocument,
+  onDraftsChanged,
   onSubmitCycleCount,
 }: Props) {
+  const [auditScope, setAuditScope] = useState<'assets' | 'materials'>('assets');
   const defaultFy = useMemo(() => {
     const years = [currentThaiFiscalYear(), ...state.lots.map(l => l.fiscalYearBE), ...state.ledger.map(e => e.fiscalYearBE)];
     return Math.max(...years);
@@ -129,7 +142,8 @@ export function AnnualAuditTab({
   );
 
   const fiscalYears = useMemo(() => {
-    const set = new Set<number>([currentThaiFiscalYear(), fiscalYearBE]);
+    const cur = currentThaiFiscalYear();
+    const set = new Set<number>([cur, cur - 1, fiscalYearBE]);
     for (const l of state.lots) set.add(l.fiscalYearBE);
     for (const e of state.ledger) set.add(e.fiscalYearBE);
     return [...set].sort((a, b) => b - a);
@@ -163,6 +177,63 @@ export function AnnualAuditTab({
 
   return (
     <div style={{display: 'grid', gap: 14}}>
+      {/* Scope Switcher: Annual Asset Audit & Damage Write-Off vs Material FIFO Audit */}
+      <div className="inv-card inv-between" style={{flexWrap: 'wrap', gap: 8}}>
+        <div className="inv-tab-bar" role="tablist" aria-label="หมวดรายงานตรวจสอบพัสดุประจำปี">
+          <button
+            type="button"
+            className="inv-tab-btn"
+            aria-pressed={auditScope === 'assets'}
+            onClick={() => setAuditScope('assets')}
+          >
+            ตรวจสอบครุภัณฑ์ประจำปี &amp; แทงชำรุด ({state.assets.filter(a => !a.isArchived).length})
+          </button>
+          <button
+            type="button"
+            className="inv-tab-btn"
+            aria-pressed={auditScope === 'materials'}
+            onClick={() => setAuditScope('materials')}
+          >
+            ตรวจสอบวัสดุคงคลัง &amp; ปิดงบประจำปี ({state.materials.filter(m => !m.isArchived).length})
+          </button>
+        </div>
+        <label className="inv-row" style={{gap: 6, fontSize: 13}}>
+          <span>ปีงบประมาณ</span>
+          <select
+            value={fiscalYearBE}
+            onChange={e => {
+              const next = Number(e.target.value);
+              setFiscalYearBE(next);
+              setCustomStart(`${next - 544}-10-01`);
+              setCustomAsOf(`${next - 543}-09-30`);
+            }}
+          >
+            {fiscalYears.map(y => (
+              <option key={y} value={y}>
+                พ.ศ. {y}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {auditScope === 'assets' ? (
+        <AssetAnnualAuditPanel
+          assets={state.assets}
+          fiscalYearBE={fiscalYearBE}
+          organization={organization || 'เทศบาลตำบลฉลอง'}
+          department={department || 'กองสวัสดิการสังคม'}
+          busy={busy}
+          onBatchUpdateCondition={async (assetIds, condition, noteText) => {
+            if (onBatchUpdateAssetCondition) {
+              await onBatchUpdateAssetCondition(assetIds, condition, noteText);
+            }
+          }}
+          onOpenDocument={onOpenDocument}
+          onDraftsChanged={onDraftsChanged}
+        />
+      ) : (
+      <>
       {/* Controls */}
       <div className="inv-card inv-between">
         <div className="inv-row">
@@ -921,6 +992,8 @@ export function AnnualAuditTab({
           </>
         )}
       </section>
+      </>
+      )}
     </div>
   );
 }

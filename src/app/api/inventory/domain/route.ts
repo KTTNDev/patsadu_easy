@@ -225,6 +225,13 @@ const ActionSchema = z.discriminatedUnion('action', [
     confirmationText: z.string().min(1),
     reason: z.string().max(400).optional(),
   }),
+  z.object({
+    action: z.literal('batchUpdateAssetCondition'),
+    expectedVersion: z.number().int().nonnegative(),
+    assetIds: z.array(z.string().min(1)).min(1).max(500),
+    condition: z.enum(['GOOD', 'DAMAGED_REPAIRABLE', 'UNSERVICEABLE_DISPOSE', 'MISSING']),
+    noteText: z.string().max(300).optional(),
+  }),
 ]);
 
 export async function POST(request: Request) {
@@ -461,6 +468,36 @@ export async function POST(request: Request) {
           {...(await buildPayload(true)), createdId, deleteAction: res.action},
           {headers: PRIVATE_HEADERS},
         );
+      }
+      case 'batchUpdateAssetCondition': {
+        const idSet = new Set(cmd.assetIds);
+        const nowIso = new Date().toISOString();
+        const statusMap = {
+          GOOD: 'AVAILABLE',
+          DAMAGED_REPAIRABLE: 'MAINTENANCE',
+          UNSERVICEABLE_DISPOSE: 'MAINTENANCE',
+          MISSING: 'DISPOSED',
+        } as const;
+        nextData = {
+          ...nextData,
+          assets: nextData.assets.map(a => {
+            if (!idSet.has(a.id)) return a;
+            const trimmedNote = cmd.noteText?.trim();
+            const nextNote = trimmedNote
+              ? a.note.includes(trimmedNote)
+                ? a.note
+                : [a.note, trimmedNote].filter(Boolean).join(' | ')
+              : a.note;
+            return {
+              ...a,
+              condition: cmd.condition,
+              conditionStatus: statusMap[cmd.condition],
+              note: nextNote,
+              updatedAt: nowIso,
+            };
+          }),
+        };
+        break;
       }
     }
 

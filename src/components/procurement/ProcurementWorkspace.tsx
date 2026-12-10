@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {useSaveShortcut} from '@/lib/save-shortcut';
 import type {SavedDraft} from '@/lib/document';
+import type {DocumentAssets} from '@/lib/render-document';
 import {CoreDraftBridge} from './CoreDraftBridge';
 import {useCoreDrafts} from './hooks/useCoreDrafts';
 
@@ -16,6 +17,7 @@ import type {ValidationIssue} from '@/lib/procurement/types';
 import type {PdfBinderOptions} from '@/lib/procurement/exporters/profiles';
 import {useProcurementCase} from './hooks/useProcurementCase';
 import {ProcurementCaseList} from './ProcurementCaseList';
+import {CircularProcurementWorkspace} from './CircularProcurementWorkspace';
 import {TopCommandBar} from './TopCommandBar';
 import {JobBudgetSection} from './sections/JobBudgetSection';
 import {ItemsVendorSection} from './sections/ItemsVendorSection';
@@ -40,15 +42,17 @@ import './workspace.css';
 type ExportJob={kind:'pdf';options:PdfBinderOptions}|{kind:'docx';single:boolean};
 const sections=[['workflow','ลายแทงออกเลข'],['job','1 งานและงบ'],['items','2 รายการ / ร้านค้า'],['people','3 ผู้ลงนาม'],['timeline','4 เลขที่ / วันที่'],['inspection','5 ตรวจรับ / รูป']] as const;
 const sourceLabels:Record<string,string>={VENDOR_EXTERNAL:'ร้านค้า',LAAS_EXTERNAL:'ระบบ e-LAAS',EGP_EXTERNAL:'ระบบ e-GP',OTHER:'หลักฐานเพิ่มเติม'};
-export function ProcurementWorkspace({requestedCase,onRequestedCaseHandled,onDirty,onBusy,onArchive,onOpenDocument,onDraftsChanged}:{department:string;requestedCase?:{caseId:string;docId?:string}|null;onRequestedCaseHandled?:()=>void;onDirty:(v:boolean)=>void;onBusy:(v:boolean)=>void;onArchive:()=>void;onOpenDocument?:(draft:SavedDraft)=>boolean|void;onDraftsChanged?:(drafts:SavedDraft[])=>void}){
+export function ProcurementWorkspace({assets,requestedCase,onRequestedCaseHandled,requestedCircularCase,onRequestedCircularHandled,onDirty,onBusy,onArchive,onOpenDocument,onDraftsChanged}:{department:string;assets:DocumentAssets;requestedCase?:{caseId:string;docId?:string}|null;onRequestedCaseHandled?:()=>void;requestedCircularCase?:{caseId:string;docId?:string}|null;onRequestedCircularHandled?:()=>void;onDirty:(v:boolean)=>void;onBusy:(v:boolean)=>void;onArchive:()=>void;onOpenDocument?:(draft:SavedDraft)=>boolean|void;onDraftsChanged?:(drafts:SavedDraft[])=>void}){
  const state=useProcurementCase(onDirty,onBusy),{record,update,computed,issues}=state;
+ const [circularMode,setCircularMode]=useState(false);
  const [tab,setTab]=useState('job'),[selected,setSelected]=useState<ExternalDocSlot>('1'),[masterTab,setMasterTab]=useState<string|null>(null),[pdf,setPdf]=useState(false),[blocking,setBlocking]=useState<ExportJob|'CREATE_DRAFTS'|null>(null),[exporting,setExporting]=useState(false),[uploading,setUploading]=useState(false),[uploadingSlot,setUploadingSlot]=useState<string|null>(null),[extUploadError,setExtUploadError]=useState(''),[message,setMessage]=useState(''),[registry,setRegistry]=useState<RegistryEntry[]>([]),[commitInput,setCommitInput]=useState<StoredCase['caseInput']|null>(null);
  const [linking,setLinking]=useState(false);
  const [aiImportOpen,setAiImportOpen]=useState(false);
  const [deleteCaseOpen,setDeleteCaseOpen]=useState(false);
  const core=useCoreDrafts({caseId:record?.caseInput.id,disabled:state.saving||exporting||uploading,flush:state.flush,onBusy:setLinking,onOpenDocument,onDraftsChanged});
  const requestedUrlCase=useRef(false);
- useEffect(()=>{if(!state.ready||!requestedCase)return;let active=true;procurementRepository.getCase(requestedCase.caseId).then(async next=>{if(!active)return;if(!next)throw Error('ไม่พบงานจัดซื้อจัดจ้าง');await open(next,requestedCase.docId);onRequestedCaseHandled?.();}).catch(e=>{if(active){report(e);onRequestedCaseHandled?.();}});return()=>{active=false;};},[state.ready,requestedCase]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(!state.ready||!requestedCircularCase)return;setCircularMode(true);},[state.ready,requestedCircularCase]);
+ useEffect(()=>{if(!state.ready||!requestedCase)return;setCircularMode(false);let active=true;procurementRepository.getCase(requestedCase.caseId).then(async next=>{if(!active)return;if(!next)throw Error('ไม่พบงานจัดซื้อจัดจ้าง');await open(next,requestedCase.docId);onRequestedCaseHandled?.();}).catch(e=>{if(active){report(e);onRequestedCaseHandled?.();}});return()=>{active=false;};},[state.ready,requestedCase]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(!state.ready||requestedUrlCase.current||requestedCase)return;const query=new URLSearchParams(location.search),id=query.get('coreCase');if(!id)return;let active=true;procurementRepository.getCase(id).then(async next=>{if(!active)return;requestedUrlCase.current=true;if(!next)throw Error('ไม่พบงานจัดซื้อจัดจ้าง');await open(next,query.get('doc')||undefined);if(query.get('tab')==='timeline')setTab('timeline');}).catch(e=>{if(active)report(e);});return()=>{active=false;};},[state.ready,requestedCase]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{procurementRepository.getNumberingRegistry().then(setRegistry).catch(e=>state.setError(String(e)));},[]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{onBusy(state.saving||exporting||uploading||linking);},[onBusy,state.saving,exporting,uploading,linking]);
@@ -136,6 +140,21 @@ export function ProcurementWorkspace({requestedCase,onRequestedCaseHandled,onDir
  useSaveShortcut(async()=>{if(!record)return;await state.flush();setMessage('บันทึกข้อมูลงานจัดซื้อจัดจ้างเรียบร้อยแล้ว (Ctrl+S)');},Boolean(record));
  const masterModal=masterTab!==null&&<MasterDataDrawer record={state.master} initialTab={masterTab} onSave={state.setMaster} onClose={()=>setMasterTab(null)}/>;
  if(!state.ready)return <div className="pw-workspace" style={{position:'relative',minHeight:'calc(100vh - 80px)'}}>{state.error?<><p role="alert">{state.error}</p><button onClick={()=>location.reload()}>ลองใหม่</button></>:<ChalongLoadingOverlay visible inline label="กำลังโหลดระบบจัดซื้อจัดจ้าง…"/>}</div>;
+ if(circularMode&&!record){
+  return (
+    <CircularProcurementWorkspace
+      master={state.master.data}
+      assets={assets}
+      requestedCircularCase={requestedCircularCase}
+      onRequestedCircularHandled={onRequestedCircularHandled}
+      onBackToNormal={()=>setCircularMode(false)}
+      onDirty={onDirty}
+      onBusy={onBusy}
+      onOpenDocument={onOpenDocument}
+      onDraftsChanged={onDraftsChanged}
+    />
+  );
+ }
  if(!record){
   return (
     <>
@@ -145,6 +164,7 @@ export function ProcurementWorkspace({requestedCase,onRequestedCaseHandled,onDir
         error={state.error}
         busy={busy}
         onStartNew={type=>void startNew(type)}
+        onOpenCirculars={()=>setCircularMode(true)}
         onOpenAiImport={()=>setAiImportOpen(true)}
         onOpen={r=>void open(r)}
         onOpenWorkflow={r=>void open(r,undefined,'workflow')}

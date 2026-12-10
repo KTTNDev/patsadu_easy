@@ -32,6 +32,15 @@ export function FloatingSyncWidget() {
   const [minimized, setMinimized] = useState(false);
   const [targetFolder, setTargetFolder] = useState(DEFAULT_DOCS_FOLDER);
   const [localError, setLocalError] = useState('');
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const syncVp = () => setIsMobileViewport(mq.matches);
+    syncVp();
+    mq.addEventListener('change', syncVp);
+    return () => mq.removeEventListener('change', syncVp);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +59,7 @@ export function FloatingSyncWidget() {
     };
   }, [open]);
 
-  if (pathname?.startsWith('/login') || pathname?.startsWith('/print')) {
+  if (pathname?.startsWith('/login') || pathname?.startsWith('/print') || pathname?.startsWith('/m')) {
     return null;
   }
 
@@ -72,8 +81,8 @@ export function FloatingSyncWidget() {
       className="no-print"
       style={{
         position: 'fixed',
-        right: 16,
-        bottom: 16,
+        right: isMobileViewport ? 12 : 16,
+        bottom: isMobileViewport ? 88 : 16,
         zIndex: 900,
         display: 'flex',
         flexDirection: 'column',

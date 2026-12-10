@@ -10,6 +10,7 @@ export const documentSchema = z.object({
   subject: z.string().trim().min(1, "กรุณาระบุเรื่อง").max(300),
   headerSubtitle: z.string().max(1000).default(""),
   procurementSource:z.object({caseId:z.string().min(1).max(200),docId:z.enum(CORE_DOC_IDS)}).optional(),
+  circularSource:z.object({caseId:z.string().min(1).max(200),docId:z.string().min(1).max(40)}).optional(),
   caseFolderSource:z.preprocess(val=>{
     if(!val||typeof val!=='object')return val;
     const obj=val as Record<string,unknown>;

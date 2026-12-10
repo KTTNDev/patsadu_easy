@@ -1,6 +1,7 @@
 'use client';
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import type {AssetLoan, OptWsAgencyMeta, Requisition, StaffMember} from '@/lib/inventory/types';
+import type {SavedDraft} from '@/lib/document';
+import type {AssetCondition, AssetLoan, OptWsAgencyMeta, Requisition, StaffMember} from '@/lib/inventory/types';
 import {Settings2, Users} from 'lucide-react';
 import {
   downloadInventoryExport,
@@ -29,9 +30,11 @@ interface Props {
   organization?: string;
   department?: string;
   onBusy?: (busy: boolean) => void;
+  onOpenDocument?: (draft: SavedDraft) => boolean | void;
+  onDraftsChanged?: (drafts: SavedDraft[]) => void;
 }
 
-export function InventoryWorkspace({organization, department, onBusy}: Props) {
+export function InventoryWorkspace({organization, department, onBusy, onOpenDocument, onDraftsChanged}: Props) {
   const [payload, setPayload] = useState<InventoryDomainPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -275,9 +278,19 @@ export function InventoryWorkspace({organization, department, onBusy}: Props) {
       {activeTab === 'audit' && (
         <AnnualAuditTab
           state={state}
+          organization={municipality}
+          department={division}
           busy={busy}
           onExport={handleExport}
           onOpenSettings={() => setShowSettingsSheet(true)}
+          onOpenDocument={onOpenDocument}
+          onDraftsChanged={onDraftsChanged}
+          onBatchUpdateAssetCondition={async (assetIds: string[], condition: AssetCondition, noteText?: string) => {
+            await runAction(
+              {action: 'batchUpdateAssetCondition', assetIds, condition, noteText},
+              `อัปเดตสภาพครุภัณฑ์ ${assetIds.length} รายการเรียบร้อยแล้ว`,
+            );
+          }}
           onSubmitCycleCount={async items => {
             setBusyLabel('กำลังบันทึกผลตรวจนับสต๊อก…');
             setBusy(true);

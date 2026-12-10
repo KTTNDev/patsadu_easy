@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {BellRing,CalendarClock,ChevronDown,ChevronUp,FolderSync,PencilLine,PieChart,Route,Send,Sparkles,X} from 'lucide-react';
+import {BellRing,BookOpen,CalendarClock,ChevronDown,ChevronUp,FolderSync,PencilLine,PieChart,Route,Send,Sparkles,X} from 'lucide-react';
 import {BudgetSummaryCard} from './BudgetSummaryCard';
 import {ProcurementMirrorModal} from './modals/ProcurementMirrorModal';
 import {defaultCaseTracker,type CaseWorkStatus,type StoredCase} from '@/lib/procurement/workspace/model';
@@ -29,6 +29,7 @@ export function ProcurementCaseList({
   error,
   busy,
   onStartNew,
+  onOpenCirculars,
   onOpenAiImport,
   onOpen,
   onOpenWorkflow,
@@ -42,6 +43,7 @@ export function ProcurementCaseList({
   error:string;
   busy:boolean;
   onStartNew:(type:'BUY'|'HIRE')=>void;
+  onOpenCirculars?:()=>void;
   onOpenAiImport?:()=>void;
   onOpen:(record:StoredCase)=>void;
   onOpenWorkflow?:(record:StoredCase)=>void;
@@ -274,6 +276,12 @@ export function ProcurementCaseList({
       <div className="pw-row" style={{justifyContent: 'flex-end', marginBottom: 10}}>
         <button className="pw-primary" onClick={()=>onStartNew('BUY')}>+ เริ่มงานจัดซื้อ</button>
         <button className="pw-hire-btn" onClick={()=>onStartNew('HIRE')}>+ เริ่มงานจัดจ้าง</button>
+        {onOpenCirculars&&(
+          <button type="button" onClick={onOpenCirculars} style={{display:'inline-flex',alignItems:'center',gap:5}}>
+            <BookOpen size={14} strokeWidth={1.75}/>
+            <span>ชุดเอกสารหนังสือเวียน (ว 804 / ว 119)</span>
+          </button>
+        )}
         {onOpenAiImport&&(
           <button type="button" onClick={onOpenAiImport} style={{display:'inline-flex',alignItems:'center',gap:5}}>
             <Sparkles size={14} strokeWidth={1.75}/>
