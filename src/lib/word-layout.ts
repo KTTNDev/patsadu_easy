@@ -5,7 +5,7 @@ export type Box = { x: number; y: number; width: number; height: number };
 export type WordParagraph = Box & { kind: 'paragraph'; runs: WordRun[]; align: string; indent: number; line: number; tabs: number[]; keep: boolean; border: boolean; outline?: boolean; guides?: WordParagraph[] };
 export type WordTable = Box & { kind: 'table'; columnWidths?:number[]; bordered?:boolean; plainHeader?:boolean; rows: { header: boolean; cells: (WordParagraph & {colSpan?:number;rowSpan?:number;verticalAlign?:string})[] }[] };
 export type WordImage = Box & { kind: 'image'; source: string; alt: string; crop?: { left: number; right: number; top: number; bottom: number } };
-export type WordPage = { width: number; height: number; top: number; left: number; right: number; copy: boolean; appendix?:boolean; blocks: (WordParagraph | WordTable)[]; overlays: (WordParagraph | WordImage)[] };
+export type WordPage = { width: number; height: number; top: number; bottom?: number; left: number; right: number; copy: boolean; appendix?:boolean; blocks: (WordParagraph | WordTable)[]; overlays: (WordParagraph | WordImage)[] };
 
 // This function runs inside the isolated export browser, not in the editor.
 export function extractWordPages(): WordPage[] {
@@ -64,7 +64,7 @@ export function extractWordPages(): WordPage[] {
       });
       return { ...b, guides, kind:'paragraph', runs:text, align:css.textAlign, indent:parseFloat(css.textIndent)||0, line, tabs, keep:el.classList.contains('body-subheading') || el.classList.contains('minutes-section-title') || (!!el.closest('.signature,.signoff-group,.opinion') && !!el.nextElementSibling), border:false };
     };
-    const result: WordPage = {width:pageBox.width,height:pageBox.height,top:contentBox.top-pageBox.top,left:contentBox.left-pageBox.left,right:pageBox.right-contentBox.right,copy:page.classList.contains('counterpart-page'),appendix:!!content.querySelector('.appendix-page-start,.appendix-sheet,.appendix-text'),blocks:[],overlays:[]};
+    const result: WordPage = {width:pageBox.width,height:pageBox.height,top:contentBox.top-pageBox.top,bottom:pageBox.bottom-contentBox.bottom,left:contentBox.left-pageBox.left,right:pageBox.right-contentBox.right,copy:page.classList.contains('counterpart-page'),appendix:!!content.querySelector('.appendix-page-start,.appendix-sheet,.appendix-text'),blocks:[],overlays:[]};
     const walk = (el: Element, floating = false) => {
       if(!visible(el)) return;
       if(el.classList.contains('garuda')) {
@@ -82,7 +82,7 @@ export function extractWordPages(): WordPage[] {
       if(el instanceof HTMLTableElement) {
         const rows=Array.from(el.rows),fullRow=rows.find(row=>Array.from(row.cells).every(cell=>cell.colSpan===1));
         const cell=rows[0]?.cells[0],css=cell?getComputedStyle(cell):null;
-        result.blocks.push({...box(el),kind:'table',columnWidths:fullRow?Array.from(fullRow.cells).map(cell=>box(cell).width):undefined,bordered:!!css&&css.borderTopStyle!=='none'&&parseFloat(css.borderTopWidth)>0,plainHeader:!!el.closest('.procurement-document'),rows:rows.map(row=>({header:!!row.closest('thead'),cells:Array.from(row.cells).map(cell=>({...para(cell),colSpan:cell.colSpan,rowSpan:cell.rowSpan,verticalAlign:getComputedStyle(cell).verticalAlign}))}))}); return;
+        result.blocks.push({...box(el),kind:'table',columnWidths:fullRow?Array.from(fullRow.cells).map(cell=>box(cell).width):undefined,bordered:!!css&&css.borderTopStyle!=='none'&&parseFloat(css.borderTopWidth)>0,plainHeader:!!el.closest('.procurement-document')||el.classList.contains('plan-table')||el.classList.contains('asset-register-table'),rows:rows.map(row=>({header:!!row.closest('thead'),cells:Array.from(row.cells).map(cell=>({...para(cell),colSpan:cell.colSpan,rowSpan:cell.rowSpan,verticalAlign:getComputedStyle(cell).verticalAlign}))}))}); return;
       }
       if(el.classList.contains('minutes-speech')) { const label=el.querySelector('.minutes-speaker-person');if(label)result.overlays.push(para(label));const p=para(el);const padding=parseFloat(getComputedStyle(el).paddingLeft)||0;p.x+=padding;p.width-=padding;result.blocks.push(p);return;}
       if(el.classList.contains('memo-row')) { result.blocks.push(para(el)); return; }

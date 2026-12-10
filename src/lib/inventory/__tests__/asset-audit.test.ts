@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import {describe, expect, it} from 'vitest';
-import {documentSchema} from '../../document';
+import {documentSchema, isLandscapeDraft} from '../../document';
+import {documentHtml} from '../../render-document';
 import type {AssetItem} from '../types';
 import {
   buildAnnualAssetAuditMemoDraft,
@@ -103,12 +104,31 @@ describe('Annual Asset Audit, Damage Write-Off, Core Drafts & Multi-Sheet Excel'
 
     const goodDoc = buildAssetRegisterCoreDraft(sampleAssets, cfg, 'GOOD');
     expect(() => documentSchema.parse(goodDoc)).not.toThrow();
+    expect(goodDoc.layout).toBe('asset-register-landscape');
+    expect(isLandscapeDraft(goodDoc)).toBe(true);
     expect(goodDoc.body).toContain('รถสองแถว');
+    expect(goodDoc.body).toContain('วิธีการได้มา');
+    expect(goodDoc.body).toContain('๔๐-๐๓๐๔');
+
+    const dummyAssets = {regular: '', bold: '', garuda: '', routingStamp: '', copyMark: ''};
+    const goodHtml = documentHtml(goodDoc, dummyAssets);
+    expect(goodHtml).toContain('size:A4 landscape');
+    expect(goodHtml).toContain('asset-register-12');
+    expect(goodHtml).toContain('data-repeat-header="true"');
+    expect(goodHtml).toContain('asset-register-sign-table');
+    expect(goodHtml).toContain('ประธานกรรมการ');
 
     const dmgDoc = buildAssetRegisterCoreDraft(sampleAssets, cfg, 'DAMAGED');
     expect(() => documentSchema.parse(dmgDoc)).not.toThrow();
+    expect(dmgDoc.layout).toBe('asset-register-landscape');
+    expect(isLandscapeDraft(dmgDoc)).toBe(true);
     expect(dmgDoc.body).toContain('เก้าอี้พลาสติก');
     expect(dmgDoc.body).toContain('พัดลมอุตสาหกรรมขาเดียว');
+
+    const dmgHtml = documentHtml(dmgDoc, dummyAssets);
+    expect(dmgHtml).toContain('size:A4 landscape');
+    expect(dmgHtml).toContain('asset-register-8');
+    expect(dmgHtml).toContain('asset-register-sign-table');
   });
 
   it('generates a valid 4-sheet .xlsx workbook matching ob ให้คลัง & ชำรุด structure', async () => {

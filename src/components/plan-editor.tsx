@@ -19,6 +19,9 @@ import {
   CHALONG_STRATEGIES,
   NATIONAL_STRATEGIES,
   NESDP13_MILESTONES,
+  OFFICIAL_LAO_WORK_PLANS,
+  P03_ASSET_CATEGORIES,
+  P03_STRATEGIES,
   PHUKET_LOCAL_STRATEGIES,
   PHUKET_PROVINCE_STRATEGIES,
   SDG_GOALS,
@@ -26,6 +29,7 @@ import {
   matchLocalProvinceId,
   matchNationalId,
   matchNesdpId,
+  matchP03AssetCategory,
   matchProvinceId,
 } from '@/lib/plan-strategies';
 
@@ -92,6 +96,31 @@ export function PlanHeaderEditor({draft, onChange}: {draft: Draft; onChange: Pat
   const filteredWorkPlans = !showAllOptions && chalongMatch
     ? chalongMatch.workPlans
     : ALL_WORK_PLANS;
+
+  const p03CategoryMatch = matchP03AssetCategory(pd.assetCategory);
+  const filteredP03Strategies = !showAllOptions && p03CategoryMatch
+    ? P03_STRATEGIES.filter(s => p03CategoryMatch.strategyIds.includes(s.id))
+    : P03_STRATEGIES;
+  const filteredP03WorkPlans = !showAllOptions && p03CategoryMatch
+    ? p03CategoryMatch.workPlans
+    : OFFICIAL_LAO_WORK_PLANS;
+
+  function handleSelectP03Category(val: string) {
+    const matched = matchP03AssetCategory(val);
+    const patch: Partial<PlanDoc> = {assetCategory: val};
+    if (matched && !showAllOptions) {
+      const validStrats = P03_STRATEGIES.filter(s => matched.strategyIds.includes(s.id)).map(s => s.label);
+      if (pd.assetStrategy && !validStrats.includes(pd.assetStrategy)) {
+        patch.assetStrategy = validStrats[0] || '';
+      } else if (!pd.assetStrategy) {
+        patch.assetStrategy = validStrats[0] || '';
+      }
+      if (pd.assetWorkPlan && !matched.workPlans.includes(pd.assetWorkPlan)) {
+        patch.assetWorkPlan = matched.workPlans[0] || '';
+      }
+    }
+    patchPlan(patch);
+  }
 
   function handleSelectNational(val: string) {
     const nextNat = matchNationalId(val);
@@ -507,34 +536,97 @@ export function PlanHeaderEditor({draft, onChange}: {draft: Draft; onChange: Pat
         </>
       ) : (
         <>
+          <div
+            className="wide"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
+              padding: '6px 10px',
+              borderRadius: 8,
+              background: '#EEF2F6',
+              border: '1px solid #CBD5E1',
+              fontSize: 12.5,
+              color: '#334155',
+            }}
+          >
+            <strong>ชุดข้อความมาตรฐาน ผ.03 (มท 0808.2/ว 1095 · 19 ประเภทครุภัณฑ์)</strong>
+            <label style={{display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0, cursor: 'pointer', fontSize: 12}}>
+              <input
+                type="checkbox"
+                checked={showAllOptions}
+                onChange={e => setShowAllOptions(e.target.checked)}
+                style={{width: 14, height: 14, margin: 0}}
+              />
+              แสดงตัวเลือกทั้งหมด (ไม่กรอง)
+            </label>
+          </div>
+
           <label className="wide">
             1. ประเภทครุภัณฑ์
+            <select
+              value={P03_ASSET_CATEGORIES.some(c => c.label === pd.assetCategory) ? pd.assetCategory : ''}
+              onChange={e => {
+                if (e.target.value) handleSelectP03Category(e.target.value);
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกประเภทครุภัณฑ์ตามระเบียบ (19 ประเภท) --</option>
+              {P03_ASSET_CATEGORIES.map(c => (
+                <option key={c.id} value={c.label}>
+                  {c.label} ({c.examples})
+                </option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.assetCategory}
-              placeholder="เช่น ครุภัณฑ์โฆษณาและเผยแพร่ / ครุภัณฑ์คอมพิวเตอร์"
-              onChange={e => patchPlan({assetCategory: e.target.value})}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้ เช่น ครุภัณฑ์สำนักงาน / ครุภัณฑ์คอมพิวเตอร์หรืออิเล็กทรอนิกส์"
+              onChange={e => handleSelectP03Category(e.target.value)}
             />
           </label>
+
           <label className="wide">
-            1.1 กลยุทธ์
+            1.1 กลยุทธ์{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredP03Strategies.length}/{P03_STRATEGIES.length} กลยุทธ์ที่เกี่ยวข้อง)
+            </span>
+            <select
+              value={filteredP03Strategies.some(s => s.label === pd.assetStrategy) ? pd.assetStrategy : ''}
+              onChange={e => {
+                if (e.target.value) patchPlan({assetStrategy: e.target.value});
+              }}
+              style={{marginBottom: 4}}
+            >
+              <option value="">-- เลือกกลยุทธ์ที่สอดคล้องกับประเภทครุภัณฑ์ --</option>
+              {filteredP03Strategies.map(s => (
+                <option key={s.id} value={s.label}>{s.label}</option>
+              ))}
+            </select>
             <input
               maxLength={500}
               value={pd.assetStrategy}
+              placeholder="เลือกด้านบน หรือพิมพ์แก้ไขเพิ่มเติมได้"
               onChange={e => patchPlan({assetStrategy: e.target.value})}
             />
           </label>
+
           <label className="wide">
-            (1) แผนงาน
+            (1) แผนงาน{' '}
+            <span style={{fontSize: 11.5, color: '#05386B', fontWeight: 600}}>
+              ({filteredP03WorkPlans.length}/{OFFICIAL_LAO_WORK_PLANS.length} แผนงานที่เกี่ยวข้อง)
+            </span>
             <select
-              value={ALL_WORK_PLANS.includes(pd.assetWorkPlan) ? pd.assetWorkPlan : ''}
+              value={filteredP03WorkPlans.includes(pd.assetWorkPlan) ? pd.assetWorkPlan : ''}
               onChange={e => {
                 if (e.target.value) patchPlan({assetWorkPlan: e.target.value});
               }}
               style={{marginBottom: 4}}
             >
-              <option value="">-- เลือกแผนงานมาตรฐาน อปท. --</option>
-              {ALL_WORK_PLANS.map((wp, i) => (
+              <option value="">-- เลือกแผนงานมาตรฐาน อปท. (มท 0808.2/ว 1095) --</option>
+              {filteredP03WorkPlans.map((wp, i) => (
                 <option key={i} value={wp}>{wp}</option>
               ))}
             </select>

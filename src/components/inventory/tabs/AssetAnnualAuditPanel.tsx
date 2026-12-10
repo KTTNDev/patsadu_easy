@@ -381,7 +381,7 @@ export function AssetAnnualAuditPanel({
             onClick={() => void handleGenerateCore('REGISTER_GOOD')}
           >
             {generating === 'REGISTER_GOOD' ? <LoaderCircle size={14} className="spin" /> : <FileText size={14} strokeWidth={1.75} />}
-            สร้างบัญชีคงเหลือ ob ให้คลัง ({summary.goodCount})
+            สร้างบัญชี ob ให้คลัง · A4 แนวนอน ({summary.goodCount})
           </button>
           <button
             type="button"
@@ -390,7 +390,7 @@ export function AssetAnnualAuditPanel({
             onClick={() => void handleGenerateCore('REGISTER_DAMAGED')}
           >
             {generating === 'REGISTER_DAMAGED' ? <LoaderCircle size={14} className="spin" /> : <Wrench size={14} strokeWidth={1.75} />}
-            สร้างบัญชีครุภัณฑ์ชำรุด ({summary.damagedCount})
+            สร้างบัญชีชำรุด · A4 แนวนอน ({summary.damagedCount})
           </button>
           <button
             type="button"
@@ -429,7 +429,11 @@ export function AssetAnnualAuditPanel({
                   fontSize: 12.5,
                 }}
               >
-                <span style={{fontWeight: 600}}>{d.subject}</span>
+                <span style={{fontWeight: 600}}>
+                  {d.layout === 'asset-register-landscape'
+                    ? `${d.subject} (${d.body.includes('เลขรหัสครุภัณฑ์') ? 'บัญชีชำรุด · A4 แนวนอน' : 'ob ให้คลัง · A4 แนวนอน'})`
+                    : d.subject}
+                </span>
                 {onOpenDocument && (
                   <button
                     type="button"

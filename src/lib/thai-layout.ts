@@ -7,7 +7,7 @@ const keepPattern=keepTerms.length?new RegExp(keepTerms.map(s=>s.replace(/[.*+?^
 const keepRanges=text=>keepPattern?Array.from(text.matchAll(keepPattern),m=>({start:m.index,end:m.index+m[0].length})):[];
 let keepId=0;
 for(const block of document.querySelectorAll('#source p,#source td,#source figcaption')){
- if(block.querySelector('p,td,figcaption'))continue;
+ if(block.querySelector('p,td,figcaption')||block.closest('.asset-register-table'))continue;
  for(const match of keepRanges(block.textContent).reverse()){
   const nodes=[],walk=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);while(walk.nextNode())nodes.push(walk.currentNode);
   const point=index=>{for(const node of nodes){if(index<=node.textContent.length)return [node,index];index-=node.textContent.length;}const last=nodes[nodes.length-1];return [last,last.textContent.length];};

@@ -188,6 +188,12 @@ function formatAssetThaiShortDate(iso?: string): string {
   return toThaiDigits(`${String(d).padStart(2, '0')} ${months[m - 1]} ${String((y + 543) % 100).padStart(2, '0')}`);
 }
 
+function extractNoteField(note: string, prefix: string): string {
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = note.match(new RegExp(`${escaped}\\s*([^|]+)`));
+  return m ? m[1].trim() : '';
+}
+
 /**
  * Builds the official Core `Draft` matching the municipality's uploaded Annual Inventory Audit Memo
  * (บันทึกข้อความ การตรวจสอบพัสดุ ประจำปีงบประมาณ พ.ศ. ...) with 3-committee signatures.
@@ -258,9 +264,9 @@ export function buildAnnualAssetAuditMemoDraft(
 }
 
 /**
- * Builds a Core `Draft` containing the official Asset Register table matching either:
- * - `GOOD`: รายงานทะเบียนสังหาริมทรัพย์ ประจำปีงบประมาณ (แบบ ob ให้คลัง)
- * - `DAMAGED`: รายงานทะเบียนสังหาริมทรัพย์ชำรุด (แบบชีต ชำรุด)
+ * Builds an official A4 Landscape Core `Draft` (`layout: 'asset-register-landscape'`) matching the municipality's PDF:
+ * - `GOOD`: รายงานทะเบียนสังหาริมทรัพย์ (แบบ ob ให้คลัง — ตาราง 12 คอลัมน์ แนวนอน + ลายเซ็นคณะกรรมการ 3 ท่าน)
+ * - `DAMAGED`: รายงานทะเบียนสังหาริมทรัพย์ชำรุด (แบบชีต ชำรุด — ตาราง 8 คอลัมน์ แนวนอน + ลายเซ็นคณะกรรมการ 3 ท่าน)
  */
 export function buildAssetRegisterCoreDraft(
   assets: readonly AssetItem[],
@@ -271,47 +277,71 @@ export function buildAssetRegisterCoreDraft(
   const summary = summarizeAssetsForAnnualAudit(assets);
   const list = mode === 'DAMAGED' ? summary.damagedAssets : summary.goodAssets;
   const totalVal = mode === 'DAMAGED' ? summary.damagedValue : summary.goodValue;
-  const fyTh = toThaiDigits(cfg.fiscalYearBE);
 
-  const title =
+  const title = `รายงานทะเบียนสังหาริมทรัพย์ ประจำปีงบประมาณ พ.ศ.${cfg.fiscalYearBE}`;
+  const subtitle =
     mode === 'DAMAGED'
-      ? `รายงานทะเบียนสังหาริมทรัพย์ชำรุด ประจำปีงบประมาณ พ.ศ. ${cfg.fiscalYearBE}`
-      : `รายงานทะเบียนสังหาริมทรัพย์คงเหลือ ประจำปีงบประมาณ พ.ศ. ${cfg.fiscalYearBE}`;
+      ? `${cfg.organizationName} ${cfg.provinceAddress}`
+      : `${cfg.divisionName}  ${cfg.organizationName}  ${cfg.provinceAddress}`;
 
   const clean = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
 
-  const header =
-    mode === 'DAMAGED'
-      ? '| ลำดับ | เลขรหัสครุภัณฑ์ | ยี่ห้อ ชนิด แบบ ขนาดและลักษณะ | จำนวน | วันเดือนปีที่ได้มา | ราคา/หน่วย (บาท) | สำนัก/กอง | หมายเหตุ |'
-      : '| ลำดับ | เลขที่รหัส | ยี่ห้อ ชนิด แบบ ขนาดและลักษณะ | จำนวน | วันที่ได้มา | ราคา/หน่วย (บาท) | ใช้ประจำที่ | หมายเหตุ |';
-
-  const sep = '| --- | --- | --- | --- | --- | --- | --- | --- |';
-
-  const rows = list.map((a, idx) => {
-    const price = assetPrice(a);
-    const priceText = price > 0 ? fmtMoneyThai(price) : 'บริจาค/-';
-    const col7 = mode === 'DAMAGED' ? cfg.divisionName.replace(/^กอง/, '') : effectiveAssetLocation(a) || cfg.divisionName;
-    const col8 = mode === 'DAMAGED' ? 'ชำรุด' : a.custodianName || '-';
-    return `| ${toThaiDigits(idx + 1)} | ${toThaiDigits(clean(a.assetCode))} | ${toThaiDigits(clean(a.name))} | ๑ | ${formatAssetThaiShortDate(a.acquisitionDate || a.acquiredDate)} | ${priceText} | ${clean(col7)} | ${clean(col8)} |`;
-  });
-
-  rows.push(
-    `| | **รวมทั้งสิ้น ${toThaiDigits(list.length)} รายการ** | | **${toThaiDigits(list.length)}** | | **${fmtMoneyThai(totalVal)}** | | |`,
-  );
-
-  const body = [
-    `${cfg.divisionName} ${cfg.organizationName} ${cfg.provinceAddress}`,
-    [header, sep, ...rows].join('\n'),
-  ].join('\n\n');
+  let tableMarkdown: string;
+  if (mode === 'DAMAGED') {
+    const deptShort = cfg.divisionName.replace(/^กอง/, '');
+    const header =
+      '| ลำดับ | เลขรหัสครุภัณฑ์ | ยี่ห้อ ชนิด แบบ ขนาดและลักษณะ | จำนวน | วันเดือนปี ที่ได้มา | ราคา/หน่วย | สำนัก/กอง | หมายเหตุ |';
+    const sep = '| --- | --- | --- | --- | --- | --- | --- | --- |';
+    const rows = list.map((a, idx) => {
+      const price = assetPrice(a);
+      const priceText = price > 0 ? fmtMoneyThai(price) : '-';
+      const remark = a.condition === 'DAMAGED_REPAIRABLE' ? 'ชำรุด (ซ่อมได้)' : 'ชำรุด';
+      return `| ${toThaiDigits(idx + 1)} | ${toThaiDigits(clean(a.assetCode))} | ${toThaiDigits(clean(a.name))} | ๑ | ${formatAssetThaiShortDate(a.acquisitionDate || a.acquiredDate)} | ${priceText} | ${clean(deptShort)} | ${remark} |`;
+    });
+    rows.push(
+      `| | | **รวมทั้งสิ้น ${toThaiDigits(list.length)} รายการ** | **${toThaiDigits(list.length)}** | | **${fmtMoneyThai(totalVal)}** | | |`,
+    );
+    tableMarkdown = [header, sep, ...rows].join('\n');
+  } else {
+    const header =
+      '| ลำดับ | เลขที่รหัส | ยี่ห้อ ชนิด แบบ ขนาด<br>และลักษณะ | จำนวน | วัน เดือน ปี<br>ที่ได้ กรรมสิทธิ์ | ราคา / หน่วย | หมายเลข<br>ทะเบียน | วิธีการได้มา<br>ซึ่งกรรมสิทธิ์ | เลขที่เอกสาร | ใช้ประจำที่ | รายการ<br>เปลี่ยนแปลง | หมายเหตุ |';
+    const sep = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+    const rows = list.map((a, idx) => {
+      const note = a.note || '';
+      const price = assetPrice(a);
+      const method = extractNoteField(note, 'วิธีการได้มา:') || '-';
+      const regNo = extractNoteField(note, 'ทะเบียน:') || '-';
+      const docNo = extractNoteField(note, 'เอกสาร:') || '-';
+      const changeNote = extractNoteField(note, 'เปลี่ยนแปลง:') || '';
+      const priceText =
+        price > 0
+          ? fmtMoneyThai(price)
+          : /บริจาค|รับโอน/.test(method) || /บริจาค/.test(note)
+            ? 'บริจาค'
+            : '-';
+      const locationText = effectiveAssetLocation(a) || cfg.divisionName;
+      const officialRemark =
+        extractNoteField(note, 'ทะเบียนคลัง 69:') ||
+        extractNoteField(note, 'ทะเบียนคลังระบุ:') ||
+        a.custodianName ||
+        '';
+      return `| ${toThaiDigits(idx + 1)} | ${toThaiDigits(clean(a.assetCode))} | ${toThaiDigits(clean(a.name))} | ๑ | ${formatAssetThaiShortDate(a.acquisitionDate || a.acquiredDate)} | ${priceText} | ${toThaiDigits(clean(regNo))} | ${toThaiDigits(clean(method))} | ${toThaiDigits(clean(docNo))} | ${toThaiDigits(clean(locationText))} | ${toThaiDigits(clean(changeNote))} | ${toThaiDigits(clean(officialRemark))} |`;
+    });
+    rows.push(
+      `| | | **รวมทั้งสิ้น ${toThaiDigits(list.length)} รายการ** | **${toThaiDigits(list.length)}** | | **${fmtMoneyThai(totalVal)}** | | | | | | |`,
+    );
+    tableMarkdown = [header, sep, ...rows].join('\n');
+  }
 
   return documentSchema.parse({
     type: 'other',
+    layout: 'asset-register-landscape',
     subject: toThaiDigits(title),
-    headerSubtitle: toThaiDigits(`${cfg.divisionName} ${cfg.organizationName} ${cfg.provinceAddress}`),
+    headerSubtitle: toThaiDigits(subtitle),
     date: cfg.memoDate,
     organization: cfg.organizationName,
     department: cfg.divisionName,
-    body: toThaiDigits(body),
+    body: toThaiDigits(tableMarkdown),
     bodyMode: 'free',
     numeralStyle: 'thai',
     firstPageTop: '15',

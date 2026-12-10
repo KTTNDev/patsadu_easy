@@ -126,7 +126,8 @@ function section(page: WordPage,restartNumbering=false,highlightBlanks=false): I
     bottom=block.y+block.height;
   }
   const isLandscape = page.width > page.height;
-  return {properties:{type:SectionType.NEXT_PAGE,page:{...(restartNumbering?{pageNumbers:{start:1}}:{}),size:{width:twip(page.width),height:twip(page.height),...(isLandscape?{orientation:PageOrientation.LANDSCAPE}:{})},margin:{top:twip(page.top),bottom:twip((isLandscape?14:20)*96/25.4),left:twip(page.left),right:twip(page.right),header:0,footer:0}}},children};
+  const bottomMarginPx = isLandscape ? Math.min(14*96/25.4, Math.max(6*96/25.4, page.bottom ?? 14*96/25.4)) : 20*96/25.4;
+  return {properties:{type:SectionType.NEXT_PAGE,page:{...(restartNumbering?{pageNumbers:{start:1}}:{}),size:{width:twip(page.width),height:twip(page.height),...(isLandscape?{orientation:PageOrientation.LANDSCAPE}:{})},margin:{top:twip(page.top),bottom:twip(bottomMarginPx),left:twip(page.left),right:twip(page.right),header:0,footer:0}}},children};
 }
 
 async function attachedPages(page: Page, draft: Draft): Promise<WordPage[]> {

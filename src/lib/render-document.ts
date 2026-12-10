@@ -28,6 +28,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
     : rawDraft;
   const e=(s:string)=>escapeHtml(numerals(s,d.numeralStyle)), t=template(d.type), date=thaiDate(d.date), blocks:string[]=[];
   const procurement=d.type==='other'&&d.layout.startsWith('procurement-');
+  const assetRegister=d.type==='other'&&d.layout==='asset-register-landscape';
   const proposerOnly=!!d.procurementSource;
   const automaticSigner=!proposerOnly||['internal','memorandum','external','order','announcement'].includes(d.type);
   const photos=(procurement&&d.layout==='procurement-photos')||(d.type==='minutes'&&d.minutesPack.enabled&&d.minutesPack.includePhotos);const indexedAppendix=d.appendixImages.map((item,index)=>({item,index,free:item.xMm!==undefined&&item.yMm!==undefined}));const gridAppendix=indexedAppendix.filter(entry=>!entry.free);const freeAppendix=indexedAppendix.filter(entry=>entry.free);
@@ -69,6 +70,28 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       if(i+1<lines.length&&lines[i].includes('|')&&isTableRule(lines[i+1])){
         const head=cells(lines[i]);i+=2;const rows:string[][]=[];
         while(i<lines.length&&lines[i].includes('|'))rows.push(cells(lines[i++]));i--;
+        if(assetRegister){
+          const is12=head.length===12;
+          const is8=head.length===8;
+          const arColWidths=is12?[3.5,11,18.5,4,8.5,8.5,6.5,8.5,6,10.5,6,8.5]:is8?[5,14,26,6,12,11,14,12]:head.map(()=>Number((100/Math.max(1,head.length)).toFixed(2)));
+          const arColgroup=`<colgroup>${arColWidths.map(w=>`<col style="width:${w}%">`).join('')}</colgroup>`;
+          const isMoneyVal=(value:string)=>/^[*_]*[๐-๙0-9,]+(?:\.[๐-๙0-9]{2})[*_]*$/.test(value.trim());
+          const arCellCls=(colIdx:number,val:string)=>{
+            if(colIdx===2)return ' class="ar-left"';
+            if(colIdx===5)return isMoneyVal(val)?' class="ar-money"':' class="ar-center"';
+            if(colIdx===1)return ' class="ar-center ar-code"';
+            if(colIdx===4)return ' class="ar-center ar-nowrap"';
+            return ' class="ar-center"';
+          };
+          const isArSummary=(row:string[])=>row.some(cell=>/^[*_]*\s*รวม(?:ทั้งสิ้น|รายการ|ครุภัณฑ์)/.test((cell||'').trim()));
+          const arBody=rows.map(row=>{
+            const sum=isArSummary(row);
+            return `<tr${sum?' class="ar-summary-row" data-procurement-footer="true"':''}>${head.map((_,n)=>`<td${arCellCls(n,row[n]||'')}>${inline(row[n]||'')}</td>`).join('')}</tr>`;
+          }).join('');
+          const arHead=head.map(cell=>`<th>${cell.split(/<br\s*\/?>/i).map(part=>inline(part.trim())).join('<br>')}</th>`).join('');
+          blocks.push(`<table class="document-table asset-register-table${is12?' asset-register-12':is8?' asset-register-8':''}">${arColgroup}<thead><tr>${arHead}</tr></thead><tbody>${arBody}</tbody></table>`);
+          continue;
+        }
         const po=procurement&&d.layout==='procurement-po'&&head.length===6;
         const lastCol=head.length-1;
         const isMoney=(value:string)=>/^[*_]*[๐-๙0-9,]+(?:\.[๐-๙0-9]{2})[*_]*$/.test(value.trim());
@@ -316,7 +339,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       if(isP03){
         p(e('ประเภทครุภัณฑ์'),'title plan-meta-line');
         p(`${e('1. ประเภทครุภัณฑ์')} ${dot(pd.assetCategory,'....................................')}`,'title plan-meta-line plan-meta-indent1');
-        p(`${e('1.1 กลยุทธ์')}${dot(pd.assetStrategy,'การพัฒนาและปรับปรุงเครื่องมือ เครื่องใช้ สิ่งอำนวยความสะดวกและอาคารสถานที่')}`,'title plan-meta-line plan-meta-indent2');
+        p(`${e('1.1 กลยุทธ์')} ${dot(pd.assetStrategy,'การพัฒนาและปรับปรุงเครื่องมือ เครื่องใช้ สิ่งอำนวยความสะดวกและอาคารสถานที่')}`,'title plan-meta-line plan-meta-indent2');
         p(`${e('(1) แผนงาน')} ${dot(pd.assetWorkPlan,'.....................................................')}`,'title plan-meta-line plan-meta-indent3 plan-meta-last');
       }else{
         p(`${e('ก. ยุทธศาสตร์ชาติ 20 ปี ยุทธศาสตร์ที่')} ${dot(pd.nationalStrategy)}`,'title plan-meta-line');
@@ -403,6 +426,39 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       break;
     }
     case "other": {
+      if(assetRegister){
+        const titleLines=[d.subject.trim(),...(d.headerSubtitle?d.headerSubtitle.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):[])].filter(Boolean);
+        if(titleLines.length){
+          blocks.push(`<div class="asset-register-heading" data-repeat-header="true">${titleLines.map((line,idx)=>`<p class="${idx===0?'asset-register-title':'asset-register-subtitle'}">${e(line)}</p>`).join('')}</div>`);
+        }
+        body();
+        if(d.otherShowSignatures){
+          const renderSignCell=(person:{name:string;position:string},defaultRole:string)=>{
+            const posLines=person.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+            const roleLine=posLines.length>1&&/^(ประธานกรรมการ|กรรมการ|กรรมการและเลขานุการ|เจ้าหน้าที่พัสดุ)/.test(posLines[0])?posLines.shift()!:defaultRole;
+            const posHtml=posLines.map(line=>e(line)).join('<br>');
+            const dots=roleLine==='ประธานกรรมการ'?'...............................................................':'..............................................................';
+            return `ลงชื่อ${dots}${e(roleLine)}<br>(${e(person.name.trim()||'............................................')})${posHtml?`<br>${posHtml}`:''}`;
+          };
+          const signRows:string[]=[];
+          if(d.signer.trim()||d.position.trim()){
+            signRows.push(`<tr><td colspan="2" class="ar-sign-cell ar-sign-chair">${renderSignCell({name:d.signer,position:d.position},'ประธานกรรมการ')}</td></tr>`);
+          }
+          const members=d.proposers.filter(person=>person.name.trim()||person.position.trim());
+          for(let m=0;m<members.length;m+=2){
+            const left=members[m],right=members[m+1];
+            if(left&&right){
+              signRows.push(`<tr><td class="ar-sign-cell">${renderSignCell(left,'กรรมการ')}</td><td class="ar-sign-cell">${renderSignCell(right,'กรรมการ')}</td></tr>`);
+            }else if(left){
+              signRows.push(`<tr><td colspan="2" class="ar-sign-cell">${renderSignCell(left,'กรรมการ')}</td></tr>`);
+            }
+          }
+          if(signRows.length){
+            blocks.push(`<div class="asset-register-signatures"><table class="document-table asset-register-sign-table"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tbody>${signRows.join('')}</tbody></table></div>`);
+          }
+        }
+        break;
+      }
       if(!procurement){if(d.subject.trim())p(e(d.subject),"center title");if(d.organization.trim())p(e(d.organization),"center");if(date.trim())p(e(date),"center");body();if(d.otherShowSignatures)signature();break;}
       const heading=()=>`<header class="procurement-heading">${d.layout==='procurement-po'?`<div class="center-emblem">${emblem}</div>`:''}<h1>${e(d.subject)}</h1>${(d.procurementForm?.headingLines??[]).filter(line=>!photos).map(line=>`<p>${e(line)}</p>`).join('')}</header>`;
       if(photos){
@@ -421,7 +477,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       break;
     }
   }
-  const allowReviewArea=["internal","memorandum"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures&&!procurement);
+  const allowReviewArea=["internal","memorandum"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures&&!procurement&&!assetRegister);
   if(!proposerOnly&&allowReviewArea) {
     for(const person of d.proposers) blocks.push(`<div class="signature"><div class="sign-space"></div><p>(${e(person.name)})</p><p>${e(person.position)}</p></div>`);
   }
@@ -442,7 +498,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   }
   const overlayData=JSON.stringify(d.floatingItems.map(item=>item.kind==="image"?{...item,source:appendixImages[item.image.id]||""}:item)).replaceAll("<","\\u003c");const freeAppendixData=JSON.stringify(freeAppendix.map(({item,index})=>({id:item.id,page:item.page??1,xMm:item.xMm!,yMm:item.yMm!,widthMm:item.widthMm,alt:`ภาพที่ ${numerals(String(index+1),d.numeralStyle)}`,caption:`ภาพที่ ${numerals(String(index+1),d.numeralStyle)}${item.caption?` ${numerals(item.caption,d.numeralStyle)}`:''}`,source:appendixImages[item.id]||""}))).replaceAll("<","\\u003c");
   const compact=d.type==="internal"||d.type==="memorandum";
-  const isLandscape=d.type==="plan";
+  const isLandscape=d.type==="plan"||assetRegister;
   const torSigners=d.type==="tor"?d.torDoc.signers.filter(s=>s.name.trim()||s.role.trim()||s.position.trim()):[];
   const torFooterRows=torSigners.length?Math.ceil(torSigners.length/3):0;
   const torFooterReserveMm=torFooterRows?torFooterRows*27+8:0;
@@ -507,10 +563,32 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .plan-table .plan-no{text-align:center;vertical-align:top}.plan-table .plan-money{text-align:right;white-space:nowrap}.plan-table .plan-agency{text-align:center}.plan-table .plan-banner{font-weight:400;padding:2.5pt 5pt}.plan-table .plan-banner-tag{font-weight:700;text-decoration:underline;text-underline-offset:2pt}
   .plan-table .plan-summary-row td{font-weight:700}.plan-table .plan-summary-label{text-align:center}
   .plan-note{margin:8pt 0 0;font-size:14pt;line-height:1.25;text-indent:0;display:block;clear:both;padding-bottom:2pt}
+  .asset-register-document .page{padding:10mm 8mm 10mm 10mm;--center-inset:0mm}
+  .asset-register-document .page:first-child,.asset-register-document .counterpart-first-page{padding-top:10mm}
+  .asset-register-document .content,.asset-register-document .page:first-child .content,.asset-register-document .counterpart-first-page .content{height:190mm}
+  .asset-register-document .page-number{top:2.5mm;font-size:13pt}
+  .asset-register-heading{margin:0 0 4pt;text-align:center}
+  .asset-register-title{margin:0;font-size:16pt;font-weight:700;line-height:1.18;text-align:center}
+  .asset-register-subtitle{margin:0;font-size:15pt;font-weight:700;line-height:1.18;text-align:center}
+  .document-table.asset-register-table{margin:3pt 0 4pt;font-size:13pt;line-height:1.14;border-color:#000}
+  .document-table.asset-register-table.asset-register-8{font-size:14pt;line-height:1.18}
+  .document-table.asset-register-table th,.document-table.asset-register-table td{border:1px solid #000;padding:2pt 3.5pt;vertical-align:middle}
+  .document-table.asset-register-table th{background:#ffffff;font-weight:700;text-align:center;line-height:1.12;padding:3pt 3pt}
+  .document-table.asset-register-table td.ar-center{text-align:center}
+  .document-table.asset-register-table td.ar-left{text-align:left}
+  .document-table.asset-register-table td.ar-money{text-align:right;white-space:nowrap}
+  .document-table.asset-register-table td.ar-nowrap{white-space:nowrap}
+  .document-table.asset-register-table td.ar-code{white-space:nowrap;font-size:12.5pt}
+  .document-table.asset-register-table.asset-register-8 td.ar-code{font-size:13.5pt}
+  .document-table.asset-register-table tr.ar-summary-row td{font-weight:700}
+  .asset-register-signatures{margin-top:8pt;break-inside:avoid;page-break-inside:avoid}
+  .document-table.asset-register-sign-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font-size:14pt;line-height:1.35}
+  .document-table.asset-register-sign-table td{border:0;padding:4pt 8pt;text-align:center;vertical-align:top;white-space:pre-wrap}
+  .document-table.asset-register-sign-table td.ar-sign-chair{padding-bottom:14pt}
   ${torFooterReserveMm?`.tor-document .content{height:${240-torFooterReserveMm}mm}.tor-document .page:first-child .content,.tor-document .counterpart-first-page .content{height:${(d.firstPageTop==='25'?240:250)-torFooterReserveMm}mm}`:''}
   ${procurement?procurementLayoutStyles:''}
   ${procurement&&d.layout==='procurement-po'?`.procurement-po:not(.procurement-multipage) .page:first-child .content,.procurement-po:not(.procurement-multipage) .counterpart-first-page .content{height:${d.firstPageTop==='25'?252:262}mm}`:''}
-</style></head><body class="${d.type==="external"?"external-document correspondence ":["internal","memorandum"].includes(d.type)?"memo-document correspondence ":d.type==="tor"?"tor-document ":""}${d.layout==='budget-reference'?'budget-document':procurement?`procurement-document ${d.layout}`:''}"><div id="security-owner" hidden>${e(d.organization)}</div><div id="source">${blocks.join("")}</div><main id="pages"></main>
+</style></head><body class="${d.type==="external"?"external-document correspondence ":["internal","memorandum"].includes(d.type)?"memo-document correspondence ":d.type==="tor"?"tor-document ":""}${assetRegister?"asset-register-document ":""}${d.layout==='budget-reference'?'budget-document':procurement?`procurement-document ${d.layout}`:''}"><div id="security-owner" hidden>${e(d.organization)}</div><div id="source">${blocks.join("")}</div><main id="pages"></main>
   <script>
   window.addEventListener('message',event=>{if(event.source===parent&&event.data==='sarabun-print')window.print()});
   (async()=>{ await Promise.all([document.fonts.load('16pt DocumentThai'),document.fonts.load('bold 16pt DocumentThai')]); await document.fonts.ready; await Promise.all(Array.from(document.images).map(i=>i.decode().catch(()=>{})));
@@ -527,6 +605,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   const fits=()=>content.scrollHeight<=content.clientHeight+1;
   ${thaiLayoutScript(assets.thaiTerms||defaultThaiPairs)}
   const sourceNodes=Array.from(document.getElementById('source').children).map(node=>node.cloneNode(true));
+  const repeatHeaderEl=document.querySelector('#source [data-repeat-header="true"]')?.cloneNode(true)||null;
   // An iframe may run before its parent has completed layout. Zero-sized pages
   // falsely make every paragraph fit; wait for measurable paper before splitting.
   const waitForPaper=async()=>{for(let attempt=0;attempt<120&&(content.clientHeight<1||content.clientWidth<1);attempt++)await new Promise(resolve=>setTimeout(resolve,16));if(content.clientHeight<1||content.clientWidth<1)throw new Error('Paper is not measurable')};
@@ -550,7 +629,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       const tableRows=Array.from(node.querySelectorAll('tbody tr')).map(row=>row.cloneNode(true));
       if(!tableRows.length){content.append(node);overflow=true;continue}
       let tablePartNumber=0;
-      const createTablePart=()=>{const part=node.cloneNode(false),head=node.querySelector('thead'),cols=node.querySelector('colgroup');if(cols)part.append(cols.cloneNode(true));if(head){const repeated=head.cloneNode(true);if(tablePartNumber++>0&&${JSON.stringify(procurement)}){const row=document.createElement('tr'),cell=document.createElement('th');cell.colSpan=head.rows[0]?.cells.length||1;cell.textContent='ตารางรายการ (ต่อ)';row.append(cell);repeated.prepend(row)}part.append(repeated)}const body=document.createElement('tbody');part.append(body);content.append(part);return {part,body}};
+      const createTablePart=()=>{const isContinued=tablePartNumber++>0;if(isContinued&&repeatHeaderEl&&${JSON.stringify(assetRegister)})content.append(repeatHeaderEl.cloneNode(true));const part=node.cloneNode(false),head=node.querySelector('thead'),cols=node.querySelector('colgroup');if(cols)part.append(cols.cloneNode(true));if(head){const repeated=head.cloneNode(true);if(isContinued&&${JSON.stringify(procurement)}){const row=document.createElement('tr'),cell=document.createElement('th');cell.colSpan=head.rows[0]?.cells.length||1;cell.textContent='ตารางรายการ (ต่อ)';row.append(cell);repeated.prepend(row)}part.append(repeated)}const body=document.createElement('tbody');part.append(body);content.append(part);return {part,body}};
       let part=createTablePart();
       for(let index=0;index<tableRows.length;){const row=tableRows[index],grpSize=Number(row.getAttribute('data-row-group'))||1,group=row.hasAttribute('data-procurement-footer')?tableRows.slice(index):tableRows.slice(index,index+grpSize);index+=group.length;part.body.append(...group);if(fits())continue;group.forEach(row=>row.remove());if(!part.body.children.length)part.part.remove();next(copy);part=createTablePart();part.body.append(...group);if(!fits())overflow=true}
       continue;
@@ -598,7 +677,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   const pageList=Array.from(root.children);
   ${compact||procurement?`for(const page of pageList){if(Number(page.dataset.overlayPage)<=1)continue;const content=page.querySelector('.content');if(!${JSON.stringify(procurement)}&&content.firstElementChild?.matches('.appendix-sheet,.appendix-page-start'))continue;const note=document.createElement('div');note.className='continuation-note';for(const text of ${JSON.stringify([numerals([`${compact?'ใบต่อบันทึกข้อความ':'ใบต่อเอกสาร'} เรื่อง `+(d.subject||'[เรื่อง]'),d.number?'ที่ '+d.number:'',date?'ลงวันที่ '+date:''].filter(Boolean).join(' '),d.numeralStyle)])}){const line=document.createElement('p');line.textContent=text;note.append(line)}page.append(note);}`:''}
   ${torFooterHtml?`for(const page of pageList){const c=page.querySelector('.content');if(c?.firstElementChild?.matches('.appendix-sheet,.appendix-page-start'))continue;page.insertAdjacentHTML('beforeend',${JSON.stringify(torFooterHtml)});}`:''}
-  for(let i=0;i<pageList.length-1;i++){
+  if(!${JSON.stringify(assetRegister)}) for(let i=0;i<pageList.length-1;i++){
     if(!pageList[i].dataset.copyCounterpart&&pageList[i+1].dataset.copyCounterpart)continue;
     const following=pageList[i+1].querySelector('.content');
     if(following.firstElementChild?.classList.contains('appendix-page-start')||following.firstElementChild?.classList.contains('appendix-sheet')||following.firstElementChild?.classList.contains('minutes-doc-start'))continue;
