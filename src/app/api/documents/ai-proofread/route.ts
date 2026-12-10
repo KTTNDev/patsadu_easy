@@ -24,6 +24,7 @@ const DraftPayloadSchema = z.object({
   proposal: z.string().default(''),
   signerName: z.string().default(''),
   signerTitle: z.string().default(''),
+  extraContent: z.string().default(''),
 });
 
 const FindingSchema = z.object({
@@ -53,9 +54,13 @@ function runOfflinePreChecks(d: z.infer<typeof DraftPayloadSchema>): ProofreadFi
     d.facts,
     d.consideration,
     d.proposal,
+    d.extraContent,
   ]
     .filter(Boolean)
     .join('\n');
+
+  const noRecipientTypes = ['order', 'announcement', 'tor', 'plan', 'blank', 'minutes', 'regulation', 'rule'];
+  const noSingleSignerTypes = ['tor', 'plan', 'blank', 'minutes', 'other', 'news', 'statement'];
 
   if (!d.subject.trim()) {
     findings.push({
@@ -65,7 +70,7 @@ function runOfflinePreChecks(d: z.infer<typeof DraftPayloadSchema>): ProofreadFi
       suggestion: 'กรอกชื่อเรื่องให้กระชับและชัดเจนตามระเบียบงานสารบรรณ',
     });
   }
-  if (!d.to.trim() && d.type !== 'order' && d.type !== 'announcement') {
+  if (!d.to.trim() && !noRecipientTypes.includes(d.type)) {
     findings.push({
       severity: 'warning',
       category: 'ความครบถ้วน',
@@ -73,12 +78,20 @@ function runOfflinePreChecks(d: z.infer<typeof DraftPayloadSchema>): ProofreadFi
       suggestion: 'ระบุตำแหน่งผู้รับ เช่น นายกเทศมนตรีตำบลฉลอง หรือ ปลัดเทศบาลตำบลฉลอง',
     });
   }
-  if (!d.signerName.trim() || !d.signerTitle.trim()) {
+  if ((!d.signerName.trim() || !d.signerTitle.trim()) && !noSingleSignerTypes.includes(d.type)) {
     findings.push({
       severity: 'warning',
       category: 'ผู้ลงนาม',
       issue: 'ข้อมูลชื่อหรือตำแหน่งผู้ลงนามยังไม่ครบถ้วน',
       suggestion: 'ตรวจสอบชื่อ–นามสกุลและตำแหน่งผู้ลงนามให้ถูกต้องก่อนเสนอเซ็น',
+    });
+  }
+  if (/\[[^\[\]\n]{1,60}\]|\.{5,}|xxx,xxx/i.test(fullText)) {
+    findings.push({
+      severity: 'warning',
+      category: 'ความครบถ้วน',
+      issue: 'พบช่องว่างหรือข้อความตัวอย่าง (เช่น [...], ....., xxx,xxx) ที่ยังไม่ได้กรอกข้อมูลจริง',
+      suggestion: 'เติมข้อมูลจริงให้ครบทุกช่องก่อนส่งออกเอกสาร',
     });
   }
   if (/\s{3,}/.test(fullText)) {

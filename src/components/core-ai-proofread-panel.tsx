@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type {Draft} from '@/lib/document';
+import {buildDraftAuditDigest} from '@/lib/document-audit-text';
 
 interface ProofreadFinding {
   severity: 'error' | 'warning' | 'suggestion';
@@ -63,6 +64,10 @@ export function CoreAiProofreadPanel({draft}: {draft: Draft}) {
           proposal: draft.proposal,
           signerName: draft.signer,
           signerTitle: draft.position,
+          extraContent:
+            draft.type === 'tor' || draft.type === 'plan' || draft.type === 'minutes'
+              ? buildDraftAuditDigest(draft, 8000)
+              : '',
         }),
       });
       const json = (await res.json()) as ProofreadResponse;

@@ -24,9 +24,11 @@ import {
   RefreshCw,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
+import {CaseAiAuditModal} from './modals/CaseAiAuditModal';
 import {CORE_DRAFT_SAVED} from '@/lib/core-draft-events';
 import {useGlobalSyncStatus} from '@/lib/sync-status-store';
 import {useSaveShortcut} from '@/lib/save-shortcut';
@@ -167,6 +169,7 @@ export function CaseFolderWorkspace({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initialFolder.title);
   const [exportOpen, setExportOpen] = useState(false);
+  const [aiAuditOpen, setAiAuditOpen] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -835,6 +838,18 @@ export function CaseFolderWorkspace({
           >
             <Copy size={13} />
             คัดลอก
+          </button>
+
+          <button
+            type="button"
+            className="cf-btn cf-btn-xs"
+            disabled={isBusy}
+            onClick={() => setAiAuditOpen(true)}
+            title="ให้ AI อ่านทุกฉบับในแฟ้มเพื่อตรวจคำผิดและความสอดคล้องข้ามฉบับ"
+            style={{borderColor: '#05386B', color: '#05386B', fontWeight: 700}}
+          >
+            <Sparkles size={13} />
+            AI ตรวจทั้งแฟ้ม
           </button>
 
           <button
@@ -1537,6 +1552,23 @@ export function CaseFolderWorkspace({
           }}
           onNotice={setNotice}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {aiAuditOpen && (
+        <CaseAiAuditModal
+          folderId={folder.id}
+          folderTitle={folder.title}
+          onClose={() => setAiAuditOpen(false)}
+          onJumpToItem={itemId => setSelectedItemId(itemId)}
+          onOpenCoreDocument={
+            onOpenDocument
+              ? docId => {
+                  const found = draftsById.get(docId);
+                  if (found) onOpenDocument(found);
+                }
+              : undefined
+          }
         />
       )}
     </div>
