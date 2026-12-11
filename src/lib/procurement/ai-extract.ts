@@ -47,7 +47,7 @@ const safeIsoDate = z
   .transform(v => (v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : ''));
 
 export const AiExtractedProcurementSchema = z.object({
-  procurementType: z.enum(['BUY', 'HIRE']).catch('BUY'),
+  procurementType: z.enum(['BUY', 'HIRE', 'RENT']).catch('BUY'),
   projectTitleShort: z.string().trim().max(300).default(''),
   purposeText: z.string().trim().max(1500).default(''),
   deliveryDays: z.coerce.number().int().min(1).max(365).catch(3),
@@ -88,7 +88,7 @@ export const PROCUREMENT_EXTRACTION_PROMPT = `คุณคือผู้เช�
 2. วันที่ทุกช่องต้องแปลงจาก พ.ศ. เป็น ค.ศ. รูปแบบ YYYY-MM-DD (เช่น 30 ต.ค. 2569 -> "2026-10-30", 6 พ.ย. 69 -> "2026-11-06")
 3. เลขประจำตัวผู้เสียภาษี (taxId) ให้เป็นตัวเลขล้วน 13 หลักไม่มีขีด
 4. items: แยกทุกรายการสินค้า/บริการให้ครบถ้วน พร้อม quantity, unit และ unitPrice (ตัวเลขล้วน ไม่มีเครื่องหมายจุลภาค) ถ้าเอกสารระบุราคาต่อหน่วยรวม VAT แล้ว ให้ระบุราคาก่อน VAT หรือระบุตามบิลแล้วแจ้งหมายเหตุใน confidenceNotes
-5. procurementType: ถ้าเป็นการซื้อของ/วัสดุ/ครุภัณฑ์ ให้ใส่ "BUY" ถ้าเป็นการจ้างเหมา/ซ่อมแซม/บริการ ให้ใส่ "HIRE"
+5. procurementType: ถ้าเป็นการซื้อของ/วัสดุ/ครุภัณฑ์ ให้ใส่ "BUY" ถ้าเป็นการจ้างเหมา/ซ่อมแซม/บริการ ให้ใส่ "HIRE" ถ้าเป็นการเช่าสถานที่/ห้องประชุม/รถยนต์/เครื่องเสียง/อุปกรณ์ ให้ใส่ "RENT"
 6. fileClassifications: จำแนกไฟล์แนบทุกไฟล์ตามลำดับ fileIndex (เริ่มจาก 0) เข้าช่องที่เหมาะสมที่สุด:
    - "4.2" = ใบเสนอราคาผู้ชนะ
    - "11.4" = บิลส่งของ / ใบเสร็จรับเงิน / ใบกำกับภาษี
@@ -100,7 +100,7 @@ export const PROCUREMENT_EXTRACTION_PROMPT = `คุณคือผู้เช�
 
 ตอบกลับเป็น JSON object เท่านั้น ตามโครงสร้างนี้:
 {
-  "procurementType": "BUY" | "HIRE",
+  "procurementType": "BUY" | "HIRE" | "RENT",
   "projectTitleShort": "ชื่อเรื่องจัดซื้อ/จัดจ้างสั้นกระชับ เช่น จัดซื้อวัสดุสำหรับจัดทำดอกไม้จันทน์",
   "purposeText": "เหตุผลและความจำเป็นในการจัดซื้อ/จัดจ้าง",
   "deliveryDays": 3,
@@ -217,7 +217,7 @@ export function buildStoredCaseFromExtraction(
       id: crypto.randomUUID(),
       description: it.description,
       quantity: it.quantity > 0 ? it.quantity : 1,
-      unit: it.unit || (extracted.procurementType === 'BUY' ? 'ชิ้น' : 'งาน'),
+      unit: it.unit || (extracted.procurementType === 'BUY' ? 'ชิ้น' : extracted.procurementType === 'RENT' ? 'รายการ' : 'งาน'),
       unitPrice: it.unitPrice,
     }));
   }

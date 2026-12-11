@@ -18,16 +18,16 @@ export function signatory(person: Person, label = '', date?: string, showSignatu
 }
 export function context(c: ComputedProcurementCase, agency: AgencyConfig, options: TemplateOptions = {}) {
   const numbers = formatDocumentNumbers(c.docs, agency);
-  const budgetBasis = text(`เทศบัญญัติงบประมาณรายจ่ายประจำปี พ.ศ. ${c.budgetLine.fiscalYearBE} ${agency.divisionName} ${c.budgetLine.planName} ${c.budgetLine.workName} ${c.budgetLine.categoryGroup} ประเภท${c.budgetLine.categoryType} ตั้งไว้ ${moneyText(c.budgetLine.allocatedAmount)} บาท`);
+  const budgetBasis = text(`เทศบัญญัติงบประมาณรายจ่ายประจำปี พ.ศ. ${c.budgetLine.fiscalYearBE} ${agency.divisionName} ${c.budgetLine.planName} ${c.budgetLine.workName} ${c.budgetLine.categoryGroup} ประเภท${c.budgetLine.categoryType} ตั้งไว้ ${moneyText(c.totalBudget)} บาท`);
   return {
     c, agency, options, numbers,
-    terms: {...c.terms, shortVerb: c.terms.actionVerb, penaltyBaseLabel: c.procurementType === 'BUY' ? 'พัสดุ' : 'งานจ้าง'},
+    terms: {...c.terms, shortVerb: c.terms.actionVerb, penaltyBaseLabel: c.procurementType === 'BUY' ? 'พัสดุ' : c.procurementType === 'RENT' ? 'ค่าเช่า' : 'งานจ้าง'},
     title: text(c.projectTitle), count: toThaiDigits(c.itemCount), total: moneyText(c.grandTotal),
     amountWords: c.amountInWords,
     inspectorTitle: c.inspectorMode === 'SINGLE' ? 'ผู้ตรวจรับพัสดุ' : 'คณะกรรมการตรวจรับพัสดุ',
     poNumber: text(numbers.doc10_purchaseOrder || `${agency.codes.poPrefix} ........`),
     budgetBasis,
-    budgetNarrative: `ตาม${budgetBasis} (${toThaiBahtText(c.budgetLine.allocatedAmount)}) นั้น`,
+    budgetNarrative: `ตาม${budgetBasis} (${toThaiBahtText(c.totalBudget)}) นั้น`,
     vatInclusionPhrase: c.vendor.isVatRegistered ? 'ซึ่งรวมภาษีมูลค่าเพิ่มและภาษีอื่น ค่าขนส่ง ค่าจดทะเบียน และค่าใช้จ่ายอื่น ๆ ทั้งปวงไว้ด้วยแล้ว' : 'ซึ่งรวมภาษีอื่น ค่าขนส่ง ค่าจดทะเบียน และค่าใช้จ่ายอื่น ๆ ทั้งปวงไว้ด้วยแล้ว (ผู้ประกอบการไม่ได้จดทะเบียนภาษีมูลค่าเพิ่ม)',
   };
 }
@@ -77,5 +77,5 @@ export const itemsTable = (x: TemplateContext) => ({...table(['ลำดับ',
 export const law21 = () => [paragraph('๑. พระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐', 'ข้อระเบียบและกฎหมาย'), paragraph('๒. ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๒๑')];
 export function vatFooter(x: TemplateContext, columns: number): TableBlock['footerRows'] {
   const row = (label: string, value: number, bold = false) => [{text: label, colspan: columns - 1, align: 'right' as const, bold}, {text: moneyText(value), align: 'right' as const, bold}];
-  return [...(x.c.vendor.isVatRegistered ? [row(x.c.procurementType === 'HIRE' ? 'รวมมูลค่างานจ้าง' : 'รวมมูลค่าสินค้า', x.c.subtotalExclVat), row('ภาษีมูลค่าเพิ่ม ๗%', x.c.vatAmount)] : []), row('รวมเป็นเงินทั้งสิ้น', x.c.grandTotal, true)];
+  return [...(x.c.vendor.isVatRegistered ? [row(x.c.procurementType === 'HIRE' ? 'รวมมูลค่างานจ้าง' : x.c.procurementType === 'RENT' ? 'รวมมูลค่าเช่า' : 'รวมมูลค่าสินค้า', x.c.subtotalExclVat), row('ภาษีมูลค่าเพิ่ม ๗%', x.c.vatAmount)] : []), row('รวมเป็นเงินทั้งสิ้น', x.c.grandTotal, true)];
 }

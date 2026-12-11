@@ -42,7 +42,7 @@ export function ProcurementCaseList({
   cases:StoredCase[];
   error:string;
   busy:boolean;
-  onStartNew:(type:'BUY'|'HIRE')=>void;
+  onStartNew:(type:'BUY'|'HIRE'|'RENT')=>void;
   onOpenCirculars?:()=>void;
   onOpenAiImport?:()=>void;
   onOpen:(record:StoredCase)=>void;
@@ -53,7 +53,7 @@ export function ProcurementCaseList({
   onOpenSample:(kind:'1520'|'22890'|'hire')=>void;
   children?:ReactNode;
 }){
-  const [typeFilter,setTypeFilter]=useState<'ALL'|'BUY'|'HIRE'>('ALL');
+  const [typeFilter,setTypeFilter]=useState<'ALL'|'BUY'|'HIRE'|'RENT'>('ALL');
   const [yearFilter,setYearFilter]=useState<string>('ALL');
   const [monthFilter,setMonthFilter]=useState<string>('ALL');
   const [statusFilter,setStatusFilter]=useState<'ALL'|CaseWorkStatus>('ALL');
@@ -146,7 +146,8 @@ export function ProcurementCaseList({
 
   const buyCases=periodScoped.filter(r=>r.caseInput.procurementType==='BUY');
   const hireCases=periodScoped.filter(r=>r.caseInput.procurementType==='HIRE');
-  const shown=typeFilter==='ALL'?periodScoped:typeFilter==='BUY'?buyCases:hireCases;
+  const rentCases=periodScoped.filter(r=>r.caseInput.procurementType==='RENT');
+  const shown=typeFilter==='ALL'?periodScoped:typeFilter==='BUY'?buyCases:typeFilter==='HIRE'?hireCases:rentCases;
   const groups=useMemo(()=>groupCasesByFiscalMonth(shown,sortMode,caseAmount),[shown,sortMode]);
 
   const hasActiveFilter=yearFilter!=='ALL'||monthFilter!=='ALL'||statusFilter!=='ALL'||typeFilter!=='ALL'||!!search.trim();
@@ -252,7 +253,9 @@ export function ProcurementCaseList({
     ? `ทะเบียนคุมงานจัดซื้อจัดจ้าง (${shown.length} งาน)`
     : typeFilter==='BUY'
       ? `ทะเบียนคุมงานจัดซื้อ (${shown.length} งาน)`
-      : `ทะเบียนคุมงานจัดจ้าง (${shown.length} งาน)`;
+      : typeFilter==='HIRE'
+        ? `ทะเบียนคุมงานจัดจ้าง (${shown.length} งาน)`
+        : `ทะเบียนคุมงานเช่า (${shown.length} งาน)`;
 
   const editingCase = useMemo(
     () => (editingId ? cases.find(c => c.caseInput.id === editingId) ?? null : null),
@@ -276,6 +279,7 @@ export function ProcurementCaseList({
       <div className="pw-row" style={{justifyContent: 'flex-end', marginBottom: 10}}>
         <button className="pw-primary" onClick={()=>onStartNew('BUY')}>+ เริ่มงานจัดซื้อ</button>
         <button className="pw-hire-btn" onClick={()=>onStartNew('HIRE')}>+ เริ่มงานจัดจ้าง</button>
+        <button className="pw-rent-btn" onClick={()=>onStartNew('RENT')}>+ เริ่มงานเช่า</button>
         {onOpenCirculars&&(
           <button type="button" onClick={onOpenCirculars} style={{display:'inline-flex',alignItems:'center',gap:5}}>
             <BookOpen size={14} strokeWidth={1.75}/>
@@ -439,6 +443,11 @@ export function ProcurementCaseList({
           <strong>{hireCases.length} งาน</strong>
           <small>วงเงินรวม {money(sum(hireCases))} บาท</small>
         </button>
+        <button type="button" className={`pw-summary-card pw-summary-rent${typeFilter==='RENT'?' is-active':''}`} aria-pressed={typeFilter==='RENT'} onClick={()=>setTypeFilter('RENT')}>
+          <span>งานเช่า</span>
+          <strong>{rentCases.length} งาน</strong>
+          <small>วงเงินรวม {money(sum(rentCases))} บาท</small>
+        </button>
       </div>
 
       <section className="pw-card pw-register-card">
@@ -480,7 +489,8 @@ export function ProcurementCaseList({
                     <tbody>
                       {group.cases.map((r,idx)=>{
                         const hire=r.caseInput.procurementType==='HIRE';
-                        const title=r.caseInput.projectTitleShort||r.caseInput.budgetLine.categoryType||(hire?'งานจัดจ้างใหม่ (ยังกรอกไม่ครบ)':'งานจัดซื้อใหม่ (ยังกรอกไม่ครบ)');
+                        const rent=r.caseInput.procurementType==='RENT';
+                        const title=r.caseInput.projectTitleShort||r.caseInput.budgetLine.categoryType||(hire?'งานจัดจ้างใหม่ (ยังกรอกไม่ครบ)':rent?'งานเช่าใหม่ (ยังกรอกไม่ครบ)':'งานจัดซื้อใหม่ (ยังกรอกไม่ครบ)');
                         const budgetTag=[r.caseInput.budgetLine.categoryGroup,r.caseInput.budgetLine.categoryType].filter(Boolean).join(' · ');
                         const progress=summarizeCaseNumbers(r);
                         const statusKey=r.tracker?.status??'PREPARING_APPROVAL';
@@ -528,11 +538,11 @@ export function ProcurementCaseList({
                               </td>
                               <td className="pw-col-title">
                                 <button type="button" className="pw-case-title-btn" onClick={()=>onOpen(r)}>
-                                  <span className={`pw-type-badge ${hire?'pw-type-hire':'pw-type-buy'}`}>{hire?'จัดจ้าง':'จัดซื้อ'}</span>
+                                  <span className={`pw-type-badge ${hire?'pw-type-hire':rent?'pw-type-rent':'pw-type-buy'}`}>{hire?'จัดจ้าง':rent?'เช่า':'จัดซื้อ'}</span>
                                   <strong>{title}</strong>
                                 </button>
                                 <div className="pw-case-sub">
-                                  <span className="pw-case-vendor">{r.caseInput.vendor.shopName||(hire?'ยังไม่ระบุผู้รับจ้าง':'ยังไม่ระบุร้าน')}</span>
+                                  <span className="pw-case-vendor">{r.caseInput.vendor.shopName||(hire?'ยังไม่ระบุผู้รับจ้าง':rent?'ยังไม่ระบุผู้ให้เช่า':'ยังไม่ระบุร้าน')}</span>
                                   {budgetTag&&<span className="pw-case-cat">· {budgetTag}</span>}
                                   {r.caseInput.docs.laasContractNo?.trim()&&(
                                     <span
@@ -644,6 +654,7 @@ export function ProcurementCaseList({
               {hasActiveFilter&&<button type="button" onClick={()=>{setYearFilter('ALL');setMonthFilter('ALL');setStatusFilter('ALL');setTypeFilter('ALL');setSearch('');}}>แสดงงานทั้งหมด</button>}
               <button type="button" className="pw-primary" onClick={()=>onStartNew('BUY')}>+ เริ่มงานจัดซื้อใหม่</button>
               <button type="button" className="pw-hire-btn" onClick={()=>onStartNew('HIRE')}>+ เริ่มงานจัดจ้างใหม่</button>
+              <button type="button" className="pw-rent-btn" onClick={()=>onStartNew('RENT')}>+ เริ่มงานเช่าใหม่</button>
             </div>
           </div>
         )}

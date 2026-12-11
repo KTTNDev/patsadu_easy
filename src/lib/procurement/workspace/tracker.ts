@@ -291,7 +291,7 @@ export function getStageReminderUrgency(
 export interface DueWorkflowReminder{
   caseId:string;
   projectTitle:string;
-  procurementType:'BUY'|'HIRE';
+  procurementType:'BUY'|'HIRE'|'RENT';
   stage:1|2|3|4;
   stageTitle:string;
   remindDate:string;
@@ -310,7 +310,7 @@ export function collectDueWorkflowReminders(
     const title=
       record.caseInput.projectTitleShort?.trim()||
       record.caseInput.budgetLine.categoryType?.trim()||
-      (record.caseInput.procurementType==='HIRE'?'งานจัดจ้าง':'งานจัดซื้อ');
+      (record.caseInput.procurementType==='HIRE'?'งานจัดจ้าง':record.caseInput.procurementType==='RENT'?'งานเช่า':'งานจัดซื้อ');
     for(const st of WORKFLOW_STAGES){
       const rem=getStageReminder(record,st.stage);
       const summary=summarizeStageNumbers(record,st.stage);

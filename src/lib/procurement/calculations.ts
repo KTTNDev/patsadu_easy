@@ -2,7 +2,7 @@ import { ProcurementCaseInputSchema } from './schema';
 import { toThaiBahtText, toThaiDigits } from './formatting';
 import { calculateDeliveryDueDate, type HolidayCalendar } from './holidays';
 import type { ProcurementType, WorkflowMode } from './types';
-export function getProcurementTerms(type: ProcurementType) { return type === 'BUY' ? { actionVerb: 'ซื้อ', action: 'จัดซื้อ', orderDocTitle: 'ใบสั่งซื้อ', counterpartyLabel: 'ผู้ขาย', buyerLabel: 'ผู้ซื้อ', orderingPartyLabel: 'ผู้สั่งซื้อ', deliveryObject: 'พัสดุ', defaultPenaltyRatePercent: 0.20 } : { actionVerb: 'จ้าง', action: 'จัดจ้าง', orderDocTitle: 'ใบสั่งจ้าง', counterpartyLabel: 'ผู้รับจ้าง', buyerLabel: 'ผู้ว่าจ้าง', orderingPartyLabel: 'ผู้สั่งจ้าง', deliveryObject: 'งาน', defaultPenaltyRatePercent: 0.10 }; }
+export function getProcurementTerms(type: ProcurementType) { return type === 'BUY' ? { actionVerb: 'ซื้อ', action: 'จัดซื้อ', orderDocTitle: 'ใบสั่งซื้อ', counterpartyLabel: 'ผู้ขาย', buyerLabel: 'ผู้ซื้อ', orderingPartyLabel: 'ผู้สั่งซื้อ', deliveryObject: 'พัสดุ', defaultPenaltyRatePercent: 0.20 } : type === 'RENT' ? { actionVerb: 'เช่า', action: 'เช่า', orderDocTitle: 'ใบสั่งเช่า', counterpartyLabel: 'ผู้ให้เช่า', buyerLabel: 'ผู้เช่า', orderingPartyLabel: 'ผู้สั่งเช่า', deliveryObject: 'ทรัพย์สินที่เช่า', defaultPenaltyRatePercent: 0.10 } : { actionVerb: 'จ้าง', action: 'จัดจ้าง', orderDocTitle: 'ใบสั่งจ้าง', counterpartyLabel: 'ผู้รับจ้าง', buyerLabel: 'ผู้ว่าจ้าง', orderingPartyLabel: 'ผู้สั่งจ้าง', deliveryObject: 'งาน', defaultPenaltyRatePercent: 0.10 }; }
 // Decimal strings -> rational arithmetic, rounded half up only at line/money boundaries.
 function rational(n: number): [
     bigint,

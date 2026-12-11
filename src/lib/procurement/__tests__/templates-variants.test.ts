@@ -23,6 +23,11 @@ it('updates all price and counterparty references from a single edited case', ()
     expect(value).toContain('๑,๕๔๐.๐๐');
     expect(value).not.toContain('๑,๕๒๐.๐๐');
   }
+  for (const id of ['1', '2', '4.1', '6.1', '13']) {
+    const value = visibleText(findDoc(models, id));
+    expect(value).toContain('ตั้งไว้ ๓๐๐,๐๕๐.๐๐ บาท');
+  }
+  expect(visibleText(findDoc(models, '2'))).toContain('สามแสนห้าสิบบาทถ้วน');
   const ledger = findDoc(models, '13').pages[0].blocks.find(b => b.kind === 'table')!;
   expect(ledger.rows.map(row => row.map(c => c.text))).toEqual([
     ['ตั้งไว้', '๓๐๐,๐๐๐.๐๐', 'โอนเพิ่ม', '๑๐๐.๐๐'],
@@ -40,6 +45,16 @@ it('uses hire vocabulary and the same 0.10 percent fine in TOR and purchase orde
   expect(visibleText(findDoc(models, '4.1'))).toContain('ผู้ว่าจ้าง');
   input.penaltyRatePercent = 0.35;
   for (const id of ['4.1', '10']) expect(visibleText(findDoc(modelsFor(input), id))).toContain('๐.๓๕');
+});
+it('uses rent vocabulary (ใบสั่งเช่า / ผู้ให้เช่า / ผู้เช่า / 0.10% fine) across documents', () => {
+  const input = templateFixture(); input.procurementType = 'RENT';
+  const models = modelsFor(input);
+  for (const id of ['4.1', '10']) expect(visibleText(findDoc(models, id))).toContain('๐.๑๐');
+  expect(visibleText(findDoc(models, '2'))).toContain('ค่าเช่า');
+  expect(visibleText(findDoc(models, '6.1'))).toContain('รายงานขอเช่า');
+  expect(visibleText(findDoc(models, '10'))).toContain('ใบสั่งเช่า');
+  expect(visibleText(findDoc(models, '10'))).toContain('ผู้ให้เช่า');
+  expect(visibleText(findDoc(models, '4.1'))).toContain('ผู้เช่า');
 });
 it.each([true, false])('conditionally includes VAT rows (registered=%s)', registered => {
   const input = templateFixture(); input.vendor.isVatRegistered = registered;

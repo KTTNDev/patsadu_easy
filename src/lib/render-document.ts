@@ -760,6 +760,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
 
   }
   for(const line of root.querySelectorAll('.minutes-agenda-dots')){const cs=getComputedStyle(line);const avail=Math.max(0,line.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0));line.textContent='.'.repeat(Math.max(10,Math.floor(avail/dotAdvance)));}
+  if(document.body.classList.contains('spending-plan-document')){for(const para of root.querySelectorAll('.content p')){const cs=getComputedStyle(para);const avail=Math.max(0,para.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0));dotContext.font=(cs.fontSize||'15pt')+' DocumentThai';const adv=dotContext.measureText('.').width||dotAdvance;const fullDots='.'.repeat(Math.max(20,Math.floor(avail/adv)));const tw=document.createTreeWalker(para,NodeFilter.SHOW_TEXT);let tn;while((tn=tw.nextNode())){if(/^\.{20,}$/.test((tn.textContent||'').trim())){tn.textContent=fullDots;}}}}
   document.getElementById('source').remove();window.__paginationDone=true;window.__pageCount=count;window.__overflow=overflow;
   parent.postMessage({source:'sarabun-preview',memoAnchorMm,pages:count,height:document.body.scrollHeight,overflow,missingOverlayPages,compactSignoff:document.body.classList.contains('compact-signoff')},'*');
   })().catch(()=>{window.__paginationError=true;parent.postMessage({source:'sarabun-preview',error:true},'*')});

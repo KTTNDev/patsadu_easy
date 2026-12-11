@@ -511,13 +511,14 @@ export function AiProcurementImportModal({master, onCreateCase, onClose}: Props)
                     onChange={e =>
                       setExtracted({
                         ...extracted,
-                        procurementType: e.target.value as 'BUY' | 'HIRE',
+                        procurementType: e.target.value as 'BUY' | 'HIRE' | 'RENT',
                       })
                     }
                     style={{padding: '7px 9px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#FFFFFF'}}
                   >
                     <option value="BUY">จัดซื้อ</option>
                     <option value="HIRE">จัดจ้าง</option>
+                    <option value="RENT">เช่า</option>
                   </select>
                 </div>
 

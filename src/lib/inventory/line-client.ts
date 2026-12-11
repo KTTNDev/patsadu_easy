@@ -1201,7 +1201,7 @@ export function triggerLineNotification(input: {
 
 export interface ProcurementReminderCardItem {
   projectTitle: string;
-  procurementType: 'BUY' | 'HIRE';
+  procurementType: 'BUY' | 'HIRE' | 'RENT';
   stage: number;
   stageTitle: string;
   remindDateLabel: string;

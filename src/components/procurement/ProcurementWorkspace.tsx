@@ -60,7 +60,7 @@ export function ProcurementWorkspace({assets,requestedCase,onRequestedCaseHandle
  const total=record?formAmounts(record.caseInput.items,record.caseInput.vendor.isVatRegistered).grandTotal:0;
  useEffect(()=>{if(record&&total>100000&&record.caseInput.inspectorMode!=='COMMITTEE_3')update(n=>{n.caseInput.inspectorMode='COMMITTEE_3';n.caseInput.inspectors=Array.from({length:3},(_,i)=>({...n.caseInput.inspectors[i]??{fullName:'',position:''},role:i===0?'CHAIRPERSON':'MEMBER'}));});},[total,record?.caseInput.inspectorMode]); // eslint-disable-line react-hooks/exhaustive-deps
  const busy=state.saving||exporting||uploading||linking;
- function startNew(type:'BUY'|'HIRE'='BUY'){const next=newCase(state.master.data,type);try{const defaults=PdfDefaultsSchema.safeParse(JSON.parse(localStorage.getItem('sarabun.procurement.pdf-defaults')||'null'));if(defaults.success)next.pdfDefaults=defaults.data;}catch{}return open(next);}
+ function startNew(type:'BUY'|'HIRE'|'RENT'='BUY'){const next=newCase(state.master.data,type);try{const defaults=PdfDefaultsSchema.safeParse(JSON.parse(localStorage.getItem('sarabun.procurement.pdf-defaults')||'null'));if(defaults.success)next.pdfDefaults=defaults.data;}catch{}return open(next);}
  function report(e:unknown){state.setError(e instanceof Error?e.message:String(e));}
  async function open(next:StoredCase,initialDocId?:string,initialTab='job'){try{await state.open(next);setSelected((initialDocId as ExternalDocSlot)||'1');setTab(initialTab);setCommitInput(null);setMessage('');setExtUploadError('');state.setError('');return true;}catch(e){report(e);return false;}}
  async function uploadExternalFiles(slotId:ExternalDocSlot,picked:File[],scrollToPreview=false){

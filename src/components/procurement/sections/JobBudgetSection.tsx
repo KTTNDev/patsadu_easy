@@ -5,19 +5,25 @@ import {defaultCaseTracker,defaultPurposeForType,type CaseWorkStatus} from '@/li
 import {deriveCaseMonthKey,formatThaiMonthYear,NOTE_QUICK_CHIPS,summarizeCaseNumbers,WORK_STATUS_LIST} from '@/lib/procurement/workspace/tracker';
 import {Field,formAmounts,money,type EditorProps} from '../fields';
 export function JobBudgetSection({record,master,update}:EditorProps){
-  const d=record.caseInput,b=d.budgetLine,hire=d.procurementType==='HIRE',division=record.agency.divisionName,total=formAmounts(d.items,d.vendor.isVatRegistered).grandTotal,allocated=b.allocatedAmount+b.transferInAmount-b.transferOutAmount,before=allocated-d.budgetSpentBefore;
+  const d=record.caseInput,b=d.budgetLine,hire=d.procurementType==='HIRE',rent=d.procurementType==='RENT',division=record.agency.divisionName,total=formAmounts(d.items,d.vendor.isVatRegistered).grandTotal,allocated=b.allocatedAmount+b.transferInAmount-b.transferOutAmount,before=allocated-d.budgetSpentBefore;
   const purposePresets=hire
     ? [
         `เพื่อให้การดำเนินงานและบำรุงรักษาทรัพย์สินของ${division} เป็นไปด้วยความเรียบร้อย`,
         `เพื่อซ่อมแซมบำรุงรักษาครุภัณฑ์ของ${division} ให้สามารถใช้งานได้ตามปกติ`,
         `เพื่อจัดจ้างเหมาบริการสนับสนุนการปฏิบัติงานและให้บริการประชาชนของ${division}`,
       ]
-    : [
-        `เพื่อใช้ในการปฏิบัติงานและให้บริการประชาชนของ${division}`,
-        `เพื่อจัดหาวัสดุสำหรับใช้ในภารกิจประจำของ${division}`,
-        `เพื่อจัดหาครุภัณฑ์สนับสนุนการปฏิบัติงานของ${division}`,
-      ];
-  function switchType(nextType:'BUY'|'HIRE'){
+    : rent
+      ? [
+          `เพื่อใช้ในการจัดกิจกรรมและการปฏิบัติงานของ${division} ให้เป็นไปด้วยความเรียบร้อย`,
+          `เพื่อใช้เป็นสถานที่และอุปกรณ์ประกอบการจัดโครงการอบรมของ${division}`,
+          `เพื่อใช้ในการเดินทางและสนับสนุนภารกิจลงพื้นที่ของ${division}`,
+        ]
+      : [
+          `เพื่อใช้ในการปฏิบัติงานและให้บริการประชาชนของ${division}`,
+          `เพื่อจัดหาวัสดุสำหรับใช้ในภารกิจประจำของ${division}`,
+          `เพื่อจัดหาครุภัณฑ์สนับสนุนการปฏิบัติงานของ${division}`,
+        ];
+  function switchType(nextType:'BUY'|'HIRE'|'RENT'){
     if(nextType===d.procurementType)return;
     update(n=>{
       const prev=n.caseInput.procurementType;
@@ -27,17 +33,19 @@ export function JobBudgetSection({record,master,update}:EditorProps){
       if(!n.caseInput.purposeText.trim()||n.caseInput.purposeText.trim()===oldDefaultPurpose)n.caseInput.purposeText=defaultPurposeForType(nextType,n.agency.divisionName);
       if(n.caseInput.budgetLine.allocatedAmount===0){
         if(nextType==='HIRE'&&(!n.caseInput.budgetLine.categoryGroup||n.caseInput.budgetLine.categoryGroup==='ค่าวัสดุ')){n.caseInput.budgetLine.categoryGroup='ค่าใช้สอย';if(!n.caseInput.budgetLine.categoryType)n.caseInput.budgetLine.categoryType='รายจ่ายเพื่อให้ได้มาซึ่งบริการ';}
-        else if(nextType==='BUY'&&(!n.caseInput.budgetLine.categoryGroup||n.caseInput.budgetLine.categoryGroup==='ค่าใช้สอย')){n.caseInput.budgetLine.categoryGroup='ค่าวัสดุ';if(n.caseInput.budgetLine.categoryType==='รายจ่ายเพื่อให้ได้มาซึ่งบริการ')n.caseInput.budgetLine.categoryType='';}
+        else if(nextType==='RENT'&&(!n.caseInput.budgetLine.categoryGroup||n.caseInput.budgetLine.categoryGroup==='ค่าวัสดุ')){n.caseInput.budgetLine.categoryGroup='ค่าใช้สอย';if(!n.caseInput.budgetLine.categoryType)n.caseInput.budgetLine.categoryType='รายจ่ายเกี่ยวเนื่องกับการปฏิบัติราชการที่ไม่เข้าลักษณะรายจ่ายงบรายจ่ายอื่น ๆ';}
+        else if(nextType==='BUY'&&(!n.caseInput.budgetLine.categoryGroup||n.caseInput.budgetLine.categoryGroup==='ค่าใช้สอย')){n.caseInput.budgetLine.categoryGroup='ค่าวัสดุ';if(n.caseInput.budgetLine.categoryType==='รายจ่ายเพื่อให้ได้มาซึ่งบริการ'||n.caseInput.budgetLine.categoryType==='รายจ่ายเกี่ยวเนื่องกับการปฏิบัติราชการที่ไม่เข้าลักษณะรายจ่ายงบรายจ่ายอื่น ๆ')n.caseInput.budgetLine.categoryType='';}
       }
-      if(n.caseInput.items.length===1&&!n.caseInput.items[0].description.trim()&&['','ชิ้น','งาน'].includes(n.caseInput.items[0].unit))n.caseInput.items[0].unit=nextType==='BUY'?'ชิ้น':'งาน';
+      if(n.caseInput.items.length===1&&!n.caseInput.items[0].description.trim()&&['','ชิ้น','งาน','รายการ'].includes(n.caseInput.items[0].unit))n.caseInput.items[0].unit=nextType==='BUY'?'ชิ้น':nextType==='RENT'?'รายการ':'งาน';
     });
   }
   return <section className="pw-card" id="pw-section-job"><h2>1 · งานและงบประมาณ</h2><div className="pw-grid">
     <div className="pw-field pw-wide"><span>ประเภทงาน (กำหนดถ้อยคำและเงื่อนไขเอกสารทั้งชุด)</span><div className="pw-type-switch" role="group" aria-label="ประเภทงาน">
-      <button type="button" className={`pw-type-option${!hire?' is-buy':''}`} aria-pressed={!hire} onClick={()=>switchType('BUY')}><strong>งานจัดซื้อ</strong><small>ซื้อสินค้า วัสดุ ครุภัณฑ์ · ใบสั่งซื้อ · ค่าปรับ ๐.๒๐%</small></button>
+      <button type="button" className={`pw-type-option${!hire&&!rent?' is-buy':''}`} aria-pressed={!hire&&!rent} onClick={()=>switchType('BUY')}><strong>งานจัดซื้อ</strong><small>ซื้อสินค้า วัสดุ ครุภัณฑ์ · ใบสั่งซื้อ · ค่าปรับ ๐.๒๐%</small></button>
       <button type="button" className={`pw-type-option${hire?' is-hire':''}`} aria-pressed={hire} onClick={()=>switchType('HIRE')}><strong>งานจัดจ้าง</strong><small>จ้างเหมาบริการ ซ่อมแซม ก่อสร้าง · ใบสั่งจ้าง · ค่าปรับ ๐.๑๐%</small></button>
+      <button type="button" className={`pw-type-option${rent?' is-rent':''}`} aria-pressed={rent} onClick={()=>switchType('RENT')}><strong>งานเช่า</strong><small>เช่าสถานที่ ห้องประชุม รถยนต์ อุปกรณ์ · ใบสั่งเช่า · ค่าปรับ ๐.๑๐%</small></button>
     </div></div>
-    <Field path="projectTitleShort" label="ชื่อเรื่องย่อ" value={d.projectTitleShort??''} example={hire?'จ้างเหมาซ่อมแซมเครื่องปรับอากาศ':'วัสดุสำนักงาน'} onChange={v=>update(n=>{n.caseInput.projectTitleShort=v;})}/>
+    <Field path="projectTitleShort" label="ชื่อเรื่องย่อ" value={d.projectTitleShort??''} example={hire?'จ้างเหมาซ่อมแซมเครื่องปรับอากาศ':rent?'ห้องประชุมและอุปกรณ์จัดอบรม Workshop':'วัสดุสำนักงาน'} onChange={v=>update(n=>{n.caseInput.projectTitleShort=v;})}/>
     <label className="pw-field">เลือกงบประมาณที่บันทึกไว้<select aria-label="เลือกงบประมาณ" value={master.budgetLines.some(v=>v.id===b.id)?b.id:''} onChange={e=>{const selected=master.budgetLines.find(v=>v.id===e.target.value);if(selected)update(n=>{n.caseInput.budgetLine=structuredClone(selected);});}}><option value="">กรอกเอง หรือเลือกงบประมาณ</option>{master.budgetLines.map(v=><option key={v.id} value={v.id}>{v.fiscalYearBE} · {v.categoryType} · {v.planName}</option>)}</select></label>
     <Field path="budgetLine.fiscalYearBE" label="ปีงบประมาณ พ.ศ." value={b.fiscalYearBE} example="2570" type="number" onChange={v=>update(n=>{n.caseInput.budgetLine.fiscalYearBE=Number(v);})}/>
     <BudgetTaxonomyField className="pw-field" id="pw-budgetLine.planName" name="budgetLine.planName" label="แผนงาน" value={b.planName} placeholder="เลือกหรือพิมพ์แผนงาน (เช่น แผนงานสังคมสงเคราะห์)" groups={planOptionGroups()} onChange={v=>update(n=>{n.caseInput.budgetLine.planName=v;})} onSelect={v=>update(n=>{n.caseInput.budgetLine.planName=v;if(shouldResetWorkForPlan(v,n.caseInput.budgetLine.workName))n.caseInput.budgetLine.workName='';})}/>

@@ -198,15 +198,15 @@ export function BinderNavigator({
   const otherFiles=filesBySlot.get('OTHER')??[];
   const otherPages=otherFiles.reduce((sum,f)=>sum+f.pages,0);
 
-  const isHire=input.procurementType==='HIRE';
+  const isHire=input.procurementType==='HIRE',isRent=input.procurementType==='RENT';
   const filters:[FilterMode,string][]=[
     ['ALL',`ทั้งหมด (${manifest.length}+1)`],
     ['GENERATED',`ระบบสร้าง (${generatedCount})`],
     ['EXTERNAL',`แนบภายนอก (${externalCount}+1)`],
     ['NEEDS_CONTROL',pendingCount>0?`รอจองเลข/วันที่ (${pendingCount})`:'จองเลขครบแล้ว ✓'],
     ['STAGE_1',stageMeta.STAGE_1.label],
-    ['STAGE_2',isHire?'๒ ขอจ้าง/แต่งตั้ง':stageMeta.STAGE_2.label],
-    ['STAGE_3',isHire?'๓ ประกาศ/สั่งจ้าง':stageMeta.STAGE_3.label],
+    ['STAGE_2',isHire?'๒ ขอจ้าง/แต่งตั้ง':isRent?'๒ ขอเช่า/แต่งตั้ง':stageMeta.STAGE_2.label],
+    ['STAGE_3',isHire?'๓ ประกาศ/สั่งจ้าง':isRent?'๓ ประกาศ/สั่งเช่า':stageMeta.STAGE_3.label],
     ['STAGE_4',stageMeta.STAGE_4.label],
   ];
 

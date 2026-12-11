@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       const title =
         target.caseInput.projectTitleShort?.trim() ||
         target.caseInput.budgetLine.categoryType?.trim() ||
-        (target.caseInput.procurementType === 'HIRE' ? 'งานจัดจ้าง' : 'งานจัดซื้อ');
+        (target.caseInput.procurementType === 'HIRE' ? 'งานจัดจ้าง' : target.caseInput.procurementType === 'RENT' ? 'งานเช่า' : 'งานจัดซื้อ');
       headline = `เตือนออกเลข: ${title}`;
       const stagesToCheck = input.stage
         ? WORKFLOW_STAGES.filter(s => s.stage === input.stage)

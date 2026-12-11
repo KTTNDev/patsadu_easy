@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export interface PriceHistoryEntry {
   caseId: string;
   caseTitle: string;
-  procurementType: 'BUY' | 'HIRE';
+  procurementType: 'BUY' | 'HIRE' | 'RENT';
   vendorName: string;
   vendorTaxId: string;
   date: string;

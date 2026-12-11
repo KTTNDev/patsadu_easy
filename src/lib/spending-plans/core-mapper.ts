@@ -144,7 +144,7 @@ export function buildSpendingPlanUnitDraft(
     rows: [headRow1, headRow2, ...dataRows, totalRow],
   });
 
-  const dottedLine = '........................................................................................................................................................';
+  const dottedLine = '.'.repeat(234);
   const noteBlock = unit.note.trim()
     ? `หมายเหตุ\n${unit.note.trim()}`
     : `หมายเหตุ\n${dottedLine}\n${dottedLine}`;

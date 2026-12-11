@@ -92,11 +92,13 @@ export const StoredCaseSchema = z.object({caseInput:DraftCaseSchema,agency:Agenc
 export type StoredCase = z.infer<typeof StoredCaseSchema>;
 export interface RegistryEntry {track:NumberTrack;yearBE:number;runningNo:string}
 export const RegistrySchema = z.array(z.object({track:z.enum(['INTERNAL_MEMO','MUNICIPAL_ORDER','ANNOUNCEMENT','EXTERNAL_LETTER','PURCHASE_ORDER']),yearBE:z.number().int(),runningNo:z.string().regex(/^\d+$/)}));
-export const defaultPurposeForType = (type:'BUY'|'HIRE', divisionName:string) =>
+export const defaultPurposeForType = (type:'BUY'|'HIRE'|'RENT', divisionName:string) =>
   type==='BUY'
     ? `เพื่อใช้ในการปฏิบัติงานและให้บริการประชาชนของ${divisionName}`
-    : `เพื่อให้การดำเนินงานและบำรุงรักษาทรัพย์สินของ${divisionName} เป็นไปด้วยความเรียบร้อย`;
-export function newCase(master=emptyMaster(), procurementType:'BUY'|'HIRE'='BUY'):StoredCase {
+    : type==='RENT'
+      ? `เพื่อใช้ในการจัดกิจกรรมและการปฏิบัติงานของ${divisionName} ให้เป็นไปด้วยความเรียบร้อย`
+      : `เพื่อให้การดำเนินงานและบำรุงรักษาทรัพย์สินของ${divisionName} เป็นไปด้วยความเรียบร้อย`;
+export function newCase(master=emptyMaster(), procurementType:'BUY'|'HIRE'|'RENT'='BUY'):StoredCase {
   const defaultFiscalYear=new Date().getFullYear()+543+(new Date().getMonth()>=9?1:0);
   const buyCategories=new Set(['ค่าวัสดุ','ค่าครุภัณฑ์']);
   const hireCategories=new Set(['ค่าใช้สอย','ค่าที่ดินและสิ่งก่อสร้าง']);
@@ -112,14 +114,14 @@ export function newCase(master=emptyMaster(), procurementType:'BUY'|'HIRE'='BUY'
           planName:fallbackBudget?.planName??'',
           workName:fallbackBudget?.workName??'',
           categoryGroup:procurementType==='BUY'?'ค่าวัสดุ':'ค่าใช้สอย',
-          categoryType:procurementType==='BUY'?'':'รายจ่ายเพื่อให้ได้มาซึ่งบริการ',
+          categoryType:procurementType==='BUY'?'':procurementType==='RENT'?'รายจ่ายเกี่ยวเนื่องกับการปฏิบัติราชการที่ไม่เข้าลักษณะรายจ่ายงบรายจ่ายอื่น ๆ':'รายจ่ายเพื่อให้ได้มาซึ่งบริการ',
           allocatedAmount:0,transferInAmount:0,transferOutAmount:0,
         };
   const input:DraftCase = {
     id:crypto.randomUUID(),procurementType,penaltyRatePercent:procurementType==='BUY'?.2:.1,workflowModeOverride:'AUTO',itemDisplayMode:'AUTO',manualDocumentOverrides:[],
     budgetLine,
     budgetSpentBefore:0,purposeText:defaultPurposeForType(procurementType,master.agency.divisionName),
-    items:[{id:crypto.randomUUID(),description:'',quantity:1,unit:procurementType==='BUY'?'ชิ้น':'งาน',unitPrice:0}],
+    items:[{id:crypto.randomUUID(),description:'',quantity:1,unit:procurementType==='BUY'?'ชิ้น':procurementType==='RENT'?'รายการ':'งาน',unitPrice:0}],
     vendor:structuredClone(master.vendors[0]??{id:crypto.randomUUID(),shopName:'',contactPersonName:'',contactPersonTitle:'ผู้จัดการ',businessTypeTag:procurementType==='BUY'?'ขายส่ง,ขายปลีก,ให้บริการ,ผู้ผลิต':'ให้บริการ',address:'',phone:'',taxId:'',isVatRegistered:true,isSmeRegistered:false}),
     deliveryDays:3,installmentCount:1,warrantyYears:null,warrantyText:'',minPenaltyPerDay:100,inspectorMode:'SINGLE',inspectors:[{fullName:'',position:'',role:'INSPECTOR'}],
     inspectionResult:{isCorrect:true,isComplete:true,hasPenalty:false},

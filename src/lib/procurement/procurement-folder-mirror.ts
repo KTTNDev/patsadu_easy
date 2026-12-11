@@ -155,7 +155,7 @@ export async function mirrorProcurementCasesToDisk(
 
     const tocLines: string[] = [
       `งานจัดซื้อจัดจ้าง: ${title}`,
-      `ประเภท: ${ci.procurementType === 'HIRE' ? 'งานจ้าง' : 'งานซื้อ'}`,
+      `ประเภท: ${ci.procurementType === 'HIRE' ? 'งานจ้าง' : ci.procurementType === 'RENT' ? 'งานเช่า' : 'งานซื้อ'}`,
       `ผู้รับจ้าง / ร้านค้า: ${vendor || 'ยังไม่ระบุ'}`,
       `วงเงินรวม: ${totalAmount.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} บาท`,
       ...(ci.docs.laasContractNo ? [`เลขที่สัญญา: ${ci.docs.laasContractNo}`] : []),
