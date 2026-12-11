@@ -52,6 +52,7 @@ import {mapCircularCaseToCoreDrafts} from '@/lib/procurement/circulars/core-mapp
 import type {CircularCoreBinding} from '@/lib/procurement/circulars/storage';
 import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import {ChalongLoadingOverlay} from '../inventory/ChalongLoadingOverlay';
+import {BackgroundActivityPill} from '../ui/BackgroundActivityPill';
 
 const STAGE_META: Record<CircularStage, {label: string; badgeBg: string; badgeColor: string; dot: string}> = {
   BEFORE: {label: 'ก่อนดำเนินการ', badgeBg: '#EFF6FF', badgeColor: '#1D4ED8', dot: '#2563EB'},
@@ -555,7 +556,8 @@ export function CircularProcurementWorkspace({
   if (!record) {
     return (
       <div className="pw-workspace" style={{maxWidth: 1360, margin: '0 auto'}}>
-        <ChalongLoadingOverlay visible={loadingList || saving} label="กำลังโหลดชุดเอกสารตามหนังสือเวียน…" />
+        <ChalongLoadingOverlay visible={loadingList} label="กำลังโหลดชุดเอกสารตามหนังสือเวียน…" />
+        <BackgroundActivityPill visible={!loadingList && saving} label="กำลังบันทึกชุดเอกสาร…" />
         <SafeDeleteDialog
           open={Boolean(deleteTarget)}
           title="ลบชุดเอกสารหนังสือเวียน"
@@ -812,7 +814,7 @@ export function CircularProcurementWorkspace({
 
   return (
     <div className="pw-workspace">
-      <ChalongLoadingOverlay visible={saving || bindingBusy} label={bindingBusy ? 'กำลังสร้าง/ซิงก์ชุดร่างเอกสาร…' : 'กำลังบันทึกข้อมูล…'} />
+      <BackgroundActivityPill visible={saving || bindingBusy} label={bindingBusy ? 'กำลังสร้างและซิงก์ชุดเอกสาร…' : 'กำลังบันทึกข้อมูล…'} />
 
       {/* Top Command Bar */}
       <div

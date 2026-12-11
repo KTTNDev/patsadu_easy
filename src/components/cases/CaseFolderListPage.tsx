@@ -31,6 +31,7 @@ import {NewCaseFromBlueprintModal} from './modals/NewCaseFromBlueprintModal';
 import {QuickBlankWordModal} from './modals/QuickBlankWordModal';
 import {CaseFolderMirrorModal} from './modals/CaseFolderMirrorModal';
 import {ChalongLoadingOverlay} from '../inventory/ChalongLoadingOverlay';
+import {BackgroundActivityPill} from '../ui/BackgroundActivityPill';
 import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import './cases-workspace.css';
 
@@ -382,8 +383,12 @@ export function CaseFolderListPage({
   return (
     <section className="cf-shell" aria-label="แฟ้มงานสารบรรณ">
       <ChalongLoadingOverlay
-        visible={loading || busy}
-        label={busy ? 'กำลังบันทึกและประมวลผลแฟ้มงาน…' : 'กำลังโหลดแฟ้มงานสารบรรณ…'}
+        visible={loading}
+        label="กำลังโหลดแฟ้มงานสารบรรณ…"
+      />
+      <BackgroundActivityPill
+        visible={!loading && busy}
+        label="กำลังบันทึกและประมวลผลแฟ้มงาน…"
       />
       <div className="cf-actions" style={{justifyContent: 'flex-end', marginBottom: 10}}>
           <button

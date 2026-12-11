@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {serializeCustomTableToken, type CustomTableCell} from '../custom-table';
 import {documentSchema, type Draft} from '../document';
 import {formatThaiDate, toThaiDigits} from '../procurement/formatting';
 import {addWorkingDays} from '../procurement/circulars/schema';
@@ -206,37 +207,94 @@ export function buildAnnualAssetAuditMemoDraft(
   const summary = summarizeAssetsForAnnualAudit(assets);
   const fyTh = toThaiDigits(cfg.fiscalYearBE);
 
-  const summaryTable = [
-    '| สถานะครุภัณฑ์ | จำนวน (รายการ) | มูลค่ารวม (บาท) |',
-    '| --- | --- | --- |',
-    `| ครุภัณฑ์คงเหลือสภาพดี ใช้งานได้ (บัญชี ob ให้คลัง) | ${toThaiDigits(summary.goodCount)} | ${fmtMoneyThai(summary.goodValue)} |`,
-    `| ครุภัณฑ์ชำรุด / เสื่อมสภาพ รอจำหน่าย (บัญชีชำรุด) | ${toThaiDigits(summary.damagedCount)} | ${fmtMoneyThai(summary.damagedValue)} |`,
+  const summaryRows: CustomTableCell[][] = [
+    [
+      {text: 'สถานะครุภัณฑ์', align: 'center', bold: true},
+      {text: 'จำนวน (รายการ)', align: 'center', bold: true},
+      {text: 'มูลค่ารวม (บาท)', align: 'center', bold: true},
+    ],
+    [
+      {text: 'ครุภัณฑ์คงเหลือสภาพดี ใช้งานได้ (บัญชี ob ให้คลัง)', align: 'left'},
+      {text: toThaiDigits(summary.goodCount), align: 'center'},
+      {text: fmtMoneyThai(summary.goodValue), align: 'right'},
+    ],
+    [
+      {text: 'ครุภัณฑ์ชำรุด / เสื่อมสภาพ รอจำหน่าย (บัญชีชำรุด)', align: 'left'},
+      {text: toThaiDigits(summary.damagedCount), align: 'center'},
+      {text: fmtMoneyThai(summary.damagedValue), align: 'right'},
+    ],
     ...(summary.missingCount > 0
-      ? [`| ครุภัณฑ์สูญหาย | ${toThaiDigits(summary.missingCount)} | ${fmtMoneyThai(summary.missingValue)} |`]
+      ? [
+          [
+            {text: 'ครุภัณฑ์สูญหาย', align: 'left' as const},
+            {text: toThaiDigits(summary.missingCount), align: 'center' as const},
+            {text: fmtMoneyThai(summary.missingValue), align: 'right' as const},
+          ],
+        ]
       : []),
-    `| **รวมครุภัณฑ์ตามทะเบียนทั้งสิ้น** | **${toThaiDigits(summary.totalCount)}** | **${fmtMoneyThai(summary.totalValue)}** |`,
-  ].join('\n');
+    [
+      {text: 'รวมครุภัณฑ์ตามทะเบียนทั้งสิ้น', align: 'left', bold: true},
+      {text: toThaiDigits(summary.totalCount), align: 'center', bold: true},
+      {text: fmtMoneyThai(summary.totalValue), align: 'right', bold: true},
+    ],
+  ];
 
-  const categoryTable = [
-    '| ประเภทครุภัณฑ์ | สภาพดี | ชำรุด | รวม (รายการ) | มูลค่ารวม (บาท) |',
-    '| --- | --- | --- | --- | --- |',
-    ...summary.byCategory.map(
-      row =>
-        `| ${row.category} | ${toThaiDigits(row.goodCount)} | ${toThaiDigits(row.damagedCount)} | ${toThaiDigits(row.totalCount)} | ${fmtMoneyThai(row.totalValue)} |`,
-    ),
-  ].join('\n');
+  const summaryTable = serializeCustomTableToken({
+    widthPct: 100,
+    align: 'center',
+    fontPt: 15,
+    compact: false,
+    bordered: true,
+    headerRow: true,
+    colWidths: [58, 18, 24],
+    rows: summaryRows,
+  });
 
-  const body = [
-    `## เรื่องเดิม`,
-    `ตามคำสั่ง${cfg.organizationName} ที่ ${toThaiDigits(cfg.orderNo)} เรื่อง แต่งตั้งคณะกรรมการตรวจสอบพัสดุประจำปีงบประมาณ พ.ศ. ${fyTh} ลงวันที่ ${formatThaiDate(cfg.orderDate)} เพื่อตรวจสอบการรับจ่ายพัสดุในงวด ๑ ปี ที่ผ่านมา และตรวจนับพัสดุประเภทที่คงเหลืออยู่เพียงวันสิ้นงวด โดยให้เริ่มดำเนินการตรวจสอบพัสดุในวันเปิดทำการวันแรกของปีงบประมาณเป็นต้นไป ว่าการรับจ่ายถูกต้องหรือไม่ พัสดุคงเหลือมีตัวอยู่ตรงตามบัญชีหรือทะเบียนหรือไม่ มีพัสดุใดชำรุด เสื่อมคุณภาพ หรือสูญไปเพราะเหตุใด หรือพัสดุใดไม่จำเป็นต้องใช้ในหน่วยงานของรัฐต่อไป แล้วให้เสนอรายงานผลการตรวจสอบดังกล่าวต่อผู้แต่งตั้งภายใน ๓๐ วันทำการ (ภายในวันที่ ${formatThaiDate(cfg.deadlineDate)}) นับแต่วันเริ่มดำเนินการตรวจสอบพัสดุนั้น`,
-    `## ข้อเท็จจริง`,
-    `ในการนี้ คณะกรรมการตรวจสอบพัสดุ ประจำปีงบประมาณ พ.ศ. ${fyTh} ของ${cfg.divisionName} ได้ดำเนินการตรวจสอบพัสดุและตรวจนับครุภัณฑ์ประจำปีเรียบร้อยแล้ว สรุปยอดได้ดังนี้`,
+  const categoryRows: CustomTableCell[][] = [
+    [
+      {text: 'ประเภทครุภัณฑ์', align: 'center', bold: true},
+      {text: 'สภาพดี', align: 'center', bold: true},
+      {text: 'ชำรุด', align: 'center', bold: true},
+      {text: 'รวม', align: 'center', bold: true},
+      {text: 'มูลค่ารวม (บาท)', align: 'center', bold: true},
+    ],
+    ...summary.byCategory.map(row => [
+      {text: toThaiDigits(row.category), align: 'left' as const},
+      {text: toThaiDigits(row.goodCount), align: 'center' as const},
+      {text: toThaiDigits(row.damagedCount), align: 'center' as const},
+      {text: toThaiDigits(row.totalCount), align: 'center' as const},
+      {text: fmtMoneyThai(row.totalValue), align: 'right' as const},
+    ]),
+  ];
+
+  const categoryTable = serializeCustomTableToken({
+    widthPct: 100,
+    align: 'center',
+    fontPt: 14,
+    compact: true,
+    bordered: true,
+    headerRow: true,
+    colWidths: [42, 11, 11, 12, 24],
+    rows: categoryRows,
+  });
+
+  const background = toThaiDigits(
+    `ตามคำสั่ง${cfg.organizationName} ที่ ${cfg.orderNo} เรื่อง แต่งตั้งคณะกรรมการตรวจสอบพัสดุประจำปีงบประมาณ พ.ศ. ${fyTh} ลงวันที่ ${formatThaiDate(cfg.orderDate)} เพื่อตรวจสอบการรับจ่ายพัสดุในงวด ๑ ปี ที่ผ่านมา และตรวจนับพัสดุประเภทที่คงเหลืออยู่เพียงวันสิ้นงวด โดยให้เริ่มดำเนินการตรวจสอบพัสดุในวันเปิดทำการวันแรกของปีงบประมาณเป็นต้นไป ว่าการรับจ่ายถูกต้องหรือไม่ พัสดุคงเหลือมีตัวอยู่ตรงตามบัญชีหรือทะเบียนหรือไม่ มีพัสดุใดชำรุด เสื่อมคุณภาพ หรือสูญไปเพราะเหตุใด หรือพัสดุใดไม่จำเป็นต้องใช้ในหน่วยงานของรัฐต่อไป แล้วให้เสนอรายงานผลการตรวจสอบดังกล่าวต่อผู้แต่งตั้งภายใน ๓๐ วันทำการ (ภายในวันที่ ${formatThaiDate(cfg.deadlineDate)}) นับแต่วันเริ่มดำเนินการตรวจสอบพัสดุนั้น`,
+  );
+
+  const facts = [
+    toThaiDigits(`ในการนี้ คณะกรรมการตรวจสอบพัสดุ ประจำปีงบประมาณ พ.ศ. ${fyTh} ของ${cfg.divisionName} ได้ดำเนินการตรวจสอบพัสดุและตรวจนับครุภัณฑ์ประจำปีเรียบร้อยแล้ว สรุปยอดได้ดังนี้`),
     summaryTable,
-    `## สรุปจำแนกตามประเภทครุภัณฑ์`,
+    toThaiDigits('สรุปจำแนกตามประเภทครุภัณฑ์'),
     categoryTable,
-    `รายละเอียดรายการครุภัณฑ์คงเหลือใช้งานได้และบัญชีรายการครุภัณฑ์ชำรุด ปรากฏตามเอกสารที่แนบมาพร้อมนี้`,
-    `จึงเรียนมาเพื่อทราบ และดำเนินการในส่วนที่เกี่ยวข้องต่อไป`,
   ].join('\n\n');
+
+  const legalBasis = toThaiDigits(
+    'ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๒๑๓ ภายในเดือนสุดท้ายก่อนสิ้นปีงบประมาณของทุกปี ให้หัวหน้าหน่วยงานของรัฐแต่งตั้งผู้รับผิดชอบการตรวจสอบพัสดุซึ่งมิใช่เจ้าหน้าที่เพื่อตรวจสอบการรับจ่ายพัสดุในงวด ๑ ปี ที่ผ่านมา และตรวจนับพัสดุประเภทที่คงเหลืออยู่เพียงวันสิ้นงวดนั้น และให้เสนอรายงานผลการตรวจสอบต่อผู้แต่งตั้งภายใน ๓๐ วันทำการนับแต่วันเริ่มดำเนินการตรวจสอบพัสดุนั้น',
+  );
+
+  const consideration =
+    'รายละเอียดรายการครุภัณฑ์คงเหลือใช้งานได้และบัญชีรายการครุภัณฑ์ชำรุด ปรากฏตามเอกสารที่แนบมาพร้อมนี้';
 
   return documentSchema.parse({
     type: 'internal',
@@ -250,8 +308,14 @@ export function buildAnnualAssetAuditMemoDraft(
     attachments: toThaiDigits(
       `1. รายงานทะเบียนสังหาริมทรัพย์คงเหลือใช้งานได้ (จำนวน ${summary.goodCount} รายการ)\n2. บัญชีรายการครุภัณฑ์ชำรุด (จำนวน ${summary.damagedCount} รายการ)`,
     ),
-    body: toThaiDigits(body),
-    bodyMode: 'free',
+    body: '',
+    bodyMode: 'structured',
+    sectionHeadings: true,
+    background,
+    facts,
+    legalBasis,
+    consideration,
+    proposal: 'จึงเรียนมาเพื่อทราบ และดำเนินการในส่วนที่เกี่ยวข้องต่อไป',
     numeralStyle: 'thai',
     firstPageTop: '15',
     signer: cfg.chairperson.fullName,

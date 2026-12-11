@@ -62,6 +62,7 @@ import {useSaveShortcut} from '@/lib/save-shortcut';
 import {isBackgroundSyncRunning, runBackgroundSync} from '@/lib/sync-status-store';
 import {WorkspaceLoading} from '../workspace-loading';
 import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
+import {BackgroundActivityPill} from '../ui/BackgroundActivityPill';
 
 interface CoreBindingClient {
   id: string;
@@ -797,6 +798,10 @@ export function PlanPacksWorkspace({
 
   return (
     <main className="page-main workspace-page" style={{padding: 18, display: 'grid', gap: 14, alignContent: 'start'}}>
+      <BackgroundActivityPill
+        visible={busy || exportingKey !== null}
+        label={exportingKey?.endsWith(':pdf') ? 'กำลังสร้างไฟล์ PDF…' : exportingKey?.endsWith(':word') ? 'กำลังสร้างไฟล์ Word (.docx)…' : 'กำลังบันทึกชุดงานแผนฯ…'}
+      />
       {/* Top Action Bar */}
       <div
         style={{

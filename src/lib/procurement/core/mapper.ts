@@ -20,7 +20,7 @@ export interface MappedProcurementDraft {docId:GeneratedDocId; copies:number; dr
 /** An explicit ownership boundary: presentation, overlays, annexes and files belong to the editor. */
 export const SYNC_CONTENT_FIELDS = [
   'subject','headerSubtitle','number','date','organization','department','address','phone','recipient','salutation',
-  'body','bodyMode','contentBlocks','background','facts','legalBasis','consideration','proposal',
+  'body','bodyMode','sectionHeadings','contentBlocks','background','facts','legalBasis','consideration','proposal',
   'closing','footerMotto','signer','position','proposers','opinions','procurementForm',
 ] as const satisfies readonly (keyof Draft)[];
 

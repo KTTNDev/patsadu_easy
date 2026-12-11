@@ -26,16 +26,19 @@ describe('Plan Packs (บันทึกข้อความ + แบบ ผ.02
     expect(() => documentSchema.parse(form)).not.toThrow();
 
     expect(memo.type).toBe('internal');
+    expect(memo.bodyMode).toBe('structured');
+    expect(memo.sectionHeadings).toBe(true);
     expect(isLandscapeDraft(memo)).toBe(false);
     expect(memo.subject).toContain('เพิ่มเติม');
     expect(memo.subject).toContain('๑/๒๕๗๐');
-    expect(memo.body).toContain('ข้อ ๒๒');
-    expect(memo.body).toContain('แหล่งเงิน');
-    expect(memo.body).toContain('จัดซื้อชุดเครื่องขยายเสียงเคลื่อนที่พร้อมไมโครโฟนไร้สาย');
-    expect(memo.body).toContain('แบบ ผ.๐๓');
+    expect(memo.legalBasis).toContain('ข้อ ๒๒');
+    expect(memo.facts).toContain('แหล่งเงิน');
+    expect(memo.facts).toContain('จัดซื้อชุดเครื่องขยายเสียงเคลื่อนที่พร้อมไมโครโฟนไร้สาย');
+    expect(memo.consideration).toContain('แบบ ผ.๐๓');
+    expect(memo.proposal).toContain('จึงเรียนมาเพื่อโปรดพิจารณา');
     expect(memo.planPackSource).toEqual({packId: 'pack-add-p03', docRole: 'memo'});
 
-    const tables = findCustomTableTokens(memo.body);
+    const tables = findCustomTableTokens(memo.facts);
     expect(tables).toHaveLength(1);
     expect(tables[0]!.table.colWidths).toEqual([10, 27, 45, 18]);
     expect(tables[0]!.table.rows).toHaveLength(2);
@@ -73,9 +76,10 @@ describe('Plan Packs (บันทึกข้อความ + แบบ ผ.02
     changePack.packInput.items[0]!.reason = 'ปรับเพิ่มกลุ่มเป้าหมายผู้สูงอายุในตำบลฉลอง';
     changePack.packInput.items[0]!.fundingOrNote = 'ปรับเพิ่มงบประมาณ';
     const {memo: memoChange, form: formChange} = mapPlanPackToCoreDrafts(changePack);
-    expect(memoChange.body).toContain('ข้อ ๒๒/๑');
-    expect(memoChange.body).toContain('หมายเหตุ');
-    expect(memoChange.body).toContain('โครงการบริการสาธารณะ จำนวน ๑ โครงการ');
+    expect(memoChange.bodyMode).toBe('structured');
+    expect(memoChange.legalBasis).toContain('ข้อ ๒๒/๑');
+    expect(memoChange.facts).toContain('หมายเหตุ');
+    expect(memoChange.facts).toContain('โครงการบริการสาธารณะ จำนวน ๑ โครงการ');
     expect(formChange.planDoc.actionMode).toBe('change');
 
     const editPack = createDefaultPlanPack('pack-edit-p02');
@@ -84,8 +88,9 @@ describe('Plan Packs (บันทึกข้อความ + แบบ ผ.02
     editPack.packInput.items[0]!.current.name = 'โครงการศูนย์ช่วยเหลือสังคมตำบลฉลอง';
     editPack.packInput.items[0]!.reason = 'แก้ไขคำผิดชื่อโครงการและย้ายยุทธศาสตร์ให้ถูกต้อง';
     const {memo: memoEdit, form: formEdit} = mapPlanPackToCoreDrafts(editPack);
-    expect(memoEdit.body).toContain('ข้อ ๒๑');
-    expect(memoEdit.body).toContain('อำนาจของผู้บริหารท้องถิ่น');
+    expect(memoEdit.bodyMode).toBe('structured');
+    expect(memoEdit.legalBasis).toContain('ข้อ ๒๑');
+    expect(memoEdit.legalBasis).toContain('อำนาจของผู้บริหารท้องถิ่น');
     expect(formEdit.planDoc.actionMode).toBe('edit');
   });
 });

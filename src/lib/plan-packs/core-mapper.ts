@@ -109,7 +109,6 @@ export function buildPlanPackMemoDraft(pack: PlanPackInput): Draft {
   }
 
   // 4. ข้อพิจารณา / ข้อเสนอแนะ
-  const considerationHeading = mode === 'add' ? 'ข้อพิจารณา' : 'ข้อเสนอแนะ';
   const roundClause = round ? ` ครั้งที่ ${round}` : '';
   const considerationText =
     mode === 'add'
@@ -118,20 +117,9 @@ export function buildPlanPackMemoDraft(pack: PlanPackInput): Draft {
         ? `เพื่อให้การดำเนินงานถูกต้องตามระเบียบฯ และเกิดประโยชน์สูงสุดกับประชาชนในพื้นที่ จึงเห็นควรพิจารณาให้เปลี่ยนแปลงแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) เพื่อจัดทำร่างแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) ฉบับเปลี่ยนแปลง${roundClause} รายละเอียดตาม${formRef} และเอกสารประกอบที่แนบมาพร้อมนี้`
         : `เพื่อให้การดำเนินงานถูกต้องตามระเบียบฯ และเกิดประโยชน์สูงสุดกับประชาชนในพื้นที่ จึงเห็นควรพิจารณาให้แก้ไขแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) เพื่อจัดทำร่างแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) ฉบับแก้ไข${roundClause} รายละเอียดตาม${formRef} และเอกสารประกอบที่แนบมาพร้อมนี้`;
 
-  // Keep [[TABLE:...]] JSON numbers in ASCII so parseCustomTableToken parses cleanly,
-  // while converting all prose sections and table cell texts to Thai digits.
-  const body = [
-    toThaiDigits('## เรื่องเดิม'),
-    toThaiDigits(background),
-    toThaiDigits('## ข้อเท็จจริง'),
-    toThaiDigits(factsIntro),
-    factsTable,
-    toThaiDigits('## ข้อระเบียบ/กฎหมาย'),
-    toThaiDigits(legalBasis),
-    toThaiDigits(`## ${considerationHeading}`),
-    toThaiDigits(considerationText),
-    toThaiDigits('จึงเรียนมาเพื่อโปรดพิจารณา'),
-  ].join('\n\n');
+  // Use structured bodyMode (แยกเนื้อหาตามหน้าที่ของย่อหน้า) with sectionHeadings=true,
+  // keeping [[TABLE:...]] JSON numbers in ASCII inside `facts`.
+  const facts = `${toThaiDigits(factsIntro)}\n\n${factsTable}`;
 
   return documentSchema.parse({
     type: 'internal',
@@ -144,8 +132,14 @@ export function buildPlanPackMemoDraft(pack: PlanPackInput): Draft {
     salutation: 'เรียน',
     recipient: pack.recipient.trim() || `นายก${org}`,
     attachments: toThaiDigits(`${formRef} (${isP03 ? 'บัญชีครุภัณฑ์' : 'รายละเอียดโครงการพัฒนา'}) จำนวน 1 ชุด`),
-    body,
-    bodyMode: 'free',
+    body: '',
+    bodyMode: 'structured',
+    sectionHeadings: true,
+    background: toThaiDigits(background),
+    facts,
+    legalBasis: toThaiDigits(legalBasis),
+    consideration: toThaiDigits(considerationText),
+    proposal: 'จึงเรียนมาเพื่อโปรดพิจารณา',
     numeralStyle: 'thai',
     firstPageTop: '15',
     signer: pack.signer.trim(),

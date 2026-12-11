@@ -333,11 +333,11 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
         p(e('รายละเอียดโครงการพัฒนา'),'center title plan-title-line');
       }
       p(e(`แผนพัฒนาท้องถิ่น (พ.ศ. ${periodText}) ${actionLabel}${roundText?` ครั้งที่ ${roundText}`:''}`),'center title plan-title-line');
-      p(e(orgName),'center title plan-title-line plan-title-last');
+      p(e(orgName),isP03?'center title plan-title-line':'center title plan-title-line plan-title-last');
 
       // Strategic / Category header block
       if(isP03){
-        p(e('ประเภทครุภัณฑ์'),'title plan-meta-line');
+        p(e('ประเภทครุภัณฑ์'),'center title plan-title-line plan-title-last');
         p(`${e('1. ประเภทครุภัณฑ์')} ${dot(pd.assetCategory,'....................................')}`,'title plan-meta-line plan-meta-indent1');
         p(`${e('1.1 กลยุทธ์')} ${dot(pd.assetStrategy,'การพัฒนาและปรับปรุงเครื่องมือ เครื่องใช้ สิ่งอำนวยความสะดวกและอาคารสถานที่')}`,'title plan-meta-line plan-meta-indent2');
         p(`${e('(1) แผนงาน')} ${dot(pd.assetWorkPlan,'.....................................................')}`,'title plan-meta-line plan-meta-indent3 plan-meta-last');

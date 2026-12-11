@@ -97,8 +97,11 @@ describe('Annual Asset Audit, Damage Write-Off, Core Drafts & Multi-Sheet Excel'
     const memo = buildAnnualAssetAuditMemoDraft(sampleAssets, cfg);
     expect(() => documentSchema.parse(memo)).not.toThrow();
     expect(memo.type).toBe('internal');
+    expect(memo.bodyMode).toBe('structured');
+    expect(memo.sectionHeadings).toBe(true);
     expect(memo.subject).toContain('๒๕๖๙');
-    expect(memo.body).toContain('๑๘๔๘/๒๕๖๙');
+    expect(memo.background).toContain('๑๘๔๘/๒๕๖๙');
+    expect(memo.facts).toContain('[[TABLE:');
     expect(memo.signer).toBe('นางอรวรรณ สุขเลี้ยง');
     expect(memo.proposers).toHaveLength(2);
 

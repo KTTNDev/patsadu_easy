@@ -19,6 +19,7 @@ import {AnnualAuditTab} from './tabs/AnnualAuditTab';
 import {AssetRegistryTab} from './tabs/AssetRegistryTab';
 import {MaterialFifoTab} from './tabs/MaterialFifoTab';
 import {ChalongLoadingOverlay} from './ChalongLoadingOverlay';
+import {BackgroundActivityPill} from '../ui/BackgroundActivityPill';
 import {SafeDeleteDialog} from '../ui/SafeDeleteDialog';
 import {DeveloperCreditFooter} from './DeveloperCreditFooter';
 import './inventory-fifo.css';
@@ -146,7 +147,7 @@ export function InventoryWorkspace({organization, department, onBusy, onOpenDocu
 
   return (
     <div className="inv-shell" data-testid="inventory-fifo-workspace">
-      <ChalongLoadingOverlay visible={busy} label={busyLabel} />
+      <BackgroundActivityPill visible={busy} label={busyLabel} />
       <div
         className="inv-between"
         style={{marginBottom: 12, flexWrap: 'wrap', gap: 8}}
