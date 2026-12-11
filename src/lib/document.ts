@@ -12,6 +12,7 @@ export const documentSchema = z.object({
   procurementSource:z.object({caseId:z.string().min(1).max(200),docId:z.enum(CORE_DOC_IDS)}).optional(),
   circularSource:z.object({caseId:z.string().min(1).max(200),docId:z.string().min(1).max(40)}).optional(),
   planPackSource:z.object({packId:z.string().min(1).max(200),docRole:z.enum(['memo','form'])}).optional(),
+  spendingPlanSource:z.object({planId:z.string().min(1).max(200),docKey:z.string().min(1).max(80)}).optional(),
   caseFolderSource:z.preprocess(val=>{
     if(!val||typeof val!=='object')return val;
     const obj=val as Record<string,unknown>;
@@ -44,7 +45,7 @@ export const documentSchema = z.object({
   ])).max(30).default([]),
   body: z.string().max(250000).default(""), closing: z.string().max(200).default("ขอแสดงความนับถือ"),
   footerMotto: z.string().max(300).default(""),
-  layout:z.enum(['standard','budget-reference','procurement-tor','procurement-po','procurement-inspection','procurement-photos','asset-register-landscape']).default('standard'),
+  layout:z.enum(['standard','budget-reference','procurement-tor','procurement-po','procurement-inspection','procurement-photos','asset-register-landscape','spending-plan-quarterly']).default('standard'),
   procurementForm:z.object({
     headingLines:z.array(z.string().max(500)).max(10).default([]),
     metadataColumns:z.array(z.array(z.string().max(2000)).max(12)).max(2).default([]),

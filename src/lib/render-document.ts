@@ -29,6 +29,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   const e=(s:string)=>escapeHtml(numerals(s,d.numeralStyle)), t=template(d.type), date=thaiDate(d.date), blocks:string[]=[];
   const procurement=d.type==='other'&&d.layout.startsWith('procurement-');
   const assetRegister=d.type==='other'&&d.layout==='asset-register-landscape';
+  const spendingPlan=d.type==='other'&&d.layout==='spending-plan-quarterly';
   const proposerOnly=!!d.procurementSource;
   const automaticSigner=!proposerOnly||['internal','memorandum','external','order','announcement'].includes(d.type);
   const photos=(procurement&&d.layout==='procurement-photos')||(d.type==='minutes'&&d.minutesPack.enabled&&d.minutesPack.includePhotos);const indexedAppendix=d.appendixImages.map((item,index)=>({item,index,free:item.xMm!==undefined&&item.yMm!==undefined}));const gridAppendix=indexedAppendix.filter(entry=>!entry.free);const freeAppendix=indexedAppendix.filter(entry=>entry.free);
@@ -61,16 +62,37 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
           }).join('')}</tr>`;
         };
         const hasHead=customTable.headerRow&&customTable.rows.length>0;
-        const theadHtml=hasHead?`<thead>${renderCustomRow(customTable.rows[0],true)}</thead>`:'';
-        const bodyRows=hasHead?customTable.rows.slice(1):customTable.rows;
+        const headCount=hasHead?Math.min(customTable.rows.length,Math.max(1,...customTable.rows[0].map(c=>c.rowSpan||1))):0;
+        const theadHtml=headCount?`<thead>${customTable.rows.slice(0,headCount).map(r=>renderCustomRow(r,true)).join('')}</thead>`:'';
+        const bodyRows=customTable.rows.slice(headCount);
         const tbodyHtml=`<tbody>${bodyRows.map(row=>renderCustomRow(row,false)).join('')}</tbody>`;
-        blocks.push(`<table class="document-table custom-table${customTable.compact?' custom-table-compact':''}${!customTable.bordered?' custom-table-borderless':''}" style="width:${customTable.widthPct}%;font-size:${customTable.fontPt}pt;${marginStyle}">${colgroup}${theadHtml}${tbodyHtml}</table>`);
+        blocks.push(`<table class="document-table custom-table${spendingPlan?' spending-plan-table':''}${customTable.compact?' custom-table-compact':''}${!customTable.bordered?' custom-table-borderless':''}" style="width:${customTable.widthPct}%;font-size:${customTable.fontPt}pt;${marginStyle}">${colgroup}${theadHtml}${tbodyHtml}</table>`);
         continue;
       }
       if(i+1<lines.length&&lines[i].includes('|')&&isTableRule(lines[i+1])){
         const head=cells(lines[i]);i+=2;const rows:string[][]=[];
         while(i<lines.length&&lines[i].includes('|'))rows.push(cells(lines[i++]));i--;
-        if(assetRegister){
+        if(spendingPlan){
+        const titleLines=(d.headerSubtitle?d.headerSubtitle.split(/\r?\n/):[d.organization,d.subject]).map(line=>line.trim()).filter(Boolean);
+        if(titleLines.length){
+          blocks.push(`<div class="spending-plan-heading">${titleLines.map(line=>`<p class="spending-plan-title">${e(line)}</p>`).join('')}</div>`);
+        }
+        body();
+        if(d.otherShowSignatures){
+          const left={name:d.signer,position:d.position};
+          const right=d.proposers[0]||{name:'',position:''};
+          const renderSpSign=(person:{name:string;position:string},defaultRole:string)=>{
+            const posLines=person.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+            const roleLine=posLines.length>1&&/^(ผู้รายงาน|หัวหน้าหน่วยงาน|ผู้จัดทำ|ผู้ตรวจสอบ|ผู้อนุมัติ)/.test(posLines[0])?posLines.shift()!:defaultRole;
+            const posText=posLines.join(' ');
+            const dots=roleLine.length>10?'.............................................':'..................................................';
+            return `ลงชื่อ${dots}${e(roleLine)}<br>(${e(person.name.trim()||'............................................')})${posText?`<br>ตำแหน่ง&nbsp;&nbsp;&nbsp;${e(posText)}`:''}`;
+          };
+          blocks.push(`<div class="spending-plan-signatures"><table class="document-table spending-plan-sign-table"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tbody><tr><td>${renderSpSign(left,'ผู้รายงาน')}</td><td>${renderSpSign(right,'หัวหน้าหน่วยงาน')}</td></tr></tbody></table></div>`);
+        }
+        break;
+      }
+      if(assetRegister){
           const is12=head.length===12;
           const is8=head.length===8;
           const arColWidths=is12?[3.5,11,18.5,4,8.5,8.5,6.5,8.5,6,10.5,6,8.5]:is8?[5,14,26,6,12,11,14,12]:head.map(()=>Number((100/Math.max(1,head.length)).toFixed(2)));
@@ -426,6 +448,26 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       break;
     }
     case "other": {
+      if(spendingPlan){
+        const titleLines=(d.headerSubtitle?d.headerSubtitle.split(/\r?\n/):[d.organization,d.subject]).map(line=>line.trim()).filter(Boolean);
+        if(titleLines.length){
+          blocks.push(`<div class="spending-plan-heading">${titleLines.map(line=>`<p class="spending-plan-title">${e(line)}</p>`).join('')}</div>`);
+        }
+        body();
+        if(d.otherShowSignatures){
+          const left={name:d.signer,position:d.position};
+          const right=d.proposers[0]||{name:'',position:''};
+          const renderSpSign=(person:{name:string;position:string},defaultRole:string)=>{
+            const posLines=person.position.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+            const roleLine=posLines.length>1&&/^(ผู้รายงาน|หัวหน้าหน่วยงาน|ผู้จัดทำ|ผู้ตรวจสอบ|ผู้อนุมัติ)/.test(posLines[0])?posLines.shift()!:defaultRole;
+            const posText=posLines.join(' ');
+            const dots=roleLine.length>10?'.............................................':'..................................................';
+            return `ลงชื่อ${dots}${e(roleLine)}<br>(${e(person.name.trim()||'............................................')})${posText?`<br>ตำแหน่ง&nbsp;&nbsp;&nbsp;${e(posText)}`:''}`;
+          };
+          blocks.push(`<div class="spending-plan-signatures"><table class="document-table spending-plan-sign-table"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tbody><tr><td>${renderSpSign(left,'ผู้รายงาน')}</td><td>${renderSpSign(right,'หัวหน้าหน่วยงาน')}</td></tr></tbody></table></div>`);
+        }
+        break;
+      }
       if(assetRegister){
         const titleLines=[d.subject.trim(),...(d.headerSubtitle?d.headerSubtitle.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):[])].filter(Boolean);
         if(titleLines.length){
@@ -477,7 +519,7 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
       break;
     }
   }
-  const allowReviewArea=["internal","memorandum"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures&&!procurement&&!assetRegister);
+  const allowReviewArea=["internal","memorandum"].includes(d.type)||((d.type==='other'||d.type==='blank')&&d.otherShowSignatures&&!procurement&&!assetRegister&&!spendingPlan);
   if(!proposerOnly&&allowReviewArea) {
     for(const person of d.proposers) blocks.push(`<div class="signature"><div class="sign-space"></div><p>(${e(person.name)})</p><p>${e(person.position)}</p></div>`);
   }
@@ -585,10 +627,22 @@ export function documentHtml(rawDraft: Draft, assets: DocumentAssets, appendixIm
   .document-table.asset-register-sign-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font-size:14pt;line-height:1.35}
   .document-table.asset-register-sign-table td{border:0;padding:4pt 8pt;text-align:center;vertical-align:top;white-space:pre-wrap}
   .document-table.asset-register-sign-table td.ar-sign-chair{padding-bottom:14pt}
+  .spending-plan-document .page{padding:14mm 14mm 14mm 16mm;--center-inset:0mm}
+  .spending-plan-document .page:first-child,.spending-plan-document .counterpart-first-page{padding-top:14mm}
+  .spending-plan-document .content,.spending-plan-document .page:first-child .content,.spending-plan-document .counterpart-first-page .content{height:269mm}
+  .spending-plan-heading{margin:0 0 8pt;text-align:center}
+  .spending-plan-title{margin:0;font-size:16pt;font-weight:700;line-height:1.26;text-align:center}
+  .document-table.spending-plan-table{margin:6pt 0 12pt;font-size:15pt;line-height:1.18;border-color:#000}
+  .document-table.spending-plan-table th,.document-table.spending-plan-table td{border:1px solid #000;padding:3pt 5pt;vertical-align:middle}
+  .document-table.spending-plan-table th{background:#ffffff;font-weight:700;text-align:center}
+  .spending-plan-document .body-text{text-indent:0;margin-bottom:6pt;font-size:15pt}
+  .spending-plan-signatures{margin-top:22pt;break-inside:avoid;page-break-inside:avoid}
+  .document-table.spending-plan-sign-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font-size:15pt;line-height:1.45}
+  .document-table.spending-plan-sign-table td{border:0;padding:4pt 6pt;text-align:center;vertical-align:top;white-space:pre-wrap}
   ${torFooterReserveMm?`.tor-document .content{height:${240-torFooterReserveMm}mm}.tor-document .page:first-child .content,.tor-document .counterpart-first-page .content{height:${(d.firstPageTop==='25'?240:250)-torFooterReserveMm}mm}`:''}
   ${procurement?procurementLayoutStyles:''}
   ${procurement&&d.layout==='procurement-po'?`.procurement-po:not(.procurement-multipage) .page:first-child .content,.procurement-po:not(.procurement-multipage) .counterpart-first-page .content{height:${d.firstPageTop==='25'?252:262}mm}`:''}
-</style></head><body class="${d.type==="external"?"external-document correspondence ":["internal","memorandum"].includes(d.type)?"memo-document correspondence ":d.type==="tor"?"tor-document ":""}${assetRegister?"asset-register-document ":""}${d.layout==='budget-reference'?'budget-document':procurement?`procurement-document ${d.layout}`:''}"><div id="security-owner" hidden>${e(d.organization)}</div><div id="source">${blocks.join("")}</div><main id="pages"></main>
+</style></head><body class="${d.type==="external"?"external-document correspondence ":["internal","memorandum"].includes(d.type)?"memo-document correspondence ":d.type==="tor"?"tor-document ":""}${assetRegister?"asset-register-document ":""}${spendingPlan?"spending-plan-document ":""}${d.layout==='budget-reference'?'budget-document':procurement?`procurement-document ${d.layout}`:''}"><div id="security-owner" hidden>${e(d.organization)}</div><div id="source">${blocks.join("")}</div><main id="pages"></main>
   <script>
   window.addEventListener('message',event=>{if(event.source===parent&&event.data==='sarabun-print')window.print()});
   (async()=>{ await Promise.all([document.fonts.load('16pt DocumentThai'),document.fonts.load('bold 16pt DocumentThai')]); await document.fonts.ready; await Promise.all(Array.from(document.images).map(i=>i.decode().catch(()=>{})));

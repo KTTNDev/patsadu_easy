@@ -86,7 +86,8 @@ export async function mirrorStandaloneDocumentsToDisk(
       !d.caseFolderSource &&
       !d.procurementSource &&
       !d.circularSource &&
-      !d.planPackSource,
+      !d.planPackSource &&
+      !d.spendingPlanSource,
   );
 
   const renderer = createSharedMirrorRenderer();

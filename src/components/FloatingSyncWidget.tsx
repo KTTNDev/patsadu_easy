@@ -17,6 +17,7 @@ import {
   Minimize2,
   Package,
   RefreshCw,
+  Wallet,
   X,
 } from 'lucide-react';
 import {openFolderInExplorer} from '@/lib/open-folder-client';
@@ -220,7 +221,7 @@ export function FloatingSyncWidget() {
             )}
             {sync.syncing && sync.mode === 'all'
               ? `กำลังซิงก์ ${sync.stepIndex}/${sync.totalSteps} · ${sync.stepLabel}...`
-              : 'ซิงก์ทั้งหมดตอนนี้ (ครบทั้ง 6 ระบบ)'}
+              : 'ซิงก์ทั้งหมดตอนนี้ (ครบทั้ง 7 ระบบ)'}
           </button>
 
           <div style={{display: 'flex', flexDirection: 'column', gap: 5}}>
@@ -228,6 +229,7 @@ export function FloatingSyncWidget() {
               {mode: 'cases' as const, label: 'ซิงก์แฟ้มงานสารบรรณ', Icon: FolderKanban, color: '#1D4ED8'},
               {mode: 'procurement' as const, label: 'ซิงก์จัดซื้อจัดจ้าง + ว 804/ว 119', Icon: FileSpreadsheet, color: '#0F766E'},
               {mode: 'plan-packs' as const, label: 'ซิงก์งานแผนพัฒนาท้องถิ่น (ผ.02/ผ.03)', Icon: ClipboardList, color: '#0369A1'},
+              {mode: 'spending-plans' as const, label: 'ซิงก์แผนการใช้จ่ายเงินรวม รายไตรมาส', Icon: Wallet, color: '#0284C7'},
               {mode: 'documents' as const, label: 'ซิงก์เอกสารเดี่ยว (เอกสารของฉัน)', Icon: FileText, color: '#4338CA'},
               {mode: 'inventory' as const, label: 'ซิงก์รายงานครุภัณฑ์ (Excel 4 ชีต)', Icon: Package, color: '#047857'},
               {mode: 'db' as const, label: 'สำรองฐานข้อมูลลง Google Drive', Icon: DatabaseBackup, color: '#05386B'},

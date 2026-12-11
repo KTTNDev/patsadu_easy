@@ -7,6 +7,7 @@ export type BackgroundSyncMode =
   | 'cases'
   | 'procurement'
   | 'plan-packs'
+  | 'spending-plans'
   | 'documents'
   | 'inventory'
   | 'db';
@@ -93,6 +94,17 @@ async function syncPlanPacksApi(): Promise<string> {
   return `งานแผนพัฒนาท้องถิ่น: ${json.message || 'สำเร็จ'}`;
 }
 
+async function syncSpendingPlansApi(): Promise<string> {
+  const res = await fetch('/api/spending-plans/mirror-backup', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'syncNow'}),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'ซิงก์แผนการใช้จ่ายเงินรวมไม่สำเร็จ');
+  return `แผนการใช้จ่ายเงินรวม: ${json.message || 'สำเร็จ'}`;
+}
+
 async function syncStandaloneDocsApi(): Promise<string> {
   const res = await fetch('/api/documents/mirror-backup', {
     method: 'POST',
@@ -142,6 +154,9 @@ export async function runBackgroundSync(mode: BackgroundSyncMode): Promise<void>
   }
   if (mode === 'plan-packs' || mode === 'all') {
     steps.push({label: 'งานแผนพัฒนาท้องถิ่น', run: syncPlanPacksApi});
+  }
+  if (mode === 'spending-plans' || mode === 'all') {
+    steps.push({label: 'แผนการใช้จ่ายเงินรวม', run: syncSpendingPlansApi});
   }
   if (mode === 'documents' || mode === 'all') {
     steps.push({label: 'เอกสารเดี่ยว', run: syncStandaloneDocsApi});

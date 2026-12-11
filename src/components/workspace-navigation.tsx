@@ -19,6 +19,7 @@ import {
   Plus,
   Search,
   Settings2,
+  Wallet,
   X,
 } from "lucide-react";
 import type {WorkspaceView} from "@/lib/workspace-location";
@@ -44,6 +45,7 @@ const primaryGroups = [
     items: [
       {view: "procurement" as const, label: "จัดซื้อจัดจ้าง", icon: BriefcaseBusiness},
       {view: "plan-packs" as const, label: "งานแผนพัฒนาท้องถิ่น", icon: ClipboardList},
+      {view: "spending-plans" as const, label: "แผนการใช้จ่ายเงินรวม", icon: Wallet},
       {view: "inventory" as const, label: "คลังพัสดุ", icon: Package},
     ],
   },
