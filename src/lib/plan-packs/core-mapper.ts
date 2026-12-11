@@ -1,3 +1,4 @@
+import {serializeCustomTableToken, type CustomTableCell} from '../custom-table';
 import {documentSchema, type Draft} from '../document';
 import {planActionLabel} from '../plan-defaults';
 import {toThaiDigits} from '../procurement/formatting';
@@ -10,7 +11,7 @@ export interface MappedPlanPackDrafts {
   form: Draft;
 }
 
-const cleanPipe = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+const cleanCellText = (s: string) => s.replace(/\r\n/g, '\n').trim();
 
 /**
  * Generates the official Approval Memo (`บันทึกข้อความขออนุมัติจัดทำร่างแผนพัฒนาท้องถิ่น`)
@@ -57,18 +58,34 @@ export function buildPlanPackMemoDraft(pack: PlanPackInput): Draft {
 
   const col2Header = isP03 ? 'ครุภัณฑ์บริการสาธารณะ' : 'โครงการบริการสาธารณะ';
   const col4Header = mode === 'add' ? 'แหล่งเงิน' : 'หมายเหตุ';
-  const tableRows = pack.items.map((item, idx) => {
-    const title = cleanPipe(item.current.name || item.oldData.name || '-');
-    const reason = cleanPipe(item.reason || '-');
-    const col4 = cleanPipe(item.fundingOrNote || (mode === 'add' ? 'งบประมาณรายจ่ายประจำปี' : '-'));
-    return `| ${idx + 1} | ${title} | ${reason} | ${col4} |`;
+  const headerRow: CustomTableCell[] = [
+    {text: 'ลำดับที่', align: 'center', bold: true},
+    {text: col2Header, align: 'center', bold: true},
+    {text: 'เหตุผล / ความจำเป็น', align: 'center', bold: true},
+    {text: col4Header, align: 'center', bold: true},
+  ];
+  const dataRows: CustomTableCell[][] = pack.items.map((item, idx) => {
+    const title = cleanCellText(item.current.name || item.oldData.name || '-');
+    const reason = cleanCellText(item.reason || '-');
+    const col4 = cleanCellText(item.fundingOrNote || (mode === 'add' ? 'งบประมาณรายจ่ายประจำปี' : '-'));
+    return [
+      {text: toThaiDigits(String(idx + 1)), align: 'center'},
+      {text: toThaiDigits(title), align: 'left'},
+      {text: toThaiDigits(reason), align: 'left'},
+      {text: toThaiDigits(col4), align: 'center'},
+    ];
   });
 
-  const factsTable = [
-    `| ลำดับที่ | ${col2Header} | เหตุผล / ความจำเป็น | ${col4Header} |`,
-    '| --- | --- | --- | --- |',
-    ...tableRows,
-  ].join('\n');
+  const factsTable = serializeCustomTableToken({
+    widthPct: 100,
+    align: 'center',
+    fontPt: 15,
+    compact: false,
+    bordered: true,
+    headerRow: true,
+    colWidths: [10, 27, 45, 18],
+    rows: [headerRow, ...dataRows],
+  });
 
   // 3. ข้อระเบียบ/กฎหมาย (ตรงตามระเบียบ มท. พ.ศ. 2548 แก้ไขเพิ่มเติมถึงฉบับที่ 3 พ.ศ. 2561)
   let legalBasis: string;
@@ -101,17 +118,19 @@ export function buildPlanPackMemoDraft(pack: PlanPackInput): Draft {
         ? `เพื่อให้การดำเนินงานถูกต้องตามระเบียบฯ และเกิดประโยชน์สูงสุดกับประชาชนในพื้นที่ จึงเห็นควรพิจารณาให้เปลี่ยนแปลงแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) เพื่อจัดทำร่างแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) ฉบับเปลี่ยนแปลง${roundClause} รายละเอียดตาม${formRef} และเอกสารประกอบที่แนบมาพร้อมนี้`
         : `เพื่อให้การดำเนินงานถูกต้องตามระเบียบฯ และเกิดประโยชน์สูงสุดกับประชาชนในพื้นที่ จึงเห็นควรพิจารณาให้แก้ไขแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) เพื่อจัดทำร่างแผนพัฒนาท้องถิ่น (พ.ศ. ${period}) ฉบับแก้ไข${roundClause} รายละเอียดตาม${formRef} และเอกสารประกอบที่แนบมาพร้อมนี้`;
 
+  // Keep [[TABLE:...]] JSON numbers in ASCII so parseCustomTableToken parses cleanly,
+  // while converting all prose sections and table cell texts to Thai digits.
   const body = [
-    '## เรื่องเดิม',
-    background,
-    '## ข้อเท็จจริง',
-    factsIntro,
+    toThaiDigits('## เรื่องเดิม'),
+    toThaiDigits(background),
+    toThaiDigits('## ข้อเท็จจริง'),
+    toThaiDigits(factsIntro),
     factsTable,
-    '## ข้อระเบียบ/กฎหมาย',
-    legalBasis,
-    `## ${considerationHeading}`,
-    considerationText,
-    'จึงเรียนมาเพื่อโปรดพิจารณา',
+    toThaiDigits('## ข้อระเบียบ/กฎหมาย'),
+    toThaiDigits(legalBasis),
+    toThaiDigits(`## ${considerationHeading}`),
+    toThaiDigits(considerationText),
+    toThaiDigits('จึงเรียนมาเพื่อโปรดพิจารณา'),
   ].join('\n\n');
 
   return documentSchema.parse({
@@ -125,7 +144,7 @@ export function buildPlanPackMemoDraft(pack: PlanPackInput): Draft {
     salutation: 'เรียน',
     recipient: pack.recipient.trim() || `นายก${org}`,
     attachments: toThaiDigits(`${formRef} (${isP03 ? 'บัญชีครุภัณฑ์' : 'รายละเอียดโครงการพัฒนา'}) จำนวน 1 ชุด`),
-    body: toThaiDigits(body),
+    body,
     bodyMode: 'free',
     numeralStyle: 'thai',
     firstPageTop: '15',

@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {findCustomTableTokens} from '../../custom-table';
 import {documentSchema, isLandscapeDraft} from '../../document';
 import {documentHtml} from '../../render-document';
 import {mapPlanPackToCoreDrafts} from '../core-mapper';
@@ -33,6 +34,24 @@ describe('Plan Packs (บันทึกข้อความ + แบบ ผ.02
     expect(memo.body).toContain('จัดซื้อชุดเครื่องขยายเสียงเคลื่อนที่พร้อมไมโครโฟนไร้สาย');
     expect(memo.body).toContain('แบบ ผ.๐๓');
     expect(memo.planPackSource).toEqual({packId: 'pack-add-p03', docRole: 'memo'});
+
+    const tables = findCustomTableTokens(memo.body);
+    expect(tables).toHaveLength(1);
+    expect(tables[0]!.table.colWidths).toEqual([10, 27, 45, 18]);
+    expect(tables[0]!.table.rows).toHaveLength(2);
+    expect(tables[0]!.table.rows[0]!.map(c => c.text)).toEqual([
+      'ลำดับที่',
+      'ครุภัณฑ์บริการสาธารณะ',
+      'เหตุผล / ความจำเป็น',
+      'แหล่งเงิน',
+    ]);
+    expect(tables[0]!.table.rows[1]![0]!.text).toBe('๑');
+    expect(tables[0]!.table.rows[1]![1]!.text).toBe('จัดซื้อชุดเครื่องขยายเสียงเคลื่อนที่พร้อมไมโครโฟนไร้สาย');
+
+    const memoHtml = documentHtml(memo, dummyAssets);
+    expect(memoHtml).toContain('document-table custom-table');
+    expect(memoHtml).toContain('<col style="width:10%">');
+    expect(memoHtml).toContain('<col style="width:45%">');
 
     expect(form.type).toBe('plan');
     expect(isLandscapeDraft(form)).toBe(true);
