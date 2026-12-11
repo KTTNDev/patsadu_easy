@@ -51,7 +51,7 @@ it('prints every official copy in the 1,520 baht binder exactly once per prescri
   }
 }, 240000);
 it('renders seven official forms including Doc 13 in the e-GP binder and inserts all fourteen external checklists in filing order', async () => {
-  const input = templateFixture(22890); input.docs.laasPurchaseReportNo = '70-45-00231-5330100-00005';
+  const input = templateFixture(22890); input.workflowModeOverride = 'EGP_OVER_5000'; input.docs.laasPurchaseReportNo = '70-45-00231-5330100-00005';
   const result = await assemblePdfBinder(computeProcurementCase(input), defaultAgency, {...binderOptions, duplicateCopies: false, includeDividers: true});
   fs.writeFileSync('output/phase3/egp-binder.pdf', result.pdfBytes);
   const pages = await pdfText(result.pdfBytes);

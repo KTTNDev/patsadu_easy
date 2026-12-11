@@ -3,7 +3,8 @@ import {renderDocumentHtml} from '../index';
 import {templateFixture, modelsFor, findDoc, visibleText} from './templates-fixtures';
 
 it('builds seven manual documents including Doc 13 in the 22,890 baht system workflow', () => {
-  const models = modelsFor(templateFixture(22890));
+  const input = templateFixture(22890); input.workflowModeOverride = 'EGP_OVER_5000';
+  const models = modelsFor(input);
   expect(models.map(d => d.docId)).toEqual(['1', '2', '3', '4.1', '11.1', '11.3', '13']);
   expect(models).toMatchSnapshot();
   expect(visibleText(findDoc(models, '11.1'))).toContain('๒๓ พฤศจิกายน ๒๕๖๙');

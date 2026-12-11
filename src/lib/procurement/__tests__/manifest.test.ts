@@ -11,8 +11,10 @@ it('keeps all 21 binder slots in order with vendor and LAAS sources and copy cou
     for (const row of rows)
         expect(row.copies).toBe(['6.2', '8', '9'].includes(row.docId) ? 3 : ['10', '11.2'].includes(row.docId) ? 2 : 1);
 });
-it('generates seven manual documents including Doc 13 above 5,000 unless individually overridden', () => {
+it('generates all 15 documents by default above 5,000, and 7 when explicit EGP_OVER_5000 mode is chosen unless overridden', () => {
     const input = fixture(22890);
+    expect(buildBinderManifest(computeProcurementCase(input)).filter(r => r.source === 'GENERATED')).toHaveLength(15);
+    input.workflowModeOverride = 'EGP_OVER_5000';
     expect(buildBinderManifest(computeProcurementCase(input)).filter(r => r.source === 'GENERATED').map(r => r.docId)).toEqual(['1', '2', '3', '4.1', '11.1', '11.3', '13']);
     input.manualDocumentOverrides = ['10'];
     const rows = buildBinderManifest(computeProcurementCase(input));

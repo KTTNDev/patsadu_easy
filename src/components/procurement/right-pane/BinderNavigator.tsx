@@ -152,6 +152,7 @@ export function BinderNavigator({
   const manifest=useMemo(
     ()=>buildBinderManifest(computed??{
       workflowMode:input.workflowModeOverride==='AUTO'?(total>5000?'EGP_OVER_5000':'MANUAL_UNDER_5000'):input.workflowModeOverride,
+      workflowModeOverride:input.workflowModeOverride,
       manualDocumentOverrides:input.manualDocumentOverrides,
       terms,
       inspectorBindings:Object.fromEntries(['6.1','6.2','11.1','11.2','11.3'].map(id=>[id,input.inspectors])),
