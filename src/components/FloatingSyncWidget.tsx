@@ -5,14 +5,17 @@ import {usePathname} from 'next/navigation';
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   DatabaseBackup,
   FileSpreadsheet,
+  FileText,
   FolderKanban,
   FolderOpen,
   FolderSync,
   Loader2,
   Lock,
   Minimize2,
+  Package,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -217,90 +220,46 @@ export function FloatingSyncWidget() {
             )}
             {sync.syncing && sync.mode === 'all'
               ? `กำลังซิงก์ ${sync.stepIndex}/${sync.totalSteps} · ${sync.stepLabel}...`
-              : 'ซิงก์ทั้งหมดตอนนี้ (แฟ้มงาน + จัดซื้อ + DB)'}
+              : 'ซิงก์ทั้งหมดตอนนี้ (ครบทั้ง 6 ระบบ)'}
           </button>
 
-          <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
-            <button
-              type="button"
-              disabled={sync.syncing}
-              onClick={() => handleStartSync('cases')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '7px 10px',
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                background: '#FFFFFF',
-                color: '#1E293B',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: sync.syncing ? 'wait' : 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              {sync.syncing && sync.mode === 'cases' ? (
-                <Loader2 size={14} strokeWidth={1.75} className="spin" />
-              ) : (
-                <FolderKanban size={14} strokeWidth={1.75} color="#1D4ED8" />
-              )}
-              <span>ซิงก์แฟ้มงานสารบรรณ</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={sync.syncing}
-              onClick={() => handleStartSync('procurement')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '7px 10px',
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                background: '#FFFFFF',
-                color: '#1E293B',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: sync.syncing ? 'wait' : 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              {sync.syncing && sync.mode === 'procurement' ? (
-                <Loader2 size={14} strokeWidth={1.75} className="spin" />
-              ) : (
-                <FileSpreadsheet size={14} strokeWidth={1.75} color="#0F766E" />
-              )}
-              <span>ซิงก์แฟ้มจัดซื้อจัดจ้าง</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={sync.syncing}
-              onClick={() => handleStartSync('db')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '7px 10px',
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                background: '#FFFFFF',
-                color: '#1E293B',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: sync.syncing ? 'wait' : 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              {sync.syncing && sync.mode === 'db' ? (
-                <Loader2 size={14} strokeWidth={1.75} className="spin" />
-              ) : (
-                <DatabaseBackup size={14} strokeWidth={1.75} color="#05386B" />
-              )}
-              <span>สำรองฐานข้อมูลลง Google Drive</span>
-            </button>
+          <div style={{display: 'flex', flexDirection: 'column', gap: 5}}>
+            {([
+              {mode: 'cases' as const, label: 'ซิงก์แฟ้มงานสารบรรณ', Icon: FolderKanban, color: '#1D4ED8'},
+              {mode: 'procurement' as const, label: 'ซิงก์จัดซื้อจัดจ้าง + ว 804/ว 119', Icon: FileSpreadsheet, color: '#0F766E'},
+              {mode: 'plan-packs' as const, label: 'ซิงก์งานแผนพัฒนาท้องถิ่น (ผ.02/ผ.03)', Icon: ClipboardList, color: '#0369A1'},
+              {mode: 'documents' as const, label: 'ซิงก์เอกสารเดี่ยว (เอกสารของฉัน)', Icon: FileText, color: '#4338CA'},
+              {mode: 'inventory' as const, label: 'ซิงก์รายงานครุภัณฑ์ (Excel 4 ชีต)', Icon: Package, color: '#047857'},
+              {mode: 'db' as const, label: 'สำรองฐานข้อมูลลง Google Drive', Icon: DatabaseBackup, color: '#05386B'},
+            ]).map(({mode, label, Icon, color}) => (
+              <button
+                key={mode}
+                type="button"
+                disabled={sync.syncing}
+                onClick={() => handleStartSync(mode)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#1E293B',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: sync.syncing ? 'wait' : 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                {sync.syncing && sync.mode === mode ? (
+                  <Loader2 size={14} strokeWidth={1.75} className="spin" />
+                ) : (
+                  <Icon size={14} strokeWidth={1.75} color={color} />
+                )}
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
 
           {sync.statusLines.length > 0 && (

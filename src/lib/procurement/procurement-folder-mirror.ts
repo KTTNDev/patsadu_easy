@@ -5,6 +5,8 @@ import path from 'node:path';
 import {readAttachment} from '../attachments';
 import {createSharedMirrorRenderer, runWithConcurrency} from '../shared-mirror-renderer';
 import {listCoreDraftBindings} from './core/bindings';
+import {listCircularCases, listCircularCoreBindings} from './circulars/storage';
+import {CIRCULAR_DEFINITIONS} from './circulars/regulations';
 import {sqliteRepository} from './storage/sqlite';
 import {
   deriveCaseFiscalYear,
@@ -296,6 +298,83 @@ export async function mirrorProcurementCasesToDisk(
 
     atomicWrite(path.join(caseDir, '00_สารบัญงานจัดซื้อจัดจ้าง.txt'), tocLines.join('\r\n') + '\r\n');
     writeMeta(caseDir, meta);
+  }
+
+  // 3. Circular Procurement Cases (ว 804 / ว 119 ตาราง 1 / ว 119 ตาราง 2)
+  const circularCases = listCircularCases().filter(
+    c => !options.caseId || c.caseInput.id === options.caseId,
+  );
+  if (circularCases.length > 0) {
+    const circRoot = path.join(baseDir, 'หนังสือเวียน ว804-ว119');
+    fs.mkdirSync(circRoot, {recursive: true});
+
+    for (const c of circularCases) {
+      const ci = c.caseInput;
+      const def = CIRCULAR_DEFINITIONS[ci.circularType];
+      const title = ci.title.trim() || ci.id;
+      const folderName = safeSegment(`${def.shortCode}_${title}`, 88);
+      const caseDir = path.join(circRoot, folderName);
+      fs.mkdirSync(caseDir, {recursive: true});
+      folderPaths.push(caseDir);
+      casesProcessed += 1;
+
+      const meta = readMeta(caseDir);
+      const bindings = listCircularCoreBindings(ci.id);
+      const pendingCircJobs: Array<() => Promise<void>> = [];
+
+      for (const b of bindings) {
+        const draft = b.draft;
+        if (!draft) continue;
+        const baseName = safeSegment(`${b.doc_id}_${draft.subject || b.doc_id}`, 80);
+        const wordFile = `${baseName}.docx`;
+        const pdfFile = `${baseName}.pdf`;
+        const wordPath = path.join(caseDir, wordFile);
+        const pdfPath = path.join(caseDir, pdfFile);
+        const key = `circ:${b.doc_id}:${draft.id}`;
+        const prev = meta.items[key] ?? {};
+        const same = prev.version === draft.version && prev.updatedAt === draft.updatedAt;
+
+        const needWord = options.includeWord && !(same && prev.wordFile === wordFile && fs.existsSync(wordPath));
+        const needPdf = options.includePdf && !(same && prev.pdfFile === pdfFile && fs.existsSync(pdfPath));
+        if (options.includeWord && !needWord) filesSkipped += 1;
+        if (options.includePdf && !needPdf) filesSkipped += 1;
+
+        if (needWord || needPdf) {
+          pendingCircJobs.push(async () => {
+            try {
+              await Promise.all([
+                needWord
+                  ? shared.renderWord(draft).then(buf => {
+                      atomicWrite(wordPath, buf);
+                      filesWritten += 1;
+                    })
+                  : Promise.resolve(),
+                needPdf
+                  ? shared.renderPdf(draft).then(buf => {
+                      atomicWrite(pdfPath, buf);
+                      filesWritten += 1;
+                    })
+                  : Promise.resolve(),
+              ]);
+              meta.items[key] = {
+                version: draft.version,
+                updatedAt: draft.updatedAt,
+                wordFile: options.includeWord ? wordFile : prev.wordFile,
+                pdfFile: options.includePdf ? pdfFile : prev.pdfFile,
+              };
+            } catch (err) {
+              errors.push({
+                caseTitle: title,
+                item: `หนังสือเวียน ${b.doc_id}`,
+                message: err instanceof Error ? err.message : 'ส่งออกเอกสารหนังสือเวียนไม่สำเร็จ',
+              });
+            }
+          });
+        }
+      }
+      await runWithConcurrency(pendingCircJobs, 3, job => job());
+      writeMeta(caseDir, meta);
+    }
   }
   } finally {
     await shared.close();

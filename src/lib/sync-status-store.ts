@@ -2,7 +2,14 @@
 
 import {useSyncExternalStore} from 'react';
 
-export type BackgroundSyncMode = 'all' | 'cases' | 'procurement' | 'plan-packs' | 'db';
+export type BackgroundSyncMode =
+  | 'all'
+  | 'cases'
+  | 'procurement'
+  | 'plan-packs'
+  | 'documents'
+  | 'inventory'
+  | 'db';
 
 export interface GlobalSyncState {
   syncing: boolean;
@@ -86,6 +93,28 @@ async function syncPlanPacksApi(): Promise<string> {
   return `งานแผนพัฒนาท้องถิ่น: ${json.message || 'สำเร็จ'}`;
 }
 
+async function syncStandaloneDocsApi(): Promise<string> {
+  const res = await fetch('/api/documents/mirror-backup', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'syncNow'}),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'ซิงก์เอกสารเดี่ยวไม่สำเร็จ');
+  return `เอกสารเดี่ยว: ${json.message || 'สำเร็จ'}`;
+}
+
+async function syncInventoryApi(): Promise<string> {
+  const res = await fetch('/api/inventory/mirror-backup', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'syncNow'}),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'ซิงก์รายงานคลังพัสดุไม่สำเร็จ');
+  return `คลังพัสดุ: ${json.message || 'สำเร็จ'}`;
+}
+
 async function backupDbApi(): Promise<string> {
   const res = await fetch('/api/settings/sqlite-backup', {
     method: 'POST',
@@ -109,10 +138,16 @@ export async function runBackgroundSync(mode: BackgroundSyncMode): Promise<void>
     steps.push({label: 'แฟ้มงานสารบรรณ', run: syncCasesApi});
   }
   if (mode === 'procurement' || mode === 'all') {
-    steps.push({label: 'จัดซื้อจัดจ้าง', run: syncProcurementApi});
+    steps.push({label: 'จัดซื้อจัดจ้าง (รวม ว 804/ว 119)', run: syncProcurementApi});
   }
   if (mode === 'plan-packs' || mode === 'all') {
     steps.push({label: 'งานแผนพัฒนาท้องถิ่น', run: syncPlanPacksApi});
+  }
+  if (mode === 'documents' || mode === 'all') {
+    steps.push({label: 'เอกสารเดี่ยว', run: syncStandaloneDocsApi});
+  }
+  if (mode === 'inventory' || mode === 'all') {
+    steps.push({label: 'รายงานคลังพัสดุ (.xlsx)', run: syncInventoryApi});
   }
   if (mode === 'db' || mode === 'all') {
     steps.push({label: 'สำรองฐานข้อมูล', run: backupDbApi});
